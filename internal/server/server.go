@@ -28,11 +28,20 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/model"
+	"github.com/babarot/gh-site/internal/sched"
 )
+
+// Backend is what the API answers from.
+type Backend interface {
+	Viewer(ctx context.Context) (model.Viewer, error)
+	RateLimit(ctx context.Context) (sched.Status, error)
+}
 
 // AppName is what /api/health answers as App, to tell gh-site from another
 // program on the port.
@@ -64,6 +73,11 @@ type Server struct {
 	// API to this one. Empty in every other run.
 	DevOrigin string
 	Log       *slog.Logger
+	// Backend answers the API that reads GitHub.
+	Backend Backend
+
+	hubOnce sync.Once
+	hubv    *hub
 }
 
 // CookieName is the session cookie's name. It names the port: a browser
@@ -78,6 +92,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/session", s.session)
+	mux.HandleFunc("GET /api/events", s.stream)
+	mux.HandleFunc("GET /api/viewer", s.viewer)
+	mux.HandleFunc("GET /api/ratelimit", s.rateLimit)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(s.timed(mux))
 }
@@ -189,6 +206,29 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) session(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, Session{Version: s.Version})
+}
+
+// visible marks the reads of a request a page made as what the page shows.
+func visible(r *http.Request) context.Context {
+	return sched.WithPriority(r.Context(), sched.Visible)
+}
+
+func (s *Server) viewer(w http.ResponseWriter, r *http.Request) {
+	v, err := s.Backend.Viewer(visible(r))
+	if err != nil {
+		fail(w, http.StatusBadGateway, Error{Error: err.Error()})
+		return
+	}
+	writeJSON(w, Viewer{Login: v.Login, Name: v.Name})
+}
+
+func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Backend.RateLimit(visible(r))
+	if err != nil && !st.GraphQL.Known && !st.REST.Known {
+		fail(w, http.StatusBadGateway, Error{Error: err.Error()})
+		return
+	}
+	writeJSON(w, rateLimit(st))
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

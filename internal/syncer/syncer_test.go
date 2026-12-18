@@ -1,0 +1,149 @@
+package syncer
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/model"
+	"github.com/babarot/gh-site/internal/sched"
+)
+
+type fakeGitHub struct {
+	viewer   model.Viewer
+	reads    atomic.Int32
+	limits   atomic.Int32
+	gate     chan struct{}
+	sched    *sched.Scheduler
+	priority chan sched.Priority
+}
+
+func (g *fakeGitHub) Viewer(ctx context.Context) (model.Viewer, error) {
+	g.reads.Add(1)
+	if g.priority != nil {
+		g.priority <- sched.PriorityOf(ctx)
+	}
+	if g.gate != nil {
+		<-g.gate
+	}
+	return g.viewer, nil
+}
+
+func (g *fakeGitHub) RateLimit(context.Context) error {
+	g.limits.Add(1)
+	g.sched.Observe(sched.GraphQL, 5000, 4000, time.Now().Add(time.Hour))
+	g.sched.Observe(sched.REST, 5000, 4999, time.Now().Add(time.Hour))
+	return nil
+}
+
+type memStore struct {
+	mu sync.Mutex
+	v  model.Viewer
+	at time.Time
+	ok bool
+}
+
+func (m *memStore) Viewer() (model.Viewer, time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.v, m.at, m.ok, nil
+}
+
+func (m *memStore) PutViewer(v model.Viewer, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.v, m.at, m.ok = v, at, true
+	return nil
+}
+
+type pub chan string
+
+func (p pub) Publish(kind string) { p <- kind }
+
+var octocat = model.Viewer{Login: "octocat", Name: "The Octocat"}
+
+func TestViewerIsReadOnceWhenMissing(t *testing.T) {
+	g := &fakeGitHub{viewer: octocat, gate: make(chan struct{})}
+	s := New(context.Background(), g, &memStore{}, make(pub, 1), sched.New(sched.Options{}), logging.Discard())
+	var wg sync.WaitGroup
+	got := make([]model.Viewer, 3)
+	for i := range got {
+		wg.Go(func() {
+			v, err := s.Viewer(context.Background())
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = v
+		})
+	}
+	for g.reads.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(g.gate)
+	wg.Wait()
+	if g.reads.Load() != 1 {
+		t.Errorf("read GitHub %d times for three pages", g.reads.Load())
+	}
+	for _, v := range got {
+		if v != octocat {
+			t.Errorf("viewer %+v", v)
+		}
+	}
+}
+
+func TestViewerFromTheCache(t *testing.T) {
+	g := &fakeGitHub{viewer: octocat}
+	st := &memStore{v: octocat, at: time.Now(), ok: true}
+	s := New(context.Background(), g, st, make(pub, 1), sched.New(sched.Options{}), logging.Discard())
+	if v, err := s.Viewer(context.Background()); err != nil || v != octocat {
+		t.Fatalf("%+v, %v", v, err)
+	}
+	if g.reads.Load() != 0 {
+		t.Error("read GitHub for a viewer the cache holds")
+	}
+}
+
+func TestOldViewerIsReadAgainInTheBackground(t *testing.T) {
+	renamed := model.Viewer{Login: "octocat", Name: "Mona"}
+	g := &fakeGitHub{viewer: renamed, priority: make(chan sched.Priority, 1)}
+	st := &memStore{v: octocat, at: time.Now().Add(-ViewerTTL), ok: true}
+	p := make(pub, 1)
+	s := New(context.Background(), g, st, p, sched.New(sched.Options{}), logging.Discard())
+	v, err := s.Viewer(sched.WithPriority(context.Background(), sched.Visible))
+	if err != nil || v != octocat {
+		t.Fatalf("the old viewer was not returned at once: %+v, %v", v, err)
+	}
+	if prio := <-g.priority; prio != sched.Background {
+		t.Errorf("read again at %v priority", prio)
+	}
+	select {
+	case kind := <-p:
+		if kind != ChangedViewer {
+			t.Errorf("published %q", kind)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the pages were not told the viewer changed")
+	}
+	if v, _, _, _ := st.Viewer(); v != renamed {
+		t.Errorf("kept %+v", v)
+	}
+}
+
+func TestRateLimitIsReadOnlyWhileUnknown(t *testing.T) {
+	sc := sched.New(sched.Options{})
+	g := &fakeGitHub{sched: sc}
+	s := New(context.Background(), g, &memStore{}, make(pub, 1), sc, logging.Discard())
+	for range 2 {
+		st, err := s.RateLimit(context.Background())
+		if err != nil || st.GraphQL.Remaining != 4000 {
+			t.Fatalf("%+v, %v", st, err)
+		}
+	}
+	if g.limits.Load() != 1 {
+		t.Errorf("read the limits %d times", g.limits.Load())
+	}
+}

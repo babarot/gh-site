@@ -22,6 +22,7 @@ export GH_SITE_TOKEN=$token
 # Changes come through the dev server's proxy, with its origin
 export GH_SITE_DEV_ORIGIN=http://localhost:$ui
 export XDG_STATE_HOME=$PWD/.dev/state
+export XDG_CACHE_HOME=$PWD/.dev/cache
 export GH_SITE_LOG_LEVEL=${GH_SITE_LOG_LEVEL:-debug}
 
 [ -d ui/node_modules ] || (cd ui && npm ci)

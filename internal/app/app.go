@@ -10,13 +10,18 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/sched"
 	"github.com/babarot/gh-site/internal/server"
+	"github.com/babarot/gh-site/internal/store"
+	"github.com/babarot/gh-site/internal/syncer"
 	"github.com/babarot/gh-site/internal/version"
 	"github.com/babarot/gh-site/internal/webui"
 )
@@ -148,7 +153,7 @@ func serveCommand(o *options, stderr io.Writer) *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := serve(cmd.Context(), o.port, nil, nil); err != nil {
+			if err := serve(cmd.Context(), o.port, nil, nil, idleStop); err != nil {
 				return failed(stderr, err)
 			}
 			return nil
@@ -172,7 +177,7 @@ func foreground(ctx context.Context, o options, stdout, stderr io.Writer) error 
 			fmt.Fprintf(stderr, "gh-site: open %s: %v\n", baseURL(o.port), err)
 		}
 	}
-	if err := serve(ctx, o.port, stderr, ready); err != nil {
+	if err := serve(ctx, o.port, stderr, ready, 0); err != nil {
 		return failed(stderr, err)
 	}
 	return nil
@@ -180,7 +185,10 @@ func foreground(ctx context.Context, o options, stdout, stderr io.Writer) error 
 
 // serve runs the server until ctx is done. The log goes to the file, and to
 // also when it is not nil. ready is called with the token once it listens.
-func serve(ctx context.Context, port int, also io.Writer, ready func(token string)) error {
+// With idle, the server stops itself after that long with no page open.
+func serve(ctx context.Context, port int, also io.Writer, ready func(token string), idle time.Duration) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	level := slog.LevelInfo
 	if s := os.Getenv("GH_SITE_LOG_LEVEL"); s != "" {
 		l, err := logging.ParseLevel(s)
@@ -219,13 +227,36 @@ func serve(ctx context.Context, port int, also io.Writer, ready func(token strin
 	}
 	defer removePID(pidFile)
 
+	cachePath := filepath.Join(cacheDir(), "cache.db")
+	cache, err := store.Open(cachePath)
+	if err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return fmt.Errorf("open %s: %w", cachePath, err)
+	}
+	defer cache.Close()
+
+	sc := sched.New(sched.Options{})
+	gh, err := github.New(github.Options{Sched: sc, Cache: cache, Log: log})
+	if err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return err
+	}
 	s := &server.Server{
 		Port: port, Token: token, UI: webui.FS(),
 		Version: version.String(), Build: buildID(), Started: time.Now(),
 		DevOrigin: os.Getenv("GH_SITE_DEV_ORIGIN"),
 		Log:       log,
 	}
-	log.Info("start", logging.KeyVersion, s.Version, logging.KeyPID, os.Getpid())
+	s.Backend = syncer.New(ctx, gh, cache, s, sc, log)
+	sc.OnChange(s.PublishRateLimit)
+	if idle > 0 {
+		go stopWhenIdle(ctx, s, idle, time.Minute, cancel, log)
+	}
+	log.Info("start", logging.KeyVersion, s.Version, logging.KeyPID, os.Getpid(), "github_host", gh.Host())
 	// The listeners take connections already; the server answers them once
 	// Serve runs. ready runs beside it, as a browser it starts may wait for
 	// the page before it returns.

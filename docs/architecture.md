@@ -7,9 +7,14 @@ gh-site is split into packages by layer. A package imports only packages of lowe
 |---|---|---|---|---|
 | 0 | `internal/version` | The release version, which tagpr updates | - | - |
 | 0 | `internal/logging` | The slog logger, the log file, and the state directory it is in | - | - |
+| 0 | `internal/model` | What is known of GitHub, passed between the packages | - | - |
+| 1 | `internal/sched` | When each request to GitHub may go: priorities, how many at once, the gap between writes, and GitHub's rate limits | - | - |
+| 2 | `internal/github` | The only way to GitHub: GraphQL and REST, every request through the scheduler | `internal/model`, `internal/logging`, `internal/sched` | `github.com/cli/go-gh/v2` |
+| 2 | `internal/store` | cache.db: what was read from GitHub, made anew when its schema changes | `internal/model` | `modernc.org/sqlite` |
+| 3 | `internal/syncer` | What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages | `internal/model`, `internal/logging`, `internal/sched` | - |
 | 5 | `internal/webui` | The built web UI, embedded into the binary (its source is ui/) | - | - |
-| 5 | `internal/server` | The web server: the UI, the API, and the checks that keep other sites out | `internal/logging` | - |
-| 6 | `internal/app` | Putting it together: commands and flags, the log, the token, and running the server in the background | `internal/version`, `internal/logging`, `internal/webui`, `internal/server` | `github.com/spf13/cobra`, `github.com/cli/go-gh/v2` |
+| 5 | `internal/server` | The web server: the UI, the API, the events, and the checks that keep other sites out | `internal/logging`, `internal/model`, `internal/sched` | - |
+| 6 | `internal/app` | Putting it together: commands and flags, the log, the token, and running the server in the background | `internal/version`, `internal/logging`, `internal/sched`, `internal/github`, `internal/store`, `internal/syncer`, `internal/webui`, `internal/server` | `github.com/spf13/cobra`, `github.com/cli/go-gh/v2` |
 | 7 | `main` | Calls app.Run | `internal/app` | - |
 
 Standard library packages that reach outside the process:
@@ -17,7 +22,7 @@ Standard library packages that reach outside the process:
 | Package | Only in |
 |---|---|
 | `net` | `internal/app`, `internal/server` |
-| `net/http` | `internal/app`, `internal/server` |
+| `net/http` | `internal/app`, `internal/github`, `internal/server` |
 | `os/exec` | `internal/app` |
 | `syscall` | `internal/app`, `internal/server` |
 <!-- layers:end -->

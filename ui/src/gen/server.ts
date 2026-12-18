@@ -44,3 +44,56 @@ export interface Error {
    */
   unauthorized?: boolean;
 }
+/**
+ * Viewer is the GitHub user gh is logged in as: GET /api/viewer.
+ */
+export interface Viewer {
+  login: string;
+  name: string;
+}
+/**
+ * APILimit is what is known of one of GitHub's APIs' limits.
+ */
+export interface APILimit {
+  /**
+   * Known is false until GitHub has told the limit.
+   */
+  known: boolean;
+  limit: number /* int */;
+  remaining: number /* int */;
+  /**
+   * ResetAt is when the points come back, in RFC 3339.
+   */
+  resetAt?: string;
+  /**
+   * PausedUntil is set while GitHub has turned requests of this API away:
+   * when they may go again, in RFC 3339.
+   */
+  pausedUntil?: string;
+  /**
+   * Held says why reading ahead and refreshing are held, when they are.
+   */
+  held?: string;
+}
+/**
+ * RateLimit is GitHub's limits as gh-site knows them: GET /api/ratelimit,
+ * and the ratelimit event.
+ */
+export interface RateLimit {
+  graphql: APILimit;
+  rest: APILimit;
+  /**
+   * Spent is the points gh-site spent in the background in the last
+   * hour, and Budget how many it may.
+   */
+  spent: number /* int */;
+  budget: number /* int */;
+}
+/**
+ * Event is one message of GET /api/events. Type says what changed:
+ * "connected" first, then "viewer" or "ratelimit", which carries RateLimit.
+ */
+export interface Event {
+  type: string;
+  rateLimit?: RateLimit;
+}

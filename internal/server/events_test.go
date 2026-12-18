@@ -1,0 +1,166 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/babarot/gh-site/internal/model"
+	"github.com/babarot/gh-site/internal/sched"
+)
+
+type fakeBackend struct {
+	prio chan sched.Priority
+	err  error
+}
+
+func (b fakeBackend) Viewer(ctx context.Context) (model.Viewer, error) {
+	if b.prio != nil {
+		b.prio <- sched.PriorityOf(ctx)
+	}
+	return model.Viewer{Login: "octocat", Name: "The Octocat", AvatarURL: "https://avatars.githubusercontent.com/u/1"}, b.err
+}
+
+func (b fakeBackend) RateLimit(context.Context) (sched.Status, error) {
+	return sched.Status{GraphQL: sched.APIStatus{Known: true, Limit: 5000, Remaining: 4321, Reset: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)},
+		Spent: 12, Budget: 1000}, nil
+}
+
+func TestViewerAndRateLimit(t *testing.T) {
+	s := newServer(nil)
+	prio := make(chan sched.Priority, 1)
+	s.Backend = fakeBackend{prio: prio}
+	w := s.do(t, req{target: "/api/viewer", cookie: testToken})
+	var v Viewer
+	if err := json.NewDecoder(w.Body).Decode(&v); err != nil || w.Code != 200 || v.Login != "octocat" {
+		t.Fatalf("viewer %d %+v %v", w.Code, v, err)
+	}
+	if p := <-prio; p != sched.Visible {
+		t.Errorf("a page's read went at %v priority", p)
+	}
+	// the avatar's URL on GitHub is not handed to the page
+	if strings.Contains(s.do(t, req{target: "/api/viewer", cookie: testToken}).Body.String(), "avatars") {
+		t.Error("the viewer carries GitHub's avatar URL")
+	}
+	<-prio
+	w = s.do(t, req{target: "/api/ratelimit", cookie: testToken})
+	var rl RateLimit
+	if err := json.NewDecoder(w.Body).Decode(&rl); err != nil || !rl.GraphQL.Known || rl.GraphQL.Remaining != 4321 ||
+		rl.GraphQL.ResetAt != "2030-01-01T00:00:00Z" || rl.REST.Known || rl.Spent != 12 {
+		t.Errorf("ratelimit %+v %v", rl, err)
+	}
+	s.Backend = fakeBackend{err: errors.New("gh is not logged in")}
+	if w := s.do(t, req{target: "/api/viewer", cookie: testToken}); w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "not logged in") {
+		t.Errorf("viewer failing: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// openStream connects to the server's events, and returns a function that
+// reads the next event.
+func openStream(t *testing.T, s *Server, addr string) (func() Event, func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	r, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/api/events", nil)
+	r.AddCookie(&http.Cookie{Name: s.CookieName(), Value: testToken})
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("Content-Type %q", ct)
+	}
+	sc := bufio.NewScanner(res.Body)
+	next := func() Event {
+		t.Helper()
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var e Event
+				if err := json.Unmarshal([]byte(data), &e); err != nil {
+					t.Fatal(err)
+				}
+				return e
+			}
+		}
+		t.Fatal("the stream ended")
+		return Event{}
+	}
+	return next, func() {
+		cancel()
+		res.Body.Close()
+	}
+}
+
+func TestEvents(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newServer(nil)
+	s.Port = portOf(t, l)
+	s.Started = time.Now()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, l) }()
+	stop := func() error {
+		cancel()
+		return <-done
+	}
+	stopped := false
+	defer func() {
+		if !stopped {
+			_ = stop()
+		}
+	}()
+
+	if _, idle := s.Idle(); !idle {
+		t.Error("idle is false with no page open")
+	}
+	next, closeStream := openStream(t, s, l.Addr().String())
+	if e := next(); e.Type != "connected" {
+		t.Fatalf("first event %+v", e)
+	}
+	if _, idle := s.Idle(); idle {
+		t.Error("idle is true with a page open")
+	}
+	s.Publish("viewer")
+	if e := next(); e.Type != "viewer" {
+		t.Errorf("event %+v", e)
+	}
+	// limits sent at once come as one event, the last
+	for _, n := range []int{3, 2, 1} {
+		s.PublishRateLimit(sched.Status{GraphQL: sched.APIStatus{Known: true, Limit: 5000, Remaining: n}})
+	}
+	if e := next(); e.Type != "ratelimit" || e.RateLimit == nil || e.RateLimit.GraphQL.Remaining != 1 {
+		t.Errorf("event %+v", e)
+	}
+	s.Publish("viewer")
+	if e := next(); e.Type != "viewer" {
+		t.Errorf("after the limits, event %+v", e)
+	}
+	closeStream()
+	for deadline := time.Now().Add(time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if since, idle := s.Idle(); idle {
+			if time.Since(since) > time.Second {
+				t.Errorf("idle since %v, want when the page closed", since)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still not idle after the page closed")
+		}
+	}
+	// Serve ends an open stream when it stops
+	next2, close2 := openStream(t, s, l.Addr().String())
+	defer close2()
+	next2()
+	stopped = true
+	if err := stop(); err != nil {
+		t.Errorf("Serve: %v", err)
+	}
+}

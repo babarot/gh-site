@@ -245,3 +245,43 @@ func portOf(t *testing.T, l net.Listener) int {
 	}
 	return a.Port
 }
+
+type fakeIdler struct {
+	since time.Time
+	idle  bool
+}
+
+func (f fakeIdler) Idle() (time.Time, bool) { return f.since, f.idle }
+
+func TestStopWhenIdle(t *testing.T) {
+	stopped := make(chan struct{})
+	go stopWhenIdle(context.Background(), fakeIdler{since: time.Now().Add(-time.Hour), idle: true}, time.Hour, time.Millisecond,
+		func() { close(stopped) }, logging.Discard())
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("not stopped after an hour with no page")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		stopWhenIdle(ctx, fakeIdler{since: time.Now().Add(-2 * time.Hour), idle: false}, time.Hour, time.Millisecond,
+			func() { t.Error("stopped with a page open") }, logging.Discard())
+		close(done)
+	}()
+	go func() {
+		stopWhenIdle(ctx, fakeIdler{since: time.Now(), idle: true}, time.Hour, time.Millisecond,
+			func() { t.Error("stopped before an hour passed") }, logging.Discard())
+	}()
+	time.Sleep(30 * time.Millisecond)
+	cancel()
+	<-done
+}
+
+func TestCacheDirFollowsXDG(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", "/x/cache")
+	if got := cacheDir(); got != "/x/cache/gh-site" {
+		t.Errorf("cacheDir() = %q", got)
+	}
+}

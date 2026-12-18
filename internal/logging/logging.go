@@ -30,6 +30,10 @@ const (
 	KeyStatus     = "status"
 	KeyDurationMS = "duration_ms"
 	KeyErr        = "err"
+	// KeyGHRequestID is GitHub's ID of a request, and KeyCost the points
+	// it spent.
+	KeyGHRequestID = "gh_request_id"
+	KeyCost        = "cost"
 )
 
 // Rotation defaults: the file is moved aside when it is over MaxSize at

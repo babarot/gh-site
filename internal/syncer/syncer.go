@@ -1,0 +1,166 @@
+// Package syncer decides what to read from GitHub and when: it answers from
+// what cache.db holds at once, and reads GitHub again only when what it
+// holds is missing or old, telling the pages when something changed.
+package syncer
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/model"
+	"github.com/babarot/gh-site/internal/sched"
+)
+
+// GitHub is what the Syncer reads GitHub with.
+type GitHub interface {
+	Viewer(ctx context.Context) (model.Viewer, error)
+	RateLimit(ctx context.Context) error
+}
+
+// Store is where the Syncer keeps what it read.
+type Store interface {
+	Viewer() (model.Viewer, time.Time, bool, error)
+	PutViewer(v model.Viewer, at time.Time) error
+}
+
+// Publisher tells the open pages that something changed, by its kind.
+type Publisher interface {
+	Publish(kind string)
+}
+
+// Kinds of change the pages are told of.
+const (
+	ChangedViewer = "viewer"
+)
+
+// ViewerTTL is how long the viewer read is used before it is read again in
+// the background: who gh is logged in as seldom changes.
+const ViewerTTL = time.Hour
+
+// Syncer reads GitHub for the pages.
+type Syncer struct {
+	gh    GitHub
+	store Store
+	pub   Publisher
+	sched *sched.Scheduler
+	log   *slog.Logger
+	now   func() time.Time
+	// base is the server's context: what is read in the background ends
+	// with it, not with the request that asked.
+	base context.Context
+
+	mu     sync.Mutex
+	flight map[string]*call
+}
+
+type call struct {
+	done chan struct{}
+	err  error
+}
+
+// New returns a Syncer. Reads in the background end when base does.
+func New(base context.Context, gh GitHub, store Store, pub Publisher, s *sched.Scheduler, log *slog.Logger) *Syncer {
+	return &Syncer{gh: gh, store: store, pub: pub, sched: s, log: log, now: time.Now, base: base, flight: map[string]*call{}}
+}
+
+// once runs f for key, unless it runs already: then it waits for that run
+// and returns its error. So a page opened twice reads GitHub once.
+func (s *Syncer) once(ctx context.Context, key string, f func() error) error {
+	s.mu.Lock()
+	if c, ok := s.flight[key]; ok {
+		s.mu.Unlock()
+		select {
+		case <-c.done:
+			return c.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	c := &call{done: make(chan struct{})}
+	s.flight[key] = c
+	s.mu.Unlock()
+	c.err = f()
+	s.mu.Lock()
+	delete(s.flight, key)
+	s.mu.Unlock()
+	close(c.done)
+	return c.err
+}
+
+// background runs f with the server's context, at background priority,
+// unless the same runs already.
+func (s *Syncer) background(key string, f func(ctx context.Context) error) {
+	go func() {
+		ctx := sched.WithPriority(s.base, sched.Background)
+		if err := s.once(ctx, key, func() error { return f(ctx) }); err != nil && s.base.Err() == nil {
+			s.log.Debug("background read failed", "what", key, logging.KeyErr, err.Error())
+		}
+	}()
+}
+
+// Viewer is the user gh is logged in as. What cache.db holds is returned at
+// once; when it is older than ViewerTTL it is read again in the background,
+// and the pages are told if it changed. With nothing held, it is read now,
+// with ctx's priority.
+func (s *Syncer) Viewer(ctx context.Context) (model.Viewer, error) {
+	v, at, ok, err := s.store.Viewer()
+	if err != nil {
+		s.log.Warn("read the viewer from the cache", logging.KeyErr, err.Error())
+		ok = false
+	}
+	if ok {
+		if s.now().Sub(at) >= ViewerTTL {
+			s.background("viewer", func(ctx context.Context) error {
+				_, err := s.readViewer(ctx, v)
+				return err
+			})
+		}
+		return v, nil
+	}
+	var got model.Viewer
+	err = s.once(ctx, "viewer", func() error {
+		var err error
+		got, err = s.readViewer(ctx, model.Viewer{})
+		return err
+	})
+	if err != nil {
+		return model.Viewer{}, err
+	}
+	if got == (model.Viewer{}) {
+		// Another request read it; take what it kept
+		got, _, _, err = s.store.Viewer()
+	}
+	return got, err
+}
+
+// readViewer reads the viewer from GitHub, keeps it, and tells the pages
+// when it differs from was.
+func (s *Syncer) readViewer(ctx context.Context, was model.Viewer) (model.Viewer, error) {
+	v, err := s.gh.Viewer(ctx)
+	if err != nil {
+		return model.Viewer{}, err
+	}
+	if err := s.store.PutViewer(v, s.now()); err != nil {
+		return model.Viewer{}, err
+	}
+	if was != (model.Viewer{}) && v != was {
+		s.pub.Publish(ChangedViewer)
+	}
+	return v, nil
+}
+
+// RateLimit is what the Scheduler knows of GitHub's limits. Before any
+// response has told it, both APIs' limits are read from GitHub, which
+// spends no points.
+func (s *Syncer) RateLimit(ctx context.Context) (sched.Status, error) {
+	if st := s.sched.Status(); st.GraphQL.Known && st.REST.Known {
+		return st, nil
+	}
+	if err := s.once(ctx, "ratelimit", func() error { return s.gh.RateLimit(ctx) }); err != nil {
+		return s.sched.Status(), err
+	}
+	return s.sched.Status(), nil
+}

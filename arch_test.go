@@ -25,9 +25,14 @@ import (
 var layers = []layer{
 	{"internal/version", 0, nil, nil, "The release version, which tagpr updates"},
 	{"internal/logging", 0, nil, nil, "The slog logger, the log file, and the state directory it is in"},
+	{"internal/model", 0, nil, nil, "What is known of GitHub, passed between the packages"},
+	{"internal/sched", 1, nil, nil, "When each request to GitHub may go: priorities, how many at once, the gap between writes, and GitHub's rate limits"},
+	{"internal/github", 2, []string{"internal/model", "internal/logging", "internal/sched"}, []string{"github.com/cli/go-gh/v2"}, "The only way to GitHub: GraphQL and REST, every request through the scheduler"},
+	{"internal/store", 2, []string{"internal/model"}, []string{"modernc.org/sqlite"}, "cache.db: what was read from GitHub, made anew when its schema changes"},
+	{"internal/syncer", 3, []string{"internal/model", "internal/logging", "internal/sched"}, nil, "What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages"},
 	{"internal/webui", 5, nil, nil, "The built web UI, embedded into the binary (its source is ui/)"},
-	{"internal/server", 5, []string{"internal/logging"}, nil, "The web server: the UI, the API, and the checks that keep other sites out"},
-	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/webui", "internal/server"},
+	{"internal/server", 5, []string{"internal/logging", "internal/model", "internal/sched"}, nil, "The web server: the UI, the API, the events, and the checks that keep other sites out"},
+	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/sched", "internal/github", "internal/store", "internal/syncer", "internal/webui", "internal/server"},
 		[]string{"github.com/spf13/cobra", "github.com/cli/go-gh/v2"}, "Putting it together: commands and flags, the log, the token, and running the server in the background"},
 	{"", 7, []string{"internal/app"}, nil, "Calls app.Run"},
 }
@@ -47,7 +52,7 @@ type layer struct {
 // process, and the packages allowed to use each.
 var reach = map[string][]string{
 	"net":      {"internal/app", "internal/server"},
-	"net/http": {"internal/app", "internal/server"},
+	"net/http": {"internal/app", "internal/github", "internal/server"},
 	"os/exec":  {"internal/app"},
 	"syscall":  {"internal/app", "internal/server"},
 }

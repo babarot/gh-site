@@ -1,7 +1,7 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type { Error as APIError, Session } from "./gen/server";
+import type { Error as APIError, Event, RateLimit, Session, Viewer } from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -35,4 +35,22 @@ async function get<T>(path: string): Promise<T> {
 
 export const api = {
   session: () => get<Session>("/api/session"),
+  viewer: () => get<Viewer>("/api/viewer"),
+  rateLimit: () => get<RateLimit>("/api/ratelimit"),
 };
+
+// subscribe calls onEvent with each event the server sends, until the
+// returned function is called. The browser connects again by itself when
+// the stream drops; onOpen is called each time it has connected.
+export function subscribe(onEvent: (e: Event) => void, onOpen?: () => void): () => void {
+  const es = new EventSource("/api/events");
+  es.onmessage = (m) => {
+    try {
+      onEvent(JSON.parse(m.data) as Event);
+    } catch {
+      // a frame this version does not know
+    }
+  };
+  if (onOpen) es.onopen = onOpen;
+  return () => es.close();
+}

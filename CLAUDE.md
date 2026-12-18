@@ -10,6 +10,13 @@
 - Define an interface in the package that uses it; `internal/app` passes the concrete type
 - No package variables holding state, and no `slog.SetDefault`. Pass the logger, config values and clients down from `internal/app`
 
+## GitHub
+
+- Every request to GitHub goes through `internal/github`, whose transport waits for its turn from `internal/sched`. Never make another HTTP client for GitHub
+- Mark what a request is for with `sched.WithPriority`: `User` for what the user did, `Visible` for what an open page shows; anything unmarked goes as `Background`, which is held when few points are left
+- Mutations go through `mutate`, so they run one at a time with a gap between them
+- Ask for `rateLimit { cost ... }` in every GraphQL query, so the scheduler counts what it spent
+
 ## Logging
 
 - Log through the `*slog.Logger` passed in, with the attribute keys in `internal/logging`
