@@ -340,3 +340,41 @@ func TestNewNeedsAScheduler(t *testing.T) {
 		t.Error("New made a client that does not go through a Scheduler")
 	}
 }
+
+func TestWaitIsNotTimedOut(t *testing.T) {
+	old := sendTimeout
+	sendTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { sendTimeout = old })
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		if n == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, viewerBody)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	if _, err := c.Viewer(context.Background()); err != nil {
+		t.Errorf("a wait longer than one request may take failed it: %v", err)
+	}
+}
+
+func TestSlowResponseTimesOut(t *testing.T) {
+	old := sendTimeout
+	sendTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { sendTimeout = old })
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, r *http.Request, _ string) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	start := time.Now()
+	if _, err := c.Viewer(context.Background()); err == nil {
+		t.Error("a request with no answer did not fail")
+	}
+	if time.Since(start) > time.Second {
+		t.Errorf("failed after %v", time.Since(start))
+	}
+}

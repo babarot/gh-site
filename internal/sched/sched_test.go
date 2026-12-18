@@ -215,3 +215,26 @@ func TestPriorityOf(t *testing.T) {
 		t.Errorf("marked: %v", p)
 	}
 }
+
+func TestQueuedBackgroundIsHeldWhenPointsRunLow(t *testing.T) {
+	s := New(Options{Reads: 1, LowRemaining: 500})
+	running := wait(t, s, Request{API: GraphQL, Priority: Visible})
+	errc := make(chan error, 1)
+	go func() {
+		done, err := s.Wait(context.Background(), Request{API: GraphQL, Priority: Background})
+		if done != nil {
+			done(Result{})
+		}
+		errc <- err
+	}()
+	for s.Status().Waiting == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	running(Result{Limit: 5000, Remaining: 499, Reset: time.Now().Add(time.Hour)})
+	if err := <-errc; !errors.Is(err, ErrHeld) {
+		t.Errorf("the queued background request: %v, want ErrHeld", err)
+	}
+	if st := s.Status(); st.Running != 0 || st.Waiting != 0 || st.Sent != 1 {
+		t.Errorf("status %+v", st)
+	}
+}

@@ -186,6 +186,9 @@ type waiter struct {
 	req  Request
 	seq  uint64
 	turn chan struct{}
+	// err is set, before turn is closed, when the request may not go: a
+	// background one held while it waited.
+	err error
 }
 
 // New returns a Scheduler with the limits in o.
@@ -221,12 +224,19 @@ func (s *Scheduler) Wait(ctx context.Context, r Request) (done func(Result), err
 
 	select {
 	case <-w.turn:
+		if w.err != nil {
+			return nil, w.err
+		}
 	case <-ctx.Done():
 		s.mu.Lock()
 		if i := slices.Index(s.waiting, w); i >= 0 {
 			s.waiting = slices.Delete(s.waiting, i, i+1)
 			s.mu.Unlock()
 			return nil, ctx.Err()
+		}
+		if w.err != nil {
+			s.mu.Unlock()
+			return nil, w.err
 		}
 		// The turn came as ctx ended: give it back
 		s.releaseLocked(r, Result{})
@@ -266,6 +276,14 @@ func (s *Scheduler) dispatchLocked() {
 	kept := s.waiting[:0]
 	for _, w := range s.waiting {
 		st := &s.apis[w.req.API]
+		// What came back while it waited may have held the background
+		if w.req.Priority == Background && !w.req.Write {
+			if why := s.heldLocked(w.req.API); why != "" {
+				w.err = fmt.Errorf("%w (%s)", ErrHeld, why)
+				close(w.turn)
+				continue
+			}
+		}
 		switch {
 		case now.Before(st.pausedUntil):
 			later(st.pausedUntil)

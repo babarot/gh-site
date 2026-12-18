@@ -91,10 +91,10 @@ func New(o Options) (*Client, error) {
 	}
 	tr := &transport{next: next, sched: o.Sched, tokens: &tokens{read: read, now: o.Now}, log: o.Log}
 	// The transport puts the token in; go-gh is given a stand-in so it
-	// does not look one up itself. LogIgnoreEnv: GH_DEBUG=api would make
-	// go-gh print bodies to stderr.
-	opts := api.ClientOptions{Host: o.Host, AuthToken: "set-by-the-transport", Transport: tr,
-		Timeout: 30 * time.Second, LogIgnoreEnv: true}
+	// does not look one up itself. No Timeout: it would count the wait for
+	// a turn too; the transport times each request out itself.
+	// LogIgnoreEnv: GH_DEBUG=api would make go-gh print bodies to stderr.
+	opts := api.ClientOptions{Host: o.Host, AuthToken: "set-by-the-transport", Transport: tr, LogIgnoreEnv: true}
 	gql, err := api.NewGraphQLClient(opts)
 	if err != nil {
 		return nil, err

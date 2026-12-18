@@ -18,6 +18,11 @@ import (
 	"github.com/babarot/gh-site/internal/sched"
 )
 
+// sendTimeout is how long one request may take, from sending it to the end
+// of its body. It does not count the wait for a turn, which can be minutes
+// after a secondary limit. A variable so a test can shorten it.
+var sendTimeout = 30 * time.Second
+
 // maxRetries is how many times a request GitHub turned away for its
 // secondary limit is sent again, each after the wait the Scheduler sets.
 // GitHub did not act on it, so sending a write again does not do it twice.
@@ -76,25 +81,31 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 // send sends req once, and reads from the response what the Scheduler is
 // to know.
 func (t *transport) send(req *http.Request, api sched.API, again bool) (*http.Response, sched.Result, error) {
-	r := req.Clone(req.Context())
+	ctx, cancel := context.WithTimeout(req.Context(), sendTimeout)
+	r := req.Clone(ctx)
 	if again && req.GetBody != nil {
 		b, err := req.GetBody()
 		if err != nil {
+			cancel()
 			return nil, sched.Result{}, err
 		}
 		r.Body = b
 	}
 	tok, err := t.tokens.get()
 	if err != nil {
+		cancel()
 		return nil, sched.Result{}, err
 	}
 	r.Header.Set("Authorization", "token "+tok)
 	start := time.Now()
 	resp, err := t.next.RoundTrip(r)
 	if err != nil {
+		cancel()
 		t.log.Debug("github request failed", logging.KeyMethod, r.Method, logging.KeyPath, r.URL.Path, logging.KeyErr, err.Error())
 		return nil, sched.Result{}, err
 	}
+	// The timeout runs until the body is read and closed
+	resp.Body = cancelOnClose{resp.Body, cancel}
 	res := limits(resp.Header)
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
@@ -176,6 +187,18 @@ func peek(resp *http.Response, n int64) []byte {
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(b), resp.Body), resp.Body}
 	return b
+}
+
+// cancelOnClose ends a request's timeout when its body is closed.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
 }
 
 func discard(resp *http.Response) {
