@@ -226,8 +226,11 @@ func serve(ctx context.Context, port int, also io.Writer, ready func(token strin
 		Log:       log,
 	}
 	log.Info("start", logging.KeyVersion, s.Version, logging.KeyPID, os.Getpid())
+	// The listeners take connections already; the server answers them once
+	// Serve runs. ready runs beside it, as a browser it starts may wait for
+	// the page before it returns.
 	if ready != nil {
-		ready(token)
+		go ready(token)
 	}
 	err = s.Serve(ctx, ls...)
 	if err != nil {
