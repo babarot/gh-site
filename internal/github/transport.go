@@ -20,8 +20,8 @@ import (
 
 // sendTimeout is how long one request may take, from sending it to the end
 // of its body. It does not count the wait for a turn, which can be minutes
-// after a secondary limit. A variable so a test can shorten it.
-var sendTimeout = 30 * time.Second
+// after a secondary limit.
+const sendTimeout = 30 * time.Second
 
 // maxRetries is how many times a request GitHub turned away for its
 // secondary limit is sent again, each after the wait the Scheduler sets.
@@ -38,6 +38,8 @@ type transport struct {
 	sched  *sched.Scheduler
 	tokens *tokens
 	log    *slog.Logger
+	// timeout is sendTimeout, or a test's.
+	timeout time.Duration
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -81,7 +83,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 // send sends req once, and reads from the response what the Scheduler is
 // to know.
 func (t *transport) send(req *http.Request, api sched.API, again bool) (*http.Response, sched.Result, error) {
-	ctx, cancel := context.WithTimeout(req.Context(), sendTimeout)
+	ctx, cancel := context.WithTimeout(req.Context(), t.timeout)
 	r := req.Clone(ctx)
 	if again && req.GetBody != nil {
 		b, err := req.GetBody()

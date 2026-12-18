@@ -54,6 +54,9 @@ type Options struct {
 	ReadToken func() string
 	// Now is for tests; time.Now when nil.
 	Now func() time.Time
+	// SendTimeout is for tests: how long one request may take; 30 seconds
+	// when zero.
+	SendTimeout time.Duration
 }
 
 // DefaultHost is the host gh uses when none is given: GH_HOST, or the one
@@ -89,7 +92,10 @@ func New(o Options) (*Client, error) {
 	if o.ReadToken != nil {
 		read = o.ReadToken
 	}
-	tr := &transport{next: next, sched: o.Sched, tokens: &tokens{read: read, now: o.Now}, log: o.Log}
+	if o.SendTimeout <= 0 {
+		o.SendTimeout = sendTimeout
+	}
+	tr := &transport{next: next, sched: o.Sched, tokens: &tokens{read: read, now: o.Now}, log: o.Log, timeout: o.SendTimeout}
 	// The transport puts the token in; go-gh is given a stand-in so it
 	// does not look one up itself. No Timeout: it would count the wait for
 	// a turn too; the transport times each request out itself.

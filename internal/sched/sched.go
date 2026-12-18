@@ -177,6 +177,14 @@ type apiState struct {
 	strikes int
 }
 
+// pause holds the API until until, unless it is held longer already: a
+// shorter wait that came back beside a longer one does not cut it.
+func (st *apiState) pause(until time.Time) {
+	if until.After(st.pausedUntil) {
+		st.pausedUntil = until
+	}
+}
+
 type spend struct {
 	at   time.Time
 	cost int
@@ -343,10 +351,10 @@ func (s *Scheduler) releaseLocked(r Request, res Result) {
 				wait = s.o.MaxBackoff
 			}
 		}
-		st.pausedUntil = now.Add(wait)
+		st.pause(now.Add(wait))
 	case res.Limit > 0 && res.Remaining == 0 && res.Reset.After(now):
 		// Out of points: nothing of this API goes until they come back
-		st.pausedUntil = res.Reset
+		st.pause(res.Reset)
 	default:
 		st.strikes = 0
 	}

@@ -60,10 +60,15 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func newClient(t *testing.T, g *gitHub, s *sched.Scheduler, cache Cache, read func() string) *Client {
 	t.Helper()
+	return newClientTimeout(t, g, s, cache, read, 0)
+}
+
+func newClientTimeout(t *testing.T, g *gitHub, s *sched.Scheduler, cache Cache, read func() string, timeout time.Duration) *Client {
+	t.Helper()
 	if read == nil {
 		read = func() string { return "test-token" }
 	}
-	c, err := New(Options{Host: "github.com", Sched: s, Cache: cache, Log: logging.Discard(), Transport: g, ReadToken: read})
+	c, err := New(Options{Host: "github.com", Sched: s, Cache: cache, Log: logging.Discard(), Transport: g, ReadToken: read, SendTimeout: timeout})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,9 +347,6 @@ func TestNewNeedsAScheduler(t *testing.T) {
 }
 
 func TestWaitIsNotTimedOut(t *testing.T) {
-	old := sendTimeout
-	sendTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { sendTimeout = old })
 	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
 		if n == 1 {
 			w.Header().Set("Retry-After", "1")
@@ -353,23 +355,20 @@ func TestWaitIsNotTimedOut(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, viewerBody)
 	})
-	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	c := newClientTimeout(t, g, sched.New(sched.Options{}), nil, nil, 300*time.Millisecond)
 	if _, err := c.Viewer(context.Background()); err != nil {
 		t.Errorf("a wait longer than one request may take failed it: %v", err)
 	}
 }
 
 func TestSlowResponseTimesOut(t *testing.T) {
-	old := sendTimeout
-	sendTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { sendTimeout = old })
 	g := newGitHub(t, func(_ int, w http.ResponseWriter, r *http.Request, _ string) {
 		select {
 		case <-r.Context().Done():
 		case <-time.After(2 * time.Second):
 		}
 	})
-	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	c := newClientTimeout(t, g, sched.New(sched.Options{}), nil, nil, 100*time.Millisecond)
 	start := time.Now()
 	if _, err := c.Viewer(context.Background()); err == nil {
 		t.Error("a request with no answer did not fail")

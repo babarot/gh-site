@@ -238,3 +238,15 @@ func TestQueuedBackgroundIsHeldWhenPointsRunLow(t *testing.T) {
 		t.Errorf("status %+v", st)
 	}
 }
+
+func TestShorterWaitDoesNotCutALongerOne(t *testing.T) {
+	s := New(Options{})
+	r := Request{API: GraphQL, Priority: Visible}
+	a, b := wait(t, s, r), wait(t, s, r)
+	a(Result{Secondary: true, RetryAfter: 2 * time.Minute})
+	long := s.Status().GraphQL.PausedUntil
+	b(Result{Secondary: true, RetryAfter: time.Second})
+	if got := s.Status().GraphQL.PausedUntil; !got.Equal(long) {
+		t.Errorf("paused until %v, want %v", got, long)
+	}
+}
