@@ -1,0 +1,63 @@
+# Tasks for developing gh-site: mise tasks lists them, mise run <task> runs one.
+# Go and Node.js come from wherever you have them; mise brings only what the
+# tasks need besides.
+
+[tools]
+# Lints the Go code in mise run lint
+golangci-lint = "2.15.0"
+# Restarts the server in mise run dev when Go code changes
+watchexec = "2"
+
+[tasks.ui]
+description = "Build the web UI into internal/webui/dist, where the binary embeds it from"
+dir = "ui"
+run = ["npm ci", "npm run build", "touch ../internal/webui/dist/.gitkeep"]
+
+[tasks.build]
+description = "Build bin/gh-site with the web UI in it"
+depends = ["ui"]
+run = "go build -trimpath -o bin/gh-site ."
+
+[tasks.test]
+description = "Run every check of the Go code and the web UI"
+run = [
+  { task = "test:go" },
+  { task = "test:ui" },
+]
+
+[tasks."test:go"]
+description = "Check formatting, vet, and run the Go tests with the race detector, writing coverage.out"
+run = [
+  'test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt: the files above are not formatted"; exit 1; }',
+  "go vet ./...",
+  "go test -race ./... -coverprofile=coverage.out -covermode=atomic",
+]
+
+[tasks."test:ui"]
+description = "Run the UI tests, and type-check the UI"
+dir = "ui"
+run = [
+  "[ -d node_modules ] || npm ci",
+  "npm test",
+  "npm run typecheck",
+]
+
+[tasks.lint]
+description = "Lint the Go code with golangci-lint, and check that go.mod and go.sum are tidy"
+run = ["golangci-lint run ./...", "go mod tidy -diff"]
+
+[tasks.vuln]
+description = "Check the dependencies and the standard library for known vulnerabilities"
+run = "go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./..."
+
+[tasks.types]
+description = "Regenerate the UI's TypeScript types from the Go files tygo.yaml names"
+run = "go tool tygo generate"
+
+[tasks.dev]
+description = "Run the server (restarted when Go code changes) and the web UI with hot reload, on this worktree's own ports"
+file = "scripts/dev.sh"
+
+[tasks.clean]
+description = "Remove bin, the built UI and coverage.out"
+run = ["rm -rf bin coverage.out", "find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete"]

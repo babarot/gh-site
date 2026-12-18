@@ -1,0 +1,246 @@
+// Package app puts gh-site together: its commands and flags, the log, the
+// token, and running the server in the background or in the foreground.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/server"
+	"github.com/babarot/gh-site/internal/version"
+	"github.com/babarot/gh-site/internal/webui"
+)
+
+// DefaultPort is the port gh-site listens on unless --port says otherwise.
+// It is fixed, so a bookmark and the URL rex open forwards stay the same.
+const DefaultPort = 7744
+
+// exitCode ends gh site with the code, after the command has said why.
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit %d", int(c)) }
+
+// Run runs gh site with the arguments and returns the exit code: 0 when it
+// did what was asked, 1 when it failed, and 2 when it was called wrongly.
+func Run(args []string, stdout, stderr io.Writer) int {
+	root := newRootCommand(stdout, stderr)
+	root.SetArgs(args)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cmd, err := root.ExecuteContextC(ctx)
+	if err == nil {
+		return 0
+	}
+	if code, ok := errors.AsType[exitCode](err); ok {
+		return int(code)
+	}
+	fmt.Fprintf(stderr, "gh-site: %v\n", err)
+	fmt.Fprint(stderr, cmd.UsageString())
+	return 2
+}
+
+// failed says why the command failed and ends it with 1.
+func failed(stderr io.Writer, err error) error {
+	fmt.Fprintf(stderr, "gh-site: %v\n", err)
+	return exitCode(1)
+}
+
+type options struct {
+	port       int
+	noOpen     bool
+	foreground bool
+	resetToken bool
+}
+
+func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
+	var o options
+	root := &cobra.Command{
+		Use:         "gh-site",
+		Short:       "A web UI for GitHub issues and pull requests, served on this machine",
+		Annotations: map[string]string{cobra.CommandDisplayNameAnnotation: "gh site"},
+		Long: `gh site starts gh-site's server in the background, unless it runs, and
+opens its page in the browser. Run it again to open the page again.`,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return fmt.Errorf("unknown command %q", args[0])
+			}
+			return nil
+		},
+		Version:       version.String(),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if o.resetToken {
+				if err := resetToken(cmd.Context(), o.port, stdout); err != nil {
+					return failed(stderr, err)
+				}
+			}
+			if o.foreground {
+				return foreground(cmd.Context(), o, stdout, stderr)
+			}
+			return background(cmd.Context(), o, stdout, stderr)
+		},
+	}
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	root.SetVersionTemplate("{{.Version}}\n")
+	root.PersistentFlags().IntVar(&o.port, "port", DefaultPort, "port to listen on, on loopback only")
+	root.Flags().BoolVar(&o.noOpen, "no-open", false, "print the URL instead of opening it")
+	root.Flags().BoolVar(&o.foreground, "foreground", false, "run the server in this terminal until Ctrl-C")
+	root.Flags().BoolVar(&o.resetToken, "reset-token", false, "make a new token, so the URLs given before stop working")
+	root.AddCommand(stopCommand(&o, stdout, stderr), statusCommand(&o, stdout, stderr), serveCommand(&o, stderr))
+	return root
+}
+
+func stopCommand(o *options, stdout, stderr io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "stop",
+		Short: "Stop the server running in the background",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			h, ok := probe(o.port)
+			if !ok {
+				fmt.Fprintln(stdout, "gh-site is not running")
+				return nil
+			}
+			if err := stopServer(o.port, h); err != nil {
+				return failed(stderr, err)
+			}
+			fmt.Fprintln(stdout, "stopped gh-site")
+			return nil
+		},
+	}
+}
+
+func statusCommand(o *options, stdout, _ io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Say whether the server runs; exits with 1 when it does not",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			h, ok := probe(o.port)
+			if !ok {
+				fmt.Fprintln(stdout, "gh-site is not running")
+				return exitCode(1)
+			}
+			fmt.Fprintf(stdout, "gh-site %s is running at %s (%s)\n", h.Version, baseURL(o.port), describe(h))
+			return nil
+		},
+	}
+}
+
+// serveCommand is what the background process runs: the server, logging to
+// the file only.
+func serveCommand(o *options, stderr io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:    "serve",
+		Short:  "Run the server in the foreground, logging to the file only",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := serve(cmd.Context(), o.port, nil, nil); err != nil {
+				return failed(stderr, err)
+			}
+			return nil
+		},
+	}
+}
+
+// foreground runs the server in this process until Ctrl-C, logging to the
+// terminal too. When gh-site already runs on the port, it opens that one.
+func foreground(ctx context.Context, o options, stdout, stderr io.Writer) error {
+	if h, ok := probe(o.port); ok {
+		return openRunning(ctx, o, h, stdout, stderr)
+	}
+	ready := func(token string) {
+		u := pageURL(o.port, token)
+		if o.noOpen {
+			fmt.Fprintf(stdout, "gh-site is running at %s\n", u)
+			return
+		}
+		if err := openURL(ctx, u, stdout, stderr); err != nil {
+			fmt.Fprintf(stderr, "gh-site: open %s: %v\n", baseURL(o.port), err)
+		}
+	}
+	if err := serve(ctx, o.port, stderr, ready); err != nil {
+		return failed(stderr, err)
+	}
+	return nil
+}
+
+// serve runs the server until ctx is done. The log goes to the file, and to
+// also when it is not nil. ready is called with the token once it listens.
+func serve(ctx context.Context, port int, also io.Writer, ready func(token string)) error {
+	level := slog.LevelInfo
+	if s := os.Getenv("GH_SITE_LOG_LEVEL"); s != "" {
+		l, err := logging.ParseLevel(s)
+		if err != nil {
+			return err
+		}
+		level = l
+	}
+	log, closeLog, err := logging.Open(logging.Options{Level: level, Also: also})
+	if err != nil {
+		return fmt.Errorf("open the log file: %w", err)
+	}
+	defer closeLog.Close()
+	log = log.With(logging.KeyRun, logging.NewID(), logging.KeyPort, port)
+
+	ls, err := server.Listen(port)
+	if errors.Is(err, server.ErrPortInUse) {
+		return portTaken(port)
+	}
+	if err != nil {
+		return err
+	}
+	token, err := sessionToken()
+	if err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return err
+	}
+	pidFile := pidPath(port)
+	if err := writePID(pidFile); err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return err
+	}
+	defer removePID(pidFile)
+
+	s := &server.Server{
+		Port: port, Token: token, UI: webui.FS(),
+		Version: version.String(), Build: buildID(), Started: time.Now(),
+		DevOrigin: os.Getenv("GH_SITE_DEV_ORIGIN"),
+		Log:       log,
+	}
+	log.Info("start", logging.KeyVersion, s.Version, logging.KeyPID, os.Getpid())
+	if ready != nil {
+		ready(token)
+	}
+	err = s.Serve(ctx, ls...)
+	if err != nil {
+		log.Error("server stopped", logging.KeyErr, err.Error())
+		return err
+	}
+	log.Info("stop")
+	return nil
+}
+
+// portTaken is the error when a program other than gh-site has the port: the
+// URL must not change without the user knowing, so gh-site does not look for
+// another.
+func portTaken(port int) error {
+	return fmt.Errorf("port %d is used by another program; stop it, or run gh site --port <port>", port)
+}

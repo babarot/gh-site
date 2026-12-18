@@ -1,0 +1,7 @@
+# The Go types the UI shares, written into ui/src/gen by mise run types.
+# CI checks that ui/src/gen is what they give.
+packages:
+  - path: "github.com/babarot/gh-site/internal/server"
+    output_path: "ui/src/gen/server.ts"
+    include_files:
+      - "api.go"
