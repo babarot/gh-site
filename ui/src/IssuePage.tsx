@@ -15,13 +15,16 @@ import {
   IssueReopenedIcon,
   IssueTrackedByIcon,
   IssueTracksIcon,
+  KebabHorizontalIcon,
   LinkExternalIcon,
+  LinkIcon,
   LockIcon,
   MilestoneIcon,
   PencilIcon,
   PersonIcon,
   PinIcon,
   PlusIcon,
+  QuoteIcon,
   RepoPushIcon,
   SkipIcon,
   SmileyIcon,
@@ -37,7 +40,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { api } from "./api";
-import { dropDraft, readDraft, useDraft } from "./drafts";
+import { addToDraft, dropDraft, readDraft, useDraft } from "./drafts";
 import { Editor } from "./Editor";
 import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, PullWrite, Reaction } from "./gen/server";
 import { useReadOnOpen } from "./unread";
@@ -198,7 +201,7 @@ function IssueView({ is }: { is: Issue }) {
               html={is.bodyHTML}
               canEdit={is.can.update}
               reactions={is.reactions}
-              canReact={is.can.react}
+              canReact={is.can.react} author={it.author} quoteTo={`comment:${it.repo}#${it.number}`}
             />
             <Events is={is} />
             <CommentBox item={it} canClose={is.can.close} canReopen={is.can.reopen} />
@@ -268,36 +271,85 @@ export function Comment(props: {
   at: string;
   html: string;
   association?: string;
+  // author is the issue's or pull request's: a comment by them says so
+  author?: string;
+  // quoteTo is the draft a quote of the comment goes to
+  quoteTo?: string;
   edited?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   reactions?: Reaction[];
   canReact?: boolean;
 }) {
-  const { repo, id, body, actor, at, html, association, edited, canEdit, canDelete, reactions = [], canReact } = props;
+  const { repo, id, body, actor, at, html, association, author, quoteTo, edited, canEdit, canDelete, reactions = [], canReact } = props;
   const { run } = useWrites();
   const draftKey = `edit:${id}`;
   const [editing, setEditing] = useState(() => readDraft(draftKey) !== null);
   const [deleting, setDeleting] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const role = roleOf(actor, author, association);
+  const pick = (f: () => void) => () => {
+    setMenu(false);
+    f();
+  };
+  const copy = () =>
+    void navigator.clipboard?.writeText(location.origin + location.pathname + (body ? "" : `#${id}`)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  const quote = async () => {
+    if (!quoteTo) return;
+    let text: string;
+    try {
+      text = (await api.source(id)).body;
+    } catch {
+      // what GitHub drew, when the Markdown cannot be read
+      text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+    }
+    addToDraft(quoteTo, text.trim().replace(/^/gm, "> ") + "\n\n");
+    const box = document.querySelector<HTMLTextAreaElement>(".comment-box textarea");
+    box?.scrollIntoView({ block: "center" });
+    box?.focus();
+  };
   return (
     <div className="tl-comment" id={body ? undefined : id}>
       <div className="tl-comment-head">
         <Avatar login={actor} />
         <b>{actor || "ghost"}</b>
+        {actor.endsWith("[bot]") && <span className="lbl">Bot</span>}
         <span className="color-fg-muted">commented {ago(at)}</span>
         {edited && <span className="color-fg-muted">· edited</span>}
         <span className="flex-auto" />
-        {association && association !== "NONE" && <span className="lbl">{association.toLowerCase().replace("_", " ")}</span>}
-        {canEdit && !editing && (
-          <button type="button" className="btn-octicon" aria-label={body ? "Edit the description" : "Edit comment"} onClick={() => setEditing(true)}>
-            <PencilIcon size={14} />
+        {copied && <span className="color-fg-muted f6">Copied</span>}
+        {role && <span className="lbl">{role}</span>}
+        <span className="side-anchor">
+          <button type="button" className="btn-octicon" aria-label="Comment actions" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <KebabHorizontalIcon size={16} />
           </button>
-        )}
-        {canDelete && !body && (
-          <button type="button" className="btn-octicon" aria-label="Delete comment" onClick={() => setDeleting(true)}>
-            <TrashIcon size={14} />
-          </button>
-        )}
+          {menu && (
+            <Popover title="Comment" onClose={() => setMenu(false)}>
+              <button type="button" className="picker-item" onClick={pick(copy)}>
+                <LinkIcon size={14} /> Copy link
+              </button>
+              {quoteTo && (
+                <button type="button" className="picker-item" onClick={pick(() => void quote())}>
+                  <QuoteIcon size={14} /> Quote reply
+                </button>
+              )}
+              {canEdit && !editing && (
+                <button type="button" className="picker-item" onClick={pick(() => setEditing(true))}>
+                  <PencilIcon size={14} /> {body ? "Edit the description" : "Edit comment"}
+                </button>
+              )}
+              {canDelete && !body && (
+                <button type="button" className="picker-item color-fg-danger" onClick={pick(() => setDeleting(true))}>
+                  <TrashIcon size={14} /> Delete comment
+                </button>
+              )}
+            </Popover>
+          )}
+        </span>
       </div>
       {deleting && (
         <div className="flash flash-warn tl-confirm">
@@ -324,6 +376,24 @@ export function Comment(props: {
       </div>
     </div>
   );
+}
+
+// roleOf is what a comment's author is to the thread: its author, or what
+// GitHub says they are to the repository.
+function roleOf(actor: string, author?: string, association?: string): string {
+  if (author && actor === author) return "Author";
+  switch (association) {
+    case "OWNER":
+      return "Owner";
+    case "MEMBER":
+      return "Member";
+    case "COLLABORATOR":
+      return "Collaborator";
+    case "CONTRIBUTOR":
+    case "FIRST_TIME_CONTRIBUTOR":
+      return "Contributor";
+  }
+  return "";
 }
 
 // EditBody edits the Markdown of the issue's body or a comment, read from
@@ -495,7 +565,7 @@ function Events({ is }: { is: Issue }) {
             canEdit={e.canEdit}
             canDelete={e.canDelete}
             reactions={e.reactions}
-            canReact={is.can.react}
+            canReact={is.can.react} author={it.author} quoteTo={`comment:${it.repo}#${it.number}`}
           />
         ) : (
           <EventRow key={e.id} e={e} />

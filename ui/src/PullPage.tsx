@@ -242,7 +242,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                   html={p.bodyHTML}
                   canEdit={p.can.update}
                   reactions={p.reactions}
-                  canReact={p.can.react}
+                  canReact={p.can.react} author={it.author} quoteTo={`comment:${it.repo}#${it.number}`}
                 />
                 <PullEvents p={p} threads={threads?.threads ?? []} />
                 {threadsError && <p className="color-fg-danger f6">Could not read the review comments: {threadsError}</p>}
@@ -402,7 +402,7 @@ function PullEvents({ p, threads }: { p: Pull; threads: Thread[] }) {
                 canEdit={e.canEdit}
                 canDelete={e.canDelete}
                 reactions={e.reactions}
-                canReact={p.can.react}
+                canReact={p.can.react} author={it.author} quoteTo={`comment:${it.repo}#${it.number}`}
               />
             );
           case "PullRequestReview":

@@ -637,10 +637,23 @@ describe("an issue", () => {
     show("/github.com/octo-org/tool/issues/12");
     fireEvent.click(await screen.findByRole("button", { name: "heart: 2" }));
     await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "react", target: "I_12", content: "HEART", undo: true }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Comment actions" })[1]);
     fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
     expect(sent.length).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "deleteComment", target: "IC_1" }));
+  });
+
+  it("marks the author's comments, and quotes a comment into the reply", async () => {
+    serve(...base, route("/api/issue", issue()), route("/api/source", { body: "Same here.\nOn 1.2 too." }));
+    show("/github.com/octo-org/tool/issues/12");
+    const heads = await screen.findAllByRole("button", { name: "Comment actions" });
+    expect(screen.getAllByText("Author").length).toBeGreaterThan(0);
+    expect(screen.getByText("Member")).toBeTruthy();
+    fireEvent.click(heads[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Quote reply/ }));
+    const box = screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement;
+    await vi.waitFor(() => expect(box.value).toBe("> Same here.\n> On 1.2 too.\n\n"));
   });
 
   it("tells what closes the issue, who took part, and subscribes to it", async () => {
