@@ -64,8 +64,8 @@ type Store interface {
 	PutPull(p model.Pull, at time.Time) error
 	Threads(key string) ([]model.Thread, int, time.Time, bool, error)
 	PutThreads(key string, ts []model.Thread, total int, at time.Time) error
-	Diff(key, head string) (model.Diff, bool, error)
-	DiffPatch(key, head string, i int) ([]byte, bool, error)
+	Diff(key, base, head string) (model.Diff, bool, error)
+	DiffPatch(key, base, head string, i int) ([]byte, bool, error)
 	PutDiff(key string, d model.Diff, patches [][]byte, at time.Time) error
 }
 

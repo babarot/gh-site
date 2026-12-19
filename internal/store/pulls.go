@@ -77,37 +77,37 @@ func (s *Store) PutThreads(key string, ts []model.Thread, total int, at time.Tim
 	return s.putDetail(threadsKey(key), at, at, threads{Threads: ts, Total: total})
 }
 
-// Diff is the diff kept of the pull request key at head, without its
-// hunks.
-func (s *Store) Diff(key, head string) (d model.Diff, ok bool, err error) {
+// Diff is the diff kept of the pull request key between the commits base
+// and head, without its hunks.
+func (s *Store) Diff(key, base, head string) (d model.Diff, ok bool, err error) {
 	var files []byte
-	err = s.db.QueryRow(`SELECT base, files FROM diffs WHERE pr = ? AND head = ?`, key, head).Scan(&d.Base, &files)
+	err = s.db.QueryRow(`SELECT files FROM diffs WHERE pr = ? AND base = ? AND head = ?`, key, base, head).Scan(&files)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Diff{}, false, nil
 	}
 	if err != nil {
 		return model.Diff{}, false, err
 	}
-	d.Head = head
+	d.Base, d.Head = base, head
 	if err := json.Unmarshal(files, &d.Files); err != nil {
 		return model.Diff{}, false, err
 	}
 	return d, true, nil
 }
 
-// DiffPatch is the part of the diff kept of the pull request key at head
-// for its file i.
-func (s *Store) DiffPatch(key, head string, i int) (patch []byte, ok bool, err error) {
-	err = s.db.QueryRow(`SELECT patch FROM diff_files WHERE pr = ? AND head = ? AND idx = ?`, key, head, i).Scan(&patch)
+// DiffPatch is the part of the diff kept of the pull request key between
+// base and head for its file i.
+func (s *Store) DiffPatch(key, base, head string, i int) (patch []byte, ok bool, err error) {
+	err = s.db.QueryRow(`SELECT patch FROM diff_files WHERE pr = ? AND base = ? AND head = ? AND idx = ?`, key, base, head, i).Scan(&patch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
 	return patch, err == nil, err
 }
 
-// PutDiff keeps the diff of the pull request key at d.Head, with each
-// file's part, read at at. Of its other heads, all but the latest
-// DiffHeads-1 are let go, and so are diffs older than DiffTTL.
+// PutDiff keeps the diff of the pull request key between d.Base and
+// d.Head, with each file's part, read at at. Of its other diffs, all but
+// the latest DiffHeads-1 are let go, and so are diffs older than DiffTTL.
 func (s *Store) PutDiff(key string, d model.Diff, patches [][]byte, at time.Time) error {
 	files := d.Files
 	if files == nil {
@@ -123,22 +123,24 @@ func (s *Store) PutDiff(key string, d model.Diff, patches [][]byte, at time.Time
 	}
 	defer func() { _ = tx.Rollback() }()
 	old := at.Add(-DiffTTL).Unix()
-	gone := `SELECT pr, head FROM diffs WHERE fetched_at < ?2
-		UNION ALL SELECT pr, head FROM (SELECT pr, head FROM diffs WHERE pr = ?1 AND head != ?3 ORDER BY fetched_at DESC, rowid DESC LIMIT -1 OFFSET ?4)
-		UNION ALL SELECT pr, head FROM diffs WHERE pr = ?1 AND head = ?3`
+	this := `pr = ?1 AND base = ?5 AND head = ?3`
+	gone := `SELECT pr, base, head FROM diffs WHERE fetched_at < ?2
+		UNION ALL SELECT pr, base, head FROM (SELECT pr, base, head FROM diffs WHERE pr = ?1 AND NOT (` + this + `)
+			ORDER BY fetched_at DESC, rowid DESC LIMIT -1 OFFSET ?4)
+		UNION ALL SELECT pr, base, head FROM diffs WHERE ` + this
 	for _, q := range []string{
-		`DELETE FROM diff_files WHERE (pr, head) IN (` + gone + `)`,
-		`DELETE FROM diffs WHERE (pr, head) IN (` + gone + `)`,
+		`DELETE FROM diff_files WHERE (pr, base, head) IN (` + gone + `)`,
+		`DELETE FROM diffs WHERE (pr, base, head) IN (` + gone + `)`,
 	} {
-		if _, err := tx.Exec(q, key, old, d.Head, DiffHeads-1); err != nil {
+		if _, err := tx.Exec(q, key, old, d.Head, DiffHeads-1, d.Base); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`INSERT INTO diffs (pr, head, base, files, fetched_at) VALUES (?, ?, ?, ?, ?)`, key, d.Head, d.Base, meta, at.Unix()); err != nil {
+	if _, err := tx.Exec(`INSERT INTO diffs (pr, base, head, files, fetched_at) VALUES (?, ?, ?, ?, ?)`, key, d.Base, d.Head, meta, at.Unix()); err != nil {
 		return err
 	}
 	for i, p := range patches {
-		if _, err := tx.Exec(`INSERT INTO diff_files (pr, head, idx, patch) VALUES (?, ?, ?, ?)`, key, d.Head, i, p); err != nil {
+		if _, err := tx.Exec(`INSERT INTO diff_files (pr, base, head, idx, patch) VALUES (?, ?, ?, ?, ?)`, key, d.Base, d.Head, i, p); err != nil {
 			return err
 		}
 	}

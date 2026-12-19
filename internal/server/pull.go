@@ -109,7 +109,8 @@ func (s *Server) diff(w http.ResponseWriter, r *http.Request) {
 }
 
 // diffFile is GET /api/diff/file?repo=&number=&base=&head=&index=, where
-// base and head are those GET /api/diff answered with.
+// base and head are those GET /api/diff answered with; without base, the
+// pull request's.
 func (s *Server) diffFile(w http.ResponseWriter, r *http.Request) {
 	repo, n, head, ok := diffParams(w, r)
 	if !ok {
@@ -117,8 +118,8 @@ func (s *Server) diffFile(w http.ResponseWriter, r *http.Request) {
 	}
 	base := r.URL.Query().Get("base")
 	i, err := strconv.Atoi(r.URL.Query().Get("index"))
-	if err != nil || head == "" || base == "" || len(base) > 255 {
-		fail(w, http.StatusBadRequest, Error{Error: "no base, head or index"})
+	if err != nil || head == "" || len(base) > 255 {
+		fail(w, http.StatusBadRequest, Error{Error: "no head or index"})
 		return
 	}
 	f, err := s.Backend.DiffFile(visible(r), repo, n, base, head, i)

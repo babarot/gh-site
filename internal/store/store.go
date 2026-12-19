@@ -22,7 +22,7 @@ import (
 
 // schemaVersion is the version of schema. A file of another version is
 // removed and made anew.
-const schemaVersion = 5
+const schemaVersion = 6
 
 const schema = `
 CREATE TABLE IF NOT EXISTS etags (
@@ -111,18 +111,19 @@ CREATE TABLE IF NOT EXISTS details (
 );
 CREATE TABLE IF NOT EXISTS diffs (
   pr         TEXT NOT NULL COLLATE NOCASE,
-  head       TEXT NOT NULL,
   base       TEXT NOT NULL,
+  head       TEXT NOT NULL,
   files      BLOB NOT NULL,
   fetched_at INTEGER NOT NULL,
-  PRIMARY KEY (pr, head)
+  PRIMARY KEY (pr, base, head)
 );
 CREATE TABLE IF NOT EXISTS diff_files (
   pr    TEXT NOT NULL COLLATE NOCASE,
+  base  TEXT NOT NULL,
   head  TEXT NOT NULL,
   idx   INTEGER NOT NULL,
   patch BLOB NOT NULL,
-  PRIMARY KEY (pr, head, idx)
+  PRIMARY KEY (pr, base, head, idx)
 );
 CREATE TABLE IF NOT EXISTS list_members (
   list TEXT NOT NULL,

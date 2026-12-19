@@ -127,10 +127,13 @@ func TestPullAPI(t *testing.T) {
 	if l := f.Hunks[0].Lines[1]; l.Kind != "+" || l.New != 2 {
 		t.Errorf("line %+v", l)
 	}
+	// a page that sends no base gets the pull request's
+	if code := get("/api/diff/file?repo=octo-org/tool&number=7&index=0&head="+head, nil); code != 200 {
+		t.Errorf("without a base: %d", code)
+	}
 	for _, path := range []string{
 		"/api/diff?repo=octo-org/tool&number=7&head=main",
 		"/api/diff/file?repo=octo-org/tool&number=7&base=main&index=0",
-		"/api/diff/file?repo=octo-org/tool&number=7&index=0&head=" + head,
 		"/api/diff/file?repo=octo-org/tool&number=7&base=main&index=x&head=" + head,
 	} {
 		if code := get(path, nil); code != http.StatusBadRequest {

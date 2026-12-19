@@ -27,24 +27,27 @@ func TestDiffs(t *testing.T) {
 	put("octo-org/tool#2", "ddd", now.Add(-time.Minute))
 	put("octo-org/tool#2", "bbb", now)
 	put("octo-org/tool#2", "bbb", now)
-	if _, ok, _ := s.Diff("octo-org/tool#1", "aaa"); ok {
+	if _, ok, _ := s.Diff("octo-org/tool#1", "main", "aaa"); ok {
 		t.Error("an old diff was kept")
 	}
 	// the latest heads are kept, for pages still showing them
 	for head, want := range map[string]bool{"aaa": false, "ccc": true, "ddd": true, "bbb": true} {
-		if _, ok, _ := s.Diff("octo-org/tool#2", head); ok != want {
+		if _, ok, _ := s.Diff("octo-org/tool#2", "main", head); ok != want {
 			t.Errorf("%s kept: %v", head, ok)
 		}
 	}
-	d, ok, err := s.Diff("Octo-Org/tool#2", "bbb")
+	d, ok, err := s.Diff("Octo-Org/tool#2", "main", "bbb")
 	if err != nil || !ok || d.Base != "main" || len(d.Files) != 2 {
 		t.Fatalf("%+v %v %v", d, ok, err)
 	}
-	p, ok, err := s.DiffPatch("octo-org/tool#2", "bbb", 1)
+	if _, ok, _ := s.Diff("octo-org/tool#2", "release", "bbb"); ok {
+		t.Error("found against another base")
+	}
+	p, ok, err := s.DiffPatch("octo-org/tool#2", "main", "bbb", 1)
 	if err != nil || !ok || string(p) != "b bbb" {
 		t.Errorf("%q %v %v", p, ok, err)
 	}
-	if _, ok, _ := s.DiffPatch("octo-org/tool#1", "aaa", 0); ok {
+	if _, ok, _ := s.DiffPatch("octo-org/tool#1", "main", "aaa", 0); ok {
 		t.Error("an old file was kept")
 	}
 }

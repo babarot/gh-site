@@ -89,7 +89,7 @@ func TestDiffStaysAtTheHeadSeen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, ok, _ := s.store.Diff("octo-org/tool#7", a); ok {
+	if _, ok, _ := s.store.Diff("octo-org/tool#7", "main", a); ok {
 		t.Fatal("the first head is still kept")
 	}
 	f, err = s.DiffFile(ctx, "octo-org/tool", 7, "main", a, 0)

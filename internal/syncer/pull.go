@@ -148,11 +148,11 @@ func (s *Syncer) readThreads(ctx context.Context, repo string, number int) (Thre
 }
 
 // Diff returns the diff of the pull request repo#number at head, without
-// its hunks. It is read from GitHub by the commit, once, and kept: a push
-// to the pull request after does not change it. An empty head is the
-// head of the pull request as held.
+// its hunks, compared with the pull request's base commit. It is read
+// from GitHub by the commits, once, and kept: a push to the pull request
+// after does not change it. An empty head is the head of the pull request
+// as held.
 func (s *Syncer) Diff(ctx context.Context, repo string, number int, head string) (model.Diff, error) {
-	key := store.IssueKey(repo, number)
 	pv, err := s.Pull(ctx, repo, number)
 	if err != nil {
 		return model.Diff{}, err
@@ -160,18 +160,24 @@ func (s *Syncer) Diff(ctx context.Context, repo string, number int, head string)
 	if head == "" {
 		head = pv.Pull.HeadOID
 	}
-	if d, ok, err := s.store.Diff(key, head); err == nil && ok {
+	return s.diff(ctx, repo, number, pv.Pull.DiffBase, head)
+}
+
+// diff is the diff kept between base and head, read when it is not.
+func (s *Syncer) diff(ctx context.Context, repo string, number int, base, head string) (model.Diff, error) {
+	key := store.IssueKey(repo, number)
+	if d, ok, err := s.store.Diff(key, base, head); err == nil && ok {
 		return d, nil
 	}
-	if err := s.readDiff(ctx, repo, number, pv.Pull.DiffBase, head); err != nil {
+	if err := s.readDiff(ctx, repo, number, base, head); err != nil {
 		return model.Diff{}, err
 	}
-	d, ok, err := s.store.Diff(key, head)
+	d, ok, err := s.store.Diff(key, base, head)
 	if err != nil {
 		return model.Diff{}, err
 	}
 	if !ok {
-		return model.Diff{}, fmt.Errorf("diff of %s at %s: not kept", key, head)
+		return model.Diff{}, fmt.Errorf("diff of %s between %s and %s: not kept", key, base, head)
 	}
 	return d, nil
 }
@@ -180,7 +186,7 @@ func (s *Syncer) Diff(ctx context.Context, repo string, number int, head string)
 // head from GitHub, once at a time, and keeps it.
 func (s *Syncer) readDiff(ctx context.Context, repo string, number int, base, head string) error {
 	key := store.IssueKey(repo, number)
-	return s.once(ctx, "diff "+key+"@"+head, func() error {
+	return s.once(ctx, "diff "+key+"@"+base+"..."+head, func() error {
 		start := time.Now()
 		files, err := s.gh.Diff(ctx, repo, base, head)
 		if err != nil {
@@ -201,41 +207,38 @@ func (s *Syncer) readDiff(ctx context.Context, repo string, number int, base, he
 
 // DiffFile returns file i of the diff of repo#number between the commits
 // base and head, with its hunks: the diff Diff gave, read again by the
-// same commits when it was let go since.
+// same commits when it was let go since. An empty base is the pull
+// request's, as Diff compares with.
 func (s *Syncer) DiffFile(ctx context.Context, repo string, number int, base, head string, i int) (model.DiffFile, error) {
 	key := store.IssueKey(repo, number)
-	d, ok, err := s.store.Diff(key, head)
+	if base == "" {
+		pv, err := s.Pull(ctx, repo, number)
+		if err != nil {
+			return model.DiffFile{}, err
+		}
+		base = pv.Pull.DiffBase
+	}
+	d, err := s.diff(ctx, repo, number, base, head)
 	if err != nil {
 		return model.DiffFile{}, err
-	}
-	if !ok || d.Base != base {
-		if err := s.readDiff(ctx, repo, number, base, head); err != nil {
-			return model.DiffFile{}, err
-		}
-		if d, ok, err = s.store.Diff(key, head); err != nil {
-			return model.DiffFile{}, err
-		}
-		if !ok {
-			return model.DiffFile{}, fmt.Errorf("diff of %s at %s: not kept", key, head)
-		}
 	}
 	if i < 0 || i >= len(d.Files) {
 		return model.DiffFile{}, ErrNoSuchFile
 	}
-	patch, ok, err := s.store.DiffPatch(key, d.Head, i)
+	patch, ok, err := s.store.DiffPatch(key, base, head, i)
 	if err != nil {
 		return model.DiffFile{}, err
 	}
 	if !ok {
-		// let go since Diff read it: read again, by the same commits
-		if err := s.readDiff(ctx, repo, number, d.Base, d.Head); err != nil {
+		// let go since it was read: read again, by the same commits
+		if err := s.readDiff(ctx, repo, number, base, head); err != nil {
 			return model.DiffFile{}, err
 		}
-		if patch, ok, err = s.store.DiffPatch(key, d.Head, i); err != nil {
+		if patch, ok, err = s.store.DiffPatch(key, base, head, i); err != nil {
 			return model.DiffFile{}, err
 		}
 		if !ok {
-			return model.DiffFile{}, fmt.Errorf("file %d of the diff of %s at %s: not kept", i, key, d.Head)
+			return model.DiffFile{}, fmt.Errorf("file %d of the diff of %s at %s: not kept", i, key, head)
 		}
 	}
 	f := d.Files[i]
