@@ -57,7 +57,7 @@ func listID(q string) string {
 }
 
 // List returns the list of items matching q, at most limit, as cache.db
-// holds it, and reads page (from 1) of it from GitHub: now when it is not
+// holds it (which may be more, read for a view with a larger limit), and reads page (from 1) of it from GitHub: now when it is not
 // held, with ctx's priority; in the background when it is older than
 // ListTTL. A page past the end, or past limit, is not read.
 func (s *Syncer) List(ctx context.Context, q string, limit, page int) (List, error) {
@@ -71,7 +71,7 @@ func (s *Syncer) List(ctx context.Context, q string, limit, page int) (List, err
 	case page == len(pages)+1:
 		if s.canRead(pages, page, limit) {
 			err := s.once(ctx, readKey(q, page), func() error {
-				_, err := s.readPage(ctx, q, limit, page)
+				_, err := s.readPage(ctx, q, page)
 				return err
 			})
 			if err != nil {
@@ -83,11 +83,11 @@ func (s *Syncer) List(ctx context.Context, q string, limit, page int) (List, err
 		}
 	case s.now().Sub(pages[page-1].FetchedAt) >= ListTTL:
 		refreshing = true
-		s.background(readKey(q, page), func(ctx context.Context) error {
+		s.background(readKey(q, page), "list "+listID(q), func(ctx context.Context) error {
 			// The pages are told even when nothing changed: they show when
 			// the list was read, and that it is being read. Not after a
 			// failure, which they would answer by asking again.
-			_, err := s.readPage(ctx, q, limit, page)
+			_, err := s.readPage(ctx, q, page)
 			if err == nil {
 				s.pub.Publish(ChangedList, q)
 			}
@@ -122,6 +122,9 @@ func (s *Syncer) held(q string, limit int, pages []store.ListPage, refreshing bo
 	}
 	seen := map[string]bool{}
 	for _, m := range ms {
+		if len(l.Rows) == limit {
+			break
+		}
 		// A row moved up to a page read again is also still on the page
 		// it was on: it is shown once, where it is now
 		if seen[m.Item.ID] {
@@ -136,7 +139,7 @@ func (s *Syncer) held(q string, limit int, pages []store.ListPage, refreshing bo
 
 // readPage reads page of the list from GitHub and keeps it in place of
 // what the page held. changed says whether the list now differs.
-func (s *Syncer) readPage(ctx context.Context, q string, limit, page int) (changed bool, err error) {
+func (s *Syncer) readPage(ctx context.Context, q string, page int) (changed bool, err error) {
 	pages, err := s.store.ListPages(q)
 	if err != nil {
 		return false, err
@@ -157,12 +160,10 @@ func (s *Syncer) readPage(ctx context.Context, q string, limit, page int) (chang
 	if err != nil {
 		return false, err
 	}
-	first := (page - 1) * github.PageSize
-	items, next := p.Items, p.Next
-	if first+len(items) >= limit {
-		items, next = items[:max(0, limit-first)], ""
-	}
-	updated, err := s.store.PutListPage(q, store.ListPage{Page: page, After: after, Next: next, Total: p.Total, FetchedAt: s.now()}, first, items)
+	// The page is kept whole, past limit too: another view may search
+	// the same with a larger limit
+	first, items := (page-1)*github.PageSize, p.Items
+	updated, err := s.store.PutListPage(q, store.ListPage{Page: page, After: after, Next: p.Next, Total: p.Total, FetchedAt: s.now()}, first, items)
 	if err != nil {
 		return false, err
 	}

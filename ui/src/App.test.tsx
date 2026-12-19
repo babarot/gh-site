@@ -224,3 +224,18 @@ describe("App", () => {
     expect(FakeEventSource.last).toBeNull();
   });
 });
+
+describe("a list opened again", () => {
+  it("asks the server again, which decides whether to read GitHub", async () => {
+    serve(...base, search);
+    show();
+    await screen.findByText("Change 1");
+    fireEvent.click(screen.getByRole("link", { name: /Assigned/ }));
+    await screen.findByRole("heading", { name: "Assigned" });
+    const before = searches().length;
+    fireEvent.click(screen.getByRole("link", { name: /Review requests/ }));
+    await screen.findByRole("heading", { name: "Review requests" });
+    await vi.waitFor(() => expect(searches().length).toBe(before + 1));
+    expect(searches().at(-1)?.searchParams.get("q")).toBe("is:open is:pr review-requested:@me");
+  });
+});

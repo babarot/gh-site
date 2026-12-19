@@ -3,6 +3,7 @@ package syncer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -348,5 +349,50 @@ func TestScoped(t *testing.T) {
 	}
 	if _, _, err := Scoped("is:open", "me", model.Viewer{}); err == nil {
 		t.Error("scope me with no viewer")
+	}
+}
+
+func TestViewsOfOneSearchWithOtherLimits(t *testing.T) {
+	g := &fakeSearch{n: 100}
+	s, _ := newListSyncer(t, g, make(pub, 8), logging.Discard())
+	ctx := context.Background()
+	small, err := s.List(ctx, "q", 10, 1)
+	if err != nil || len(small.Rows) != 10 || small.More {
+		t.Fatalf("limit 10: %d rows, more %v, %v", len(small.Rows), small.More, err)
+	}
+	large, err := s.List(ctx, "q", 100, 1)
+	if err != nil || len(large.Rows) != github.PageSize || !large.More {
+		t.Fatalf("limit 100 after 10: %d rows, more %v, %v", len(large.Rows), large.More, err)
+	}
+	if large, err = s.List(ctx, "q", 100, 2); err != nil || len(large.Rows) != 60 {
+		t.Fatalf("limit 100, page 2: %d rows, %v", len(large.Rows), err)
+	}
+	if small, err = s.List(ctx, "q", 10, 1); err != nil || len(small.Rows) != 10 {
+		t.Errorf("limit 10 after 100: %d rows, %v", len(small.Rows), err)
+	}
+}
+
+// failingSearch fails every search.
+type failingSearch struct{ *fakeSearch }
+
+func (failingSearch) Search(context.Context, string, string) (github.Page, error) {
+	return github.Page{}, errors.New("connection reset")
+}
+
+func TestFailedBackgroundReadDoesNotLogTheQuery(t *testing.T) {
+	g := &fakeSearch{n: 10}
+	var logs logBuf
+	s, c := newListSyncer(t, g, make(pub, 8), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := s.List(context.Background(), "is:open secret-word", 100, 1); err != nil {
+		t.Fatal(err)
+	}
+	s.gh = failingSearch{g}
+	c.add(ListTTL)
+	if _, err := s.List(context.Background(), "is:open secret-word", 100, 1); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return strings.Contains(logs.String(), "background read failed") })
+	if strings.Contains(logs.String(), "secret-word") {
+		t.Errorf("the query is in the log: %s", logs.String())
 	}
 }

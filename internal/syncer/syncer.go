@@ -103,12 +103,13 @@ func (s *Syncer) once(ctx context.Context, key string, f func() error) error {
 }
 
 // background runs f with the server's context, at background priority,
-// unless the same runs already.
-func (s *Syncer) background(key string, f func(ctx context.Context) error) {
+// unless the same key runs already. what names it in the log: never the
+// key, which may hold what the user typed.
+func (s *Syncer) background(key, what string, f func(ctx context.Context) error) {
 	go func() {
 		ctx := sched.WithPriority(s.base, sched.Background)
 		if err := s.once(ctx, key, func() error { return f(ctx) }); err != nil && s.base.Err() == nil {
-			s.log.Debug("background read failed", "what", key, logging.KeyErr, err.Error())
+			s.log.Debug("background read failed", "what", what, logging.KeyErr, err.Error())
 		}
 	}()
 }
@@ -125,7 +126,7 @@ func (s *Syncer) Viewer(ctx context.Context) (model.Viewer, error) {
 	}
 	if ok {
 		if s.now().Sub(at) >= ViewerTTL {
-			s.background("viewer", func(ctx context.Context) error {
+			s.background("viewer", "viewer", func(ctx context.Context) error {
 				_, err := s.readViewer(ctx, v)
 				return err
 			})

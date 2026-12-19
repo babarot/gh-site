@@ -10,6 +10,10 @@ import { useStatuses } from "./useStatuses";
 
 const defaultLimit = 100;
 
+// refreshEvery is how often a list on screen asks the server again: as
+// often as the server reads a page of it from GitHub again.
+const refreshEvery = 60_000;
+
 export function listKey(q: string, scope: string, limit: number) {
   return ["list", q, scope, limit] as const;
 }
@@ -25,7 +29,18 @@ export function ListPage({ views, login }: { views: View[]; login?: string }) {
   const limit = view && q === view.query ? view.limit : defaultLimit;
   const key = listKey(q, scope, limit);
   const queries = useQueryClient();
-  const list = useQuery({ queryKey: key, queryFn: () => api.search({ q, scope, limit, page: 1 }), enabled: q !== "" });
+  // The server decides whether to read GitHub again; asking it is cheap.
+  // So the list asks whenever it is opened, the page is shown again, and
+  // every minute while it is shown.
+  const list = useQuery({
+    queryKey: key,
+    queryFn: () => api.search({ q, scope, limit, page: 1 }),
+    enabled: q !== "",
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: refreshEvery,
+  });
 
   const [loading, setLoading] = useState(0);
   const [pageError, setPageError] = useState<string | null>(null);
