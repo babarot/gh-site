@@ -65,6 +65,11 @@ type Inbox struct {
 	// wake asks Run to read now.
 	wake chan struct{}
 
+	// save is held from laying the marks over an inbox to keeping it: a
+	// poll and a mark keep one after the other, never an inbox laid before
+	// the other's mark.
+	save sync.Mutex
+
 	mu sync.Mutex
 	// marks are the threads marked read or done here, and when
 	marks map[string]mark
@@ -153,6 +158,8 @@ func (b *Inbox) read(ctx context.Context) time.Duration {
 	}
 	in := page.Inbox
 	b.states(ctx, old, &in)
+	b.save.Lock()
+	defer b.save.Unlock()
 	b.lay(&in)
 	// a notification newer than the issue kept says it is old
 	known := map[string]time.Time{}
@@ -320,6 +327,8 @@ func (b *Inbox) ReadAll(ctx context.Context) error {
 
 // keep changes the inbox kept with f, and tells the pages.
 func (b *Inbox) keep(f func(in *model.Inbox)) {
+	b.save.Lock()
+	defer b.save.Unlock()
 	in, at, ok, err := b.store.Inbox()
 	if err != nil || !ok {
 		return
