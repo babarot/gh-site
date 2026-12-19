@@ -1,13 +1,13 @@
 # gh-site
 
-Your GitHub issues and pull requests, in a web page served from your own machine.
+**`gh`, as a web site on your own machine.**
 
 ```sh
 gh site          # start gh-site in the background, unless it runs, and open its page
 gh site stop     # stop it
 ```
 
-gh-site reads GitHub with the token `gh` is logged in with, keeps what it reads in a local cache, and serves one page on `localhost`, made to be used from a phone as much as from a desktop:
+What `gh` does in a terminal, gh-site does in a page of its own. `gh site` serves a web site from your machine, not github.com in a tab: one page for the GitHub work on your plate, the reviews you owe, your notifications, the pull requests waiting to merge. It reads GitHub with the token `gh` is logged in with, keeps what it reads in a local cache, and serves the page on `localhost`, made to be used from a phone as much as from a desktop. The page has:
 
 - Home: the pull requests waiting for your review, yours, and the repositories you keep there
 - Inbox: your GitHub notifications, marked done or read from the page

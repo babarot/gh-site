@@ -65,6 +65,6 @@ nix:
       name: nur-packages
       token: "{{ .Env.NUR_GITHUB_TOKEN }}"
     homepage: https://github.com/babarot/gh-site
-    description: A web UI for your GitHub issues and pull requests, served from your own machine
+    description: gh as a web site on your own machine, for your GitHub reviews, notifications and pull requests
     license: mit
     main_program: gh-site
