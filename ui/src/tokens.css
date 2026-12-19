@@ -96,3 +96,47 @@
   --gs-z-dialog: 100;
   --gs-z-dialog-surface: 0; /* a dialog, in its backdrop: makes its blur a layer of its own */
 }
+
+/* A look to try, after Apple's Liquid Glass: what stays over the page or
+   floats over it is clear and blurs what is behind it, and corners are
+   rounder. Only tokens change. main.tsx sets it when the browser keeps
+   gh-site.look as glass (localStorage.setItem("gh-site.look", "glass")). */
+:root[data-look="glass"] {
+  --gs-glass-filter: blur(20px) saturate(180%);
+  --gs-glass-border: color-mix(in srgb, var(--borderColor-default) 55%, transparent);
+
+  --gs-header-bg: color-mix(in srgb, var(--bgColor-inset) 65%, transparent);
+  --gs-header-border: var(--gs-glass-border);
+  --gs-header-filter: var(--gs-glass-filter);
+
+  --gs-bar-bg: color-mix(in srgb, var(--bgColor-default) 65%, transparent);
+  --gs-bar-border: var(--gs-glass-border);
+  --gs-bar-filter: var(--gs-glass-filter);
+
+  --gs-toolbar-bg: color-mix(in srgb, var(--bgColor-muted) 65%, transparent);
+  --gs-toolbar-border: var(--gs-glass-border);
+  --gs-toolbar-filter: var(--gs-glass-filter);
+
+  --gs-box-radius: 12px;
+
+  --gs-popover-bg: color-mix(in srgb, var(--overlay-bgColor, var(--bgColor-default)) 60%, transparent);
+  --gs-popover-border: var(--gs-glass-border);
+  --gs-popover-radius: 20px;
+  --gs-popover-filter: var(--gs-glass-filter);
+  --gs-popover-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+
+  --gs-dialog-bg: color-mix(in srgb, var(--bgColor-default) 70%, transparent);
+  --gs-dialog-radius: 24px;
+  --gs-dialog-filter: var(--gs-glass-filter);
+  --gs-dialog-shadow: 0 24px 64px rgb(0 0 0 / 35%);
+  --gs-backdrop-bg: rgb(0 0 0 / 25%);
+
+  --gs-panel-bg: color-mix(in srgb, var(--bgColor-default) 70%, transparent);
+  --gs-panel-border: var(--gs-glass-border);
+  --gs-panel-filter: var(--gs-glass-filter);
+
+  --gs-radius-control: 10px;
+  --gs-radius-button: 999px;
+  --gs-radius-card: 16px;
+  --gs-radius-prompt: 20px;
+}
