@@ -2619,6 +2619,15 @@ td.diff-empty {
 
 /* the About pane */
 
+.about-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 20px;
+  color: var(--fgColor-default);
+}
+
 .about-list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

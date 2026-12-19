@@ -2,6 +2,7 @@ import { XIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "./api";
+import { LogoMark } from "./Logo";
 
 // AboutPane says which gh-site runs and which files it uses. There are no
 // settings to change here: the config file is the user's, often kept in
@@ -24,6 +25,10 @@ export function AboutPane({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="dialog-body">
+          <div className="about-mark">
+            <LogoMark size={64} />
+            <span className="f3 text-semibold">gh-site</span>
+          </div>
           {about.error && (
             <div className="flash flash-error" role="alert">
               {about.error.message}
