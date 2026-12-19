@@ -1,12 +1,15 @@
-// Package workspace makes the working directory an AI's CLI runs in, and
-// reads the instruction files a conversation's instructions are made of.
+// Package workspace makes the working directory an AI's CLI runs in when
+// restricted, finds a repository's clone, and reads the instruction files a
+// conversation's instructions are made of.
 //
-// The working directory is never a clone of the user's: a clone holds
-// secrets (.env) and settings a CLI would run (.claude/settings.json), and
-// a CLI reads what is under its working directory with no rule asked. It
-// is an empty directory of gh-site's own instead, and the instruction files
-// the CLI would have read from the clone are read by gh-site, only these,
-// and put in the instructions.
+// A restricted CLI's working directory is never a clone of the user's: a
+// clone holds secrets (.env) and settings a CLI would run
+// (.claude/settings.json), and a CLI reads what is under its working
+// directory with no rule asked. It is an empty directory of gh-site's own
+// instead, and the instruction files the CLI would have read from the
+// clone are read by gh-site, only these, and put in the instructions. Only
+// at a level the user trusts the repository with does a CLI run in the
+// clone itself.
 package workspace
 
 import (

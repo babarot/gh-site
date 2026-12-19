@@ -32,9 +32,11 @@ func (a *Agent) Levels() []string { return agent.Levels }
 func (a *Agent) Close() error     { return nil }
 
 // Args are the command line of a turn, the prompt aside, which is sent on
-// stdin. Each flag keeps the user's own setup out: their settings and
-// hooks, their MCP servers, the memory it keeps, the built-in tools. The
-// permission mode is always given: left out, the user's default mode
+// stdin. Restricted and at Read, each flag keeps the user's own setup out:
+// their settings and hooks, their MCP servers, the memory it keeps, the
+// built-in tools but the file reading ones at Read. At Terminal, the
+// user's setup is used, as in a terminal, with gh-site's MCP server added.
+// The permission mode is always given: left out, the user's default mode
 // would decide, which may allow anything.
 func Args(req agent.Request) ([]string, error) {
 	mcp, err := json.Marshal(map[string]any{"mcpServers": map[string]any{
