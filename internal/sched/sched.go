@@ -180,6 +180,20 @@ type Scheduler struct {
 	timer    *time.Timer
 	onChange func(Status)
 	sent     int
+	used     Usage
+}
+
+// Usage is what the requests given a turn spent since the start, by API
+// and then by Priority: the points GitHub counted, and how many there were.
+type Usage struct {
+	Points, Requests [3][3]int
+}
+
+// Usage returns what the requests spent since the start.
+func (s *Scheduler) Usage() Usage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.used
 }
 
 type apiState struct {
@@ -361,6 +375,10 @@ func (s *Scheduler) releaseLocked(r Request, res Result) {
 	st := &s.apis[r.API]
 	if res.Limit > 0 {
 		st.limit, st.remaining, st.reset = res.Limit, res.Remaining, res.Reset
+	}
+	if r.API >= 0 && int(r.API) < len(s.used.Points) && r.Priority >= 0 && int(r.Priority) < len(s.used.Points[0]) {
+		s.used.Requests[r.API][r.Priority]++
+		s.used.Points[r.API][r.Priority] += res.Cost
 	}
 	switch {
 	case res.Secondary:

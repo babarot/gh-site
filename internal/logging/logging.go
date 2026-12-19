@@ -34,6 +34,13 @@ const (
 	// it spent.
 	KeyGHRequestID = "gh_request_id"
 	KeyCost        = "cost"
+	// KeyGraphQL and KeyREST group what was spent on each API; KeyRemaining
+	// is the points GitHub says are left, and KeyOthers those spent in the
+	// same while by other clients of the same account.
+	KeyGraphQL   = "graphql"
+	KeyREST      = "rest"
+	KeyRemaining = "remaining"
+	KeyOthers    = "others"
 	// KeyList names a list by a hash of its query, which the user typed and
 	// is not logged; KeyPage is a page of it, from 1.
 	KeyList = "list"

@@ -277,3 +277,23 @@ func TestFilesGoBesideTheReads(t *testing.T) {
 		t.Errorf("status %+v", st)
 	}
 }
+
+func TestUsageCountsPointsByAPIAndPriority(t *testing.T) {
+	s := New(Options{})
+	for _, r := range []struct {
+		req  Request
+		cost int
+	}{
+		{Request{API: GraphQL, Priority: User}, 2},
+		{Request{API: GraphQL, Priority: Background}, 1},
+		{Request{API: GraphQL, Priority: Background}, 3},
+		{Request{API: REST, Priority: Visible}, 1},
+	} {
+		wait(t, s, r.req)(Result{Cost: r.cost})
+	}
+	u := s.Usage()
+	if u.Points[GraphQL][User] != 2 || u.Points[GraphQL][Background] != 4 || u.Requests[GraphQL][Background] != 2 ||
+		u.Requests[REST][Visible] != 1 || u.Points[GraphQL][Visible] != 0 {
+		t.Errorf("%+v", u)
+	}
+}

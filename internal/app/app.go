@@ -317,6 +317,10 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		s.Views = append(s.Views, server.View{ID: v.ID, Section: v.Section, Name: v.Name, Query: v.Query, Limit: v.Limit, Action: v.Action})
 	}
 	sc.OnChange(s.PublishRateLimit)
+	spent := newSpentLog(sc, log)
+	go spent.run(ctx)
+	// what was spent since the last line, as the server stops
+	defer spent.flush()
 	if idle > 0 {
 		go stopWhenIdle(ctx, s, idle, time.Minute, cancel, log)
 	}
