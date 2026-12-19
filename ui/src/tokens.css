@@ -83,6 +83,7 @@
   --gs-text-5xl: 26px;
 
   /* What is drawn over what, lowest first. Each is above the one before. */
+  --gs-z-blur: -1; /* a surface's layer to blur, under its content */
   --gs-z-raised: 1; /* a file's head held at the top of a diff; the phone's search */
   --gs-z-sticky: 5; /* the bar of bulk changes; one by one's top bar */
   --gs-z-header: 10;

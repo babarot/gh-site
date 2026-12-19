@@ -1042,9 +1042,9 @@ body {
 .markdown-body .pl-smw { color: var(--color-prettylights-syntax-variable); }
 .markdown-body .pl-mh,
 .markdown-body .pl-mh .pl-en,
-.markdown-body .pl-ms { color: var(--color-prettylights-syntax-markup-heading); font-weight: 600; }
+.markdown-body .pl-ms { color: var(--color-prettylights-syntax-markup-heading); font-weight: var(--base-text-weight-semibold); }
 .markdown-body .pl-mi { color: var(--color-prettylights-syntax-markup-italic); font-style: italic; }
-.markdown-body .pl-mb { color: var(--color-prettylights-syntax-markup-bold); font-weight: 600; }
+.markdown-body .pl-mb { color: var(--color-prettylights-syntax-markup-bold); font-weight: var(--base-text-weight-semibold); }
 .markdown-body .pl-md { color: var(--color-prettylights-syntax-markup-deleted-text); background-color: var(--color-prettylights-syntax-markup-deleted-bg); }
 .markdown-body .pl-mi1 { color: var(--color-prettylights-syntax-markup-inserted-text); background-color: var(--color-prettylights-syntax-markup-inserted-bg); }
 .markdown-body .pl-ii { color: var(--color-prettylights-syntax-invalid-illegal-text); background-color: var(--color-prettylights-syntax-invalid-illegal-bg); }
@@ -2036,6 +2036,7 @@ td.diff-empty {
   /* where the middle of the title's line is, under the repository's line:
      the checkbox, the marks and the buttons are centered on it, so they
      stay next to the title however many lines it wraps to */
+  /* raw: where the row's parts are placed, not how they look */
   --title-mid: 28.5px;
   display: flex;
   gap: 10px;
@@ -3435,6 +3436,7 @@ td.diff-empty {
   white-space: nowrap;
   scrollbar-width: none;
   /* fades out where more labels are past the edge */
+  /* raw: a mask takes only how opaque its color is */
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 
@@ -3576,7 +3578,7 @@ td.diff-empty {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--gs-z-blur);
   pointer-events: none;
   border-radius: inherit;
 }
@@ -3608,7 +3610,7 @@ td.diff-empty {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: var(--gs-z-blur);
     pointer-events: none;
     backdrop-filter: var(--gs-panel-filter);
   }
