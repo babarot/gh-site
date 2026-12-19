@@ -297,11 +297,13 @@ func (s *Server) approverOf() Approver {
 	return s.approver
 }
 
-// logCall logs a tool's call: its name, not what it was asked.
+// logCall logs a tool's call: its name, not what it was asked. Nor is a
+// failure's error logged, which may repeat what the AI passed; a read that
+// failed on GitHub's side is logged where it was read.
 func (s *Server) logCall(tool string, c caller, start time.Time, err error) {
 	attrs := []any{"tool", tool, "external", c.external, logging.KeyDurationMS, time.Since(start).Milliseconds()}
 	if err != nil {
-		s.log.Info("mcp tool failed", append(attrs, logging.KeyErr, err.Error())...)
+		s.log.Info("mcp tool failed", attrs...)
 		return
 	}
 	s.log.Debug("mcp tool", attrs...)
