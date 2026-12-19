@@ -1,0 +1,139 @@
+import { CheckIcon, DotFillIcon, LinkExternalIcon, XIcon } from "@primer/octicons-react";
+import { useQuery } from "@tanstack/react-query";
+import { forwardRef } from "react";
+import { api } from "./api";
+import { DiffView } from "./Diff";
+import type { Item, Pull } from "./gen/server";
+import { issueKey } from "./IssuePage";
+import { ItemLink, StateIcon } from "./ItemRow";
+import { Markdown } from "./Markdown";
+import { pullKey } from "./PullPage";
+import { ago } from "./time";
+
+// ItemPreview is what a list shows of the item chosen in it, to look over
+// before choosing it: for a pull request, how it stands, its description
+// and its whole diff; for an issue, its description. Nothing is changed
+// here; the item's own page does that.
+export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: string }>(function ItemPreview({ item, className }, ref) {
+  return (
+    <div className={`preview ${className ?? ""}`} ref={ref} aria-label={`Preview of ${item.repo}#${item.number}`}>
+      <div className="preview-head">
+        <div className="f6 color-fg-muted">
+          {item.repo}#{item.number} · {item.author} · updated {ago(item.updatedAt)}
+        </div>
+        <h3 className="preview-title">
+          <StateIcon item={item} /> <ItemLink item={item}>{item.title}</ItemLink>
+        </h3>
+      </div>
+      {item.pr ? <PullPreview item={item} /> : <IssuePreview item={item} />}
+    </div>
+  );
+});
+
+function PullPreview({ item }: { item: Item }) {
+  const pull = useQuery({ queryKey: pullKey(item.repo, item.number), queryFn: () => api.pull(item.repo, item.number), staleTime: 60_000 });
+  if (pull.isError) return <Failed what="the pull request" err={pull.error} />;
+  const p = pull.data;
+  if (!p) return <p className="color-fg-muted">Loading…</p>;
+  return (
+    <>
+      <PullState p={p} />
+      <section className="preview-sec">
+        <Markdown html={p.bodyHTML} />
+      </section>
+      <DiffView p={p} head={p.headOid} onHead={() => {}} readOnly />
+    </>
+  );
+}
+
+// PullState is how the pull request stands, in a line or two: what its
+// review and checks say, whether it merges, and the checks that failed.
+function PullState({ p }: { p: Pull }) {
+  const failed = p.checks.runs.filter((r) => ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(r.conclusion ?? ""));
+  const running = p.checks.runs.filter((r) => r.status && r.status !== "COMPLETED").length;
+  const facts: React.ReactNode[] = [];
+  if (p.merged) facts.push(<span key="m">Merged</span>);
+  else if (p.item.state !== "OPEN") facts.push(<span key="c">Closed</span>);
+  if (p.item.draft) facts.push(<span key="d">Draft</span>);
+  if (p.reviewDecision === "APPROVED")
+    facts.push(
+      <span key="r" className="color-fg-success">
+        <CheckIcon size={14} /> Approved
+      </span>,
+    );
+  else if (p.reviewDecision === "CHANGES_REQUESTED")
+    facts.push(
+      <span key="r" className="color-fg-danger">
+        Changes requested
+      </span>,
+    );
+  else if (p.reviewDecision === "REVIEW_REQUIRED") facts.push(<span key="r">Review required</span>);
+  if (p.checks.runs.length === 0) facts.push(<span key="k">No checks</span>);
+  else if (failed.length)
+    facts.push(
+      <span key="k" className="color-fg-danger">
+        <XIcon size={14} /> {failed.length} failing {failed.length === 1 ? "check" : "checks"}
+      </span>,
+    );
+  else if (running)
+    facts.push(
+      <span key="k" className="color-fg-attention">
+        <DotFillIcon size={14} /> {running} {running === 1 ? "check" : "checks"} running
+      </span>,
+    );
+  else
+    facts.push(
+      <span key="k" className="color-fg-success">
+        <CheckIcon size={14} /> Checks passed
+      </span>,
+    );
+  if (p.mergeable === "CONFLICTING") facts.push(<span key="x" className="color-fg-danger">Conflicts</span>);
+  facts.push(
+    <span key="s" className="color-fg-muted">
+      <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span> <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span> in {p.changedFiles}{" "}
+      {p.changedFiles === 1 ? "file" : "files"}
+    </span>,
+  );
+  return (
+    <section className="preview-state">
+      <div className="preview-facts">{facts}</div>
+      {failed.length > 0 && (
+        <ul className="preview-failed">
+          {failed.map((r) => (
+            <li key={`${r.workflow}/${r.name}`}>
+              <XIcon size={12} className="color-fg-danger" /> {r.workflow ? `${r.workflow} / ` : ""}
+              {r.name}
+              {r.url && (
+                <>
+                  {" "}
+                  <a href={r.url} target="_blank" rel="noreferrer" className="f6">
+                    Log <LinkExternalIcon size={12} />
+                  </a>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function IssuePreview({ item }: { item: Item }) {
+  const issue = useQuery({ queryKey: issueKey(item.repo, item.number), queryFn: () => api.issue(item.repo, item.number), staleTime: 60_000 });
+  if (issue.isError) return <Failed what="the issue" err={issue.error} />;
+  if (!issue.data) return <p className="color-fg-muted">Loading…</p>;
+  return (
+    <section className="preview-sec">
+      <Markdown html={issue.data.bodyHTML} />
+    </section>
+  );
+}
+
+function Failed({ what, err }: { what: string; err: Error }) {
+  return (
+    <div className="flash flash-error" role="alert">
+      Could not read {what}: {err.message}
+    </div>
+  );
+}

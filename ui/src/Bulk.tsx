@@ -222,6 +222,8 @@ export function BulkDialog(props: {
   job?: string;
   // args are what the change is made with, to begin with: a proposal's.
   args?: Partial<BulkRequest>;
+  // notice is shown above what the dialog plans
+  notice?: React.ReactNode;
   onJob: (id: string) => void;
   onClose: () => void;
 }) {
@@ -290,6 +292,7 @@ export function BulkDialog(props: {
         ) : (
           <>
             <div className="bulk-dialog-body">
+              {props.notice}
               {needsArgs && <ArgsForm op={op} repo={items[0]?.repo ?? ""} args={args} onArgs={(a) => (setArgs(a), setPlan(null))} />}
               {error && (
                 <div className="flash flash-error" role="alert">

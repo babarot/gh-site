@@ -108,10 +108,22 @@ function show(path = "/views/review-requested") {
 
 const searches = () => calls.filter((u) => u.pathname === "/api/search");
 
+// media are the media queries that match: none, unless a test says, so a
+// list is the plain one
+let media = new Set<string>();
+const matchMedia = (query: string) => ({
+  matches: media.has(query),
+  media: query,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+
 beforeEach(() => {
   FakeEventSource.last = null;
   localStorage.clear();
+  media = new Set();
   vi.stubGlobal("EventSource", FakeEventSource);
+  vi.stubGlobal("matchMedia", matchMedia);
 });
 
 // fetch stays mocked after a test: a request a page sends as it closes
@@ -1260,6 +1272,118 @@ describe("bulk changes", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Add label 1" }));
     await vi.waitFor(() => expect(sent.at(-1)?.path).toBe("/api/bulk"));
     expect(sent.at(-1)?.body).toMatchObject({ op: "addLabel", label: "triage", items: [{ number: 2, id: "PR_2" }] });
+  });
+});
+
+describe("choosing with each one's diff", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(readonly cb: (es: { isIntersecting: boolean; target: Element }[]) => void) {}
+        observe(target: Element) {
+          this.cb([{ isIntersecting: true, target }]);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  const A = "a".repeat(40);
+  // pulls answers any pull request of the list, with its own description
+  const pulls: Handler = (u) => {
+    if (u.pathname !== "/api/pull") return undefined;
+    const n = Number(u.searchParams.get("number"));
+    return [
+      200,
+      {
+        item: row(n).item,
+        bodyHTML: `<p>Why change ${n}.</p>`,
+        baseRef: "main",
+        headRef: `change-${n}`,
+        headOid: A,
+        merged: false,
+        mergeable: "MERGEABLE",
+        mergeState: "CLEAN",
+        reviewDecision: "REVIEW_REQUIRED",
+        additions: 1,
+        deletions: 0,
+        changedFiles: 1,
+        commits: 1,
+        checks: { state: "FAILURE", total: 1, runs: [{ name: "test", workflow: "CI", status: "COMPLETED", conclusion: "FAILURE", url: "https://github.com/octo-org/tool/actions/runs/2", required: true }] },
+        reviewers: [],
+        reactions: [],
+        timeline: { total: 0, events: [] },
+        fetchedAt: "2030-01-05T00:00:00Z",
+        refreshing: false,
+        mine: false,
+        mergeMethods: ["MERGE"],
+        defaultMethod: "MERGE",
+        autoMergeAllowed: false,
+        can: { update: false, label: false, assign: false, close: false, reopen: false, react: false, merge: false, enableAutoMerge: false, disableAutoMerge: false },
+      },
+    ];
+  };
+  const diff: Handler = (u) => (u.pathname === "/api/diff" ? [200, { head: A, base: "main", files: [] }] : undefined);
+  const statuses = route("/api/statuses", {
+    statuses: { PR_1: { checks: "PENDING", review: "REVIEW_REQUIRED", mergeable: "MERGEABLE", headOid: A }, PR_2: { checks: "SUCCESS", review: "APPROVED", mergeable: "MERGEABLE", headOid: A } },
+  });
+
+  it("shows the focused pull request beside the list, moved and chosen with the keys", async () => {
+    media.add("(pointer: fine) and (min-width: 1012px)");
+    serve(...base, search, statuses, pulls, diff);
+    show("/views/review-requested");
+    const preview = await screen.findByLabelText("Preview of octo-org/tool#1");
+    expect(await within(preview).findByText("Why change 1.")).toBeTruthy();
+    // the failing check, with its log
+    expect(within(preview).getByText("1 failing check")).toBeTruthy();
+    expect(within(preview).getByText("Log").closest("a")?.getAttribute("href")).toBe("https://github.com/octo-org/tool/actions/runs/2");
+    // j goes to the next, and Space chooses it
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(await screen.findByLabelText("Preview of octo-org/tool#2")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect((screen.getByLabelText("Select octo-org/tool#2") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Select octo-org/tool#1") as HTMLInputElement).checked).toBe(false);
+    // a click on a title shows it there, instead of opening it
+    fireEvent.click(screen.getAllByText("Change 1")[0]);
+    expect(await screen.findByLabelText("Preview of octo-org/tool#1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Review requests" })).toBeTruthy();
+    // what is chosen can be shown alone
+    fireEvent.click(screen.getByRole("button", { name: "1 selected" }));
+    expect(screen.queryByLabelText("Select octo-org/tool#1")).toBeNull();
+  });
+
+  it("goes one by one with a finger, then shows what was chosen", async () => {
+    media.add("(pointer: coarse)");
+    serve(...base, search, statuses, pulls, diff);
+    show("/views/review-requested");
+    fireEvent.click(await screen.findByRole("button", { name: /One by one/ }));
+    expect(await screen.findByText("Why change 1.")).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Select/ }));
+    expect(await screen.findByText("Why change 2.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(await screen.findByText("1 of 2 selected")).toBeTruthy();
+    expect(screen.getByText("Change 1")).toBeTruthy();
+    expect(screen.queryByText("Change 2")).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve and merge" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Drop octo-org/tool#1" }));
+    expect(await screen.findByText("Nothing selected")).toBeTruthy();
+  });
+
+  it("chooses the mergeable ones of the rest, from their checks", async () => {
+    media.add("(pointer: coarse)");
+    serve(...base, search, statuses, pulls, diff);
+    show("/views/review-requested?step=1");
+    expect(await screen.findByText("Why change 1.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "The rest" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select the mergeable ones" }));
+    // the first is pending, the second passes
+    expect(await screen.findByText("1 of 2 selected")).toBeTruthy();
+    expect(screen.getByText("Change 2")).toBeTruthy();
+    expect(screen.queryByText("Change 1")).toBeNull();
+    // the second was never shown
+    expect(screen.getByText(/1 not seen, 1 chosen without looking/)).toBeTruthy();
   });
 });
 

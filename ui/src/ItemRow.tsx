@@ -93,12 +93,34 @@ export function LabelChip({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function ItemRow(props: { row: Row; status?: PRStatus; unread?: boolean; selected?: boolean; onSelect?: (on: boolean) => void }) {
-  const { row, status, unread, selected, onSelect } = props;
+// focused marks the row a list's preview shows; with onFocus, a click on
+// the row shows it there, its title included, instead of opening it (a
+// click with a modifier key still opens it).
+export function ItemRow(props: {
+  row: Row;
+  status?: PRStatus;
+  unread?: boolean;
+  selected?: boolean;
+  onSelect?: (on: boolean) => void;
+  focused?: boolean;
+  onFocus?: () => void;
+}) {
+  const { row, status, unread, selected, onSelect, focused, onFocus } = props;
   const it = row.item;
   const review = status?.review ? reviews[status.review] : undefined;
+  const click = (e: React.MouseEvent) => {
+    if (!onFocus || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, button, .IssueLabel")) return;
+    const a = t.closest("a");
+    if (a && !a.classList.contains("irow-title")) return;
+    // before the title's link takes it
+    e.preventDefault();
+    onFocus();
+  };
+  const cls = ["Box-row", "irow", row.stale && "stale", focused && "irow-focused", onFocus && "irow-pick"].filter(Boolean).join(" ");
   return (
-    <li className={row.stale ? "Box-row irow stale" : "Box-row irow"} data-id={it.id} data-pr={it.pr ? "1" : undefined}>
+    <li className={cls} data-id={it.id} data-pr={it.pr ? "1" : undefined} onClickCapture={click} aria-current={focused || undefined}>
       {onSelect && (
         <input
           className="irow-check"

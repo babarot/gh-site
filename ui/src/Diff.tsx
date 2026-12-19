@@ -55,8 +55,11 @@ function readView(): View {
 
 // DiffView is the diff at head, the commit the page keeps showing when the
 // pull request is pushed to, until onHead is given the new one.
-export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: PendingReview; head: string; onHead: (head: string) => void }) {
-  const { p, threads, pending, head, onHead: setHead } = props;
+// readOnly shows the diff only, as a list's preview does: no line is
+// commented on there, and the pending review is the pull request page's.
+export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: PendingReview; head: string; onHead: (head: string) => void; readOnly?: boolean }) {
+  const { p, threads, head, onHead: setHead, readOnly } = props;
+  const pending = readOnly ? undefined : props.pending;
   const it = p.item;
   const { run, busy } = useWrites();
   const [sel, setSel] = useState<Selection | null>(null);
@@ -70,7 +73,7 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
     );
   // GitHub puts a comment on the lines of the head, whatever commit its
   // review is of: the lines of an older diff are not commented on
-  const canComment = head === p.headOid;
+  const canComment = !readOnly && head === p.headOid;
   // lines chosen on another commit's diff are not those of this one
   const review: Review = { pending, canComment, head, repo: it.repo, number: it.number, sel: sel?.head === head ? sel : null, pick, close: () => setSel(null) };
   const [view, setView] = useState<View>(readView);
