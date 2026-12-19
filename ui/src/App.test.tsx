@@ -658,6 +658,11 @@ describe("a pull request", () => {
     },
     fetchedAt: "2030-01-05T00:00:00Z",
     refreshing: false,
+    mine: false,
+    mergeMethods: ["MERGE", "SQUASH"],
+    defaultMethod: "SQUASH",
+    autoMergeAllowed: true,
+    can: { update: true, label: true, assign: true, close: true, reopen: false, react: true, merge: true, enableAutoMerge: true, disableAutoMerge: false },
   });
   const thread = {
     id: "T_1",
@@ -775,6 +780,81 @@ describe("a pull request", () => {
     fireEvent.click(screen.getByRole("button", { name: /Show the new diff/ }));
     expect(await screen.findByText(`// at ${B.slice(0, 7)}`)).toBeTruthy();
     expect(asked("/api/diff").at(-1)?.searchParams.get("head")).toBe(B);
+  });
+
+  // writes is the server's /api/pull/write: a review or merge of a head
+  // the pull request is no longer at is refused, as the server does
+  const writes = (now: () => string): Handler => (u, init) => {
+    if (u.pathname !== "/api/pull/write") return undefined;
+    const w = JSON.parse(String(init?.body));
+    if (w.head && w.head !== now()) return [409, { error: "new commits were pushed after you looked: nothing was sent", headMoved: true }];
+    return [200, { ...pull(now()), viewerReview: w.op === "review" ? "APPROVED" : undefined }];
+  };
+  const pullWrites = () => sent.filter((x) => x.path === "/api/pull/write").map((x) => x.body as Record<string, unknown>);
+
+  it("approves and merges as of the head it shows, and asks to look again after a push", async () => {
+    let head = A;
+    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, writes(() => head));
+    show("/github.com/octo-org/tool/pull/7");
+    expect(await screen.findByRole("heading", { name: /Add a timeout/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Review changes/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Approve/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+    await vi.waitFor(() => expect(pullWrites()).toEqual([{ repo: "octo-org/tool", number: 7, id: "PR_7", op: "review", event: "APPROVE", head: A }]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // pushed to, and the page does not know yet: the merge is not made
+    head = B;
+    fireEvent.click(screen.getByRole("button", { name: /Squash and merge/ }));
+    expect(screen.getByText(/as of/).textContent).toContain(A.slice(0, 7));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm merge" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("New commits were pushed after this page read the pull request, so nothing was sent");
+    expect(pullWrites()[1]).toMatchObject({ op: "merge", method: "SQUASH", head: A });
+    // the page reads it again, and a merge asked now is of the new head
+    await vi.waitFor(() => expect(screen.getByText(/wants to merge/)).toBeTruthy());
+    await vi.waitFor(() => {
+      fireEvent.click(screen.getByRole("button", { name: /Squash and merge/ }));
+      expect(screen.getByText(/as of/).textContent).toContain(B.slice(0, 7));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await vi.waitFor(() => expect(pullWrites()[2]).toMatchObject({ op: "merge", head: B }));
+  });
+
+  it("reviews the diff it shows: an older head is refused, not reviewed", async () => {
+    let head = A;
+    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file, writes(() => head));
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    head = B;
+    await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#7" }));
+    expect(await screen.findByText("New commits were pushed since", { exact: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Review changes/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Approve/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("nothing was sent");
+    expect(pullWrites()).toEqual([expect.objectContaining({ op: "review", head: A })]);
+  });
+
+  it("edits the title, asks for reviewers, and closes the pull request", async () => {
+    serve(...base, route("/api/pull", pull()), threads, writes(() => A), route("/api/options", {
+      options: [{ id: "U_1", name: "monalisa" }, { id: "T_1", name: "octo-org/core", description: "Core" }, { id: "U_2", name: "octocat" }],
+    }));
+    show("/github.com/octo-org/tool/pull/7");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Add a timeout of 5s" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(pullWrites()[0]).toMatchObject({ op: "title", title: "Add a timeout of 5s" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit reviewers" }));
+    // the author is not one to ask; a team asked for is chosen
+    expect(await screen.findByText("monalisa")).toBeTruthy();
+    const list = screen.getByRole("listbox");
+    expect(within(list).queryByRole("option", { name: /octocat/ })).toBeNull();
+    expect(within(list).getByRole("option", { name: /octo-org\/core/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByText("monalisa"));
+    fireEvent.click(screen.getByText("octo-org/core"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await vi.waitFor(() => expect(pullWrites()[1]).toMatchObject({ op: "reviewers", add: ["monalisa"], remove: ["octo-org/core"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Close pull request" }));
+    await vi.waitFor(() => expect(pullWrites()[2]).toEqual({ repo: "octo-org/tool", number: 7, id: "PR_7", op: "close" }));
   });
 
   it("says when GitHub would not give the diff", async () => {

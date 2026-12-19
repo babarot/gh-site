@@ -422,7 +422,7 @@ func (c *Client) Source(ctx context.Context, id string) (string, error) {
 	var resp struct {
 		Node *struct{ Body *string }
 	}
-	q := `query($id: ID!) { node(id: $id) { ... on Issue { body } ... on IssueComment { body } } ` + rateLimitField + ` }`
+	q := `query($id: ID!) { node(id: $id) { ... on Issue { body } ... on PullRequest { body } ... on IssueComment { body } } ` + rateLimitField + ` }`
 	if err := c.query(ctx, q, map[string]any{"id": id}, &resp); err != nil {
 		return "", fmt.Errorf("source of %s: %w", id, err)
 	}
@@ -469,6 +469,9 @@ const (
 	OptMilestones = "milestones"
 	OptTypes      = "types"
 	OptProjects   = "projects"
+	// OptReviewers are people and teams to ask for a review: a team's
+	// name is org/slug.
+	OptReviewers = "reviewers"
 	// OptFields are the single select fields of the Project q.
 	OptFields = "fields"
 )
@@ -508,6 +511,8 @@ func (c *Client) Options(ctx context.Context, repo, kind, q string) ([]model.Opt
     owner { ... on ProjectV2Owner { projectsV2(first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { id title closed } } } }`
 	case OptFields:
 		return c.fields(ctx, q)
+	case OptReviewers:
+		return c.reviewerOptions(ctx, owner, name, q)
 	default:
 		return nil, fmt.Errorf("options: no such kind %q", kind)
 	}
@@ -624,4 +629,30 @@ func (c *Client) FindIssues(ctx context.Context, repo, q string) ([]model.Ref, e
 		}
 	}
 	return out, nil
+}
+
+// reviewerOptions are the people who may be assigned in owner/name, and
+// the teams of its owner, when it is an organization the token may read.
+func (c *Client) reviewerOptions(ctx context.Context, owner, name, q string) ([]model.Option, error) {
+	people, err := c.Options(ctx, owner+"/"+name, OptAssignees, q)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Organization *struct {
+			Teams struct {
+				Nodes []struct{ ID, Slug, Name string }
+			}
+		}
+	}
+	tq := `query($owner: String!, $q: String) { organization(login: $owner) { teams(first: 20, query: $q) { nodes { id slug name } } } ` + rateLimitField + ` }`
+	// a user's repository has no teams, and the token may not read an
+	// organization's: the people are still there to ask
+	if err := c.query(ctx, tq, map[string]any{"owner": owner, "q": nullable(q)}, &resp); err != nil || resp.Organization == nil {
+		return people, nil
+	}
+	for _, t := range resp.Organization.Teams.Nodes {
+		people = append(people, model.Option{ID: t.ID, Name: owner + "/" + t.Slug, Description: t.Name})
+	}
+	return people, nil
 }

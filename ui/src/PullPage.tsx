@@ -17,18 +17,23 @@ import {
   RepoPushIcon,
   SkipIcon,
   StopIcon,
+  TriangleDownIcon,
   XCircleFillIcon,
+  XIcon,
 } from "@primer/octicons-react";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
-import { api } from "./api";
+import { api, APIFailure } from "./api";
 import { DiffView, ThreadBox } from "./Diff";
-import type { Check, IssueEvent, Pull, Thread, Threads } from "./gen/server";
-import { Comment, EventRow, SideSection } from "./IssuePage";
+import { useDraft } from "./drafts";
+import { Editor } from "./Editor";
+import type { Check, IssueEvent, Option, Pull, PullWrite, Thread, Threads } from "./gen/server";
+import { type Change, Comment, CommentBox, EventRow, SideSection, Title, useSending, useWrites, WritesContext } from "./IssuePage";
 import { githubURL, LabelChip } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { Markdown } from "./Markdown";
+import { Picker, Popover } from "./Picker";
 import { ago } from "./time";
 
 // refreshEvery is how often an open pull request is read again: its checks
@@ -86,10 +91,61 @@ function Branch({ name }: { name: string }) {
   return <code className="branch">{name}</code>;
 }
 
+// moved is what the page says of a review or merge not sent, because the
+// pull request was pushed to after the page read it.
+const moved = "New commits were pushed after this page read the pull request, so nothing was sent. Look at the new changes, then try again.";
+
 function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Threads; threadsError?: string; tab: PullTab }) {
   const it = p.item;
+  const qc = useQueryClient();
   const [label, cls, icon] = stateOf(p);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(0);
+  // the head whose diff is shown: kept when the pull request is pushed to,
+  // until the new one is asked for
+  const [diffHead, setDiffHead] = useState(p.headOid);
+  const run = useCallback(
+    async (c: Change) => {
+      const key = pullKey(it.repo, it.number);
+      setBusy((b) => b + 1);
+      setError(null);
+      // a read begun before must not draw over what the write answers
+      await qc.cancelQueries({ queryKey: key });
+      const w: PullWrite = {
+        repo: it.repo,
+        number: it.number,
+        id: it.id,
+        op: c.op,
+        title: c.title,
+        body: c.body,
+        add: c.add,
+        remove: c.remove,
+        target: c.target,
+        content: c.content,
+        undo: c.undo,
+        head: c.head,
+        method: c.method,
+        event: c.event,
+      };
+      try {
+        const next = await api.pullWrite(w);
+        qc.setQueryData(key, next);
+        if (next.warning) setError(next.warning);
+        return next;
+      } catch (err) {
+        if (err instanceof APIFailure && err.body.headMoved) {
+          setError(moved);
+          void qc.invalidateQueries({ queryKey: key });
+        } else setError(err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        setBusy((b) => b - 1);
+      }
+    },
+    [qc, it.repo, it.number, it.id],
+  );
+  const open = it.state === "OPEN";
   const base = `/github.com/${it.repo}/pull/${it.number}`;
   const head = p.headRepo && p.headRepo !== it.repo ? `${p.headRepo.split("/")[0]}:${p.headRef}` : p.headRef;
   const commits = `${p.commits} ${p.commits === 1 ? "commit" : "commits"}`;
@@ -100,72 +156,156 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
     });
   };
   return (
-    <article className="issue">
-      <header className="issue-head">
-        <div className="issue-crumb color-fg-muted f6">
-          <Link to={`/github.com/${it.repo}/pulls`} className="Link--secondary">
-            {it.repo}
-          </Link>
-        </div>
-        <h1 className="issue-title">
-          {it.title} <span className="color-fg-muted text-normal">#{it.number}</span>
-        </h1>
-        <div className="issue-meta">
-          <span className={`state ${cls}`}>
-            {icon} {label}
-          </span>
-          <span className="color-fg-muted f6">
-            <b className="color-fg-default">{p.merged ? p.mergedBy || it.author : it.author}</b>{" "}
-            {p.merged ? (
-              <>
-                merged {commits} into <Branch name={p.baseRef} /> from <Branch name={head} /> {ago(p.mergedAt ?? it.updatedAt)}
-              </>
-            ) : (
-              <>
-                wants to merge {commits} into <Branch name={p.baseRef} /> from <Branch name={head} />
-              </>
-            )}
-            {p.refreshing && " · refreshing…"}
-          </span>
-          <span className="flex-auto" />
-          <button className="btn btn-sm" type="button" onClick={copy}>
-            <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
-          </button>
-          <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
-            <LinkExternalIcon size={14} /> GitHub
-          </a>
-        </div>
-        <nav className="pull-tabs" aria-label="Pull request">
-          <NavLink to={base} end className="pull-tab">
-            <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
-          </NavLink>
-          <NavLink to={`${base}/checks`} className="pull-tab">
-            <CheckIcon size={16} /> Checks <span className="Counter">{p.checks.total}</span>
-          </NavLink>
-          <NavLink to={`${base}/files`} className="pull-tab">
-            <FileDiffIcon size={16} /> Files changed <span className="Counter">{p.changedFiles}</span>
-          </NavLink>
-          <span className="flex-auto" />
-          <span className="f6 pull-stat">
-            <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span>{" "}
-            <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span>
-          </span>
-        </nav>
-      </header>
-      {tab === "conversation" && (
-        <div className="issue-grid">
-          <div className="issue-main">
-            <Comment repo={it.repo} id={it.id} body actor={it.author} at={it.createdAt} html={p.bodyHTML} reactions={p.reactions} />
-            <PullEvents p={p} threads={threads?.threads ?? []} />
-            {threadsError && <p className="color-fg-danger f6">Could not read the review comments: {threadsError}</p>}
-            <MergeBox p={p} base={base} />
+    <WritesContext.Provider value={{ run, busy: busy > 0 }}>
+      <article className="issue">
+        <header className="issue-head">
+          <div className="issue-crumb color-fg-muted f6">
+            <Link to={`/github.com/${it.repo}/pulls`} className="Link--secondary">
+              {it.repo}
+            </Link>
           </div>
-          <PullSide p={p} />
-        </div>
+          <Title item={it} canUpdate={p.can.update} />
+          <div className="issue-meta">
+            <span className={`state ${cls}`}>
+              {icon} {label}
+            </span>
+            <span className="color-fg-muted f6">
+              <b className="color-fg-default">{p.merged ? p.mergedBy || it.author : it.author}</b>{" "}
+              {p.merged ? (
+                <>
+                  merged {commits} into <Branch name={p.baseRef} /> from <Branch name={head} /> {ago(p.mergedAt ?? it.updatedAt)}
+                </>
+              ) : (
+                <>
+                  wants to merge {commits} into <Branch name={p.baseRef} /> from <Branch name={head} />
+                </>
+              )}
+              {p.refreshing && " · refreshing…"}
+              {busy > 0 && " · saving…"}
+            </span>
+            <span className="flex-auto" />
+            {open && <ReviewButton p={p} head={tab === "files" ? diffHead : p.headOid} />}
+            <button className="btn btn-sm" type="button" onClick={copy}>
+              <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
+            </button>
+            <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
+              <LinkExternalIcon size={14} /> GitHub
+            </a>
+          </div>
+          <nav className="pull-tabs" aria-label="Pull request">
+            <NavLink to={base} end className="pull-tab">
+              <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
+            </NavLink>
+            <NavLink to={`${base}/checks`} className="pull-tab">
+              <CheckIcon size={16} /> Checks <span className="Counter">{p.checks.total}</span>
+            </NavLink>
+            <NavLink to={`${base}/files`} className="pull-tab">
+              <FileDiffIcon size={16} /> Files changed <span className="Counter">{p.changedFiles}</span>
+            </NavLink>
+            <span className="flex-auto" />
+            <span className="f6 pull-stat">
+              <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span>{" "}
+              <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span>
+            </span>
+          </nav>
+        </header>
+        {error && (
+          <div className="flash flash-error mb-3 d-flex" role="alert">
+            <span className="flex-auto">{error}</span>
+            <button type="button" className="btn-octicon" aria-label="Dismiss" onClick={() => setError(null)}>
+              <XIcon />
+            </button>
+          </div>
+        )}
+        {tab === "conversation" && (
+          <div className="issue-grid">
+            <div className="issue-main">
+              <Comment
+                repo={it.repo}
+                id={it.id}
+                body
+                actor={it.author}
+                at={it.createdAt}
+                html={p.bodyHTML}
+                canEdit={p.can.update}
+                reactions={p.reactions}
+                canReact={p.can.react}
+              />
+              <PullEvents p={p} threads={threads?.threads ?? []} />
+              {threadsError && <p className="color-fg-danger f6">Could not read the review comments: {threadsError}</p>}
+              <MergeBox p={p} base={base} />
+              <CommentBox item={it} canClose={p.can.close && !p.merged} canReopen={p.can.reopen && !p.merged} />
+            </div>
+            <PullSide p={p} />
+          </div>
+        )}
+        {tab === "checks" && <ChecksList p={p} />}
+        {tab === "files" && <DiffView p={p} threads={threads?.threads} head={diffHead} onHead={setDiffHead} />}
+      </article>
+    </WritesContext.Provider>
+  );
+}
+
+const events: [string, string, string][] = [
+  ["COMMENT", "Comment", "Submit general feedback without explicit approval."],
+  ["APPROVE", "Approve", "Submit feedback and approve merging these changes."],
+  ["REQUEST_CHANGES", "Request changes", "Submit feedback that must be addressed before merging."],
+];
+
+// ReviewButton sends a review of the commit head: the one the page shows.
+function ReviewButton({ p, head }: { p: Pull; head: string }) {
+  const it = p.item;
+  const { run, busy } = useWrites();
+  const [open, setOpen] = useState(false);
+  const [text, setText, drop] = useDraft(`review:${it.repo}#${it.number}`);
+  const [event, setEvent] = useState("COMMENT");
+  const sending = useSending();
+  // GitHub takes neither from the pull request's author
+  const own = p.mine;
+  const needsText = event !== "APPROVE";
+  const submit = () =>
+    void sending.run(async () => {
+      const next = await run({ op: "review", event, body: text.trim() ? text : undefined, head });
+      if (next) {
+        drop();
+        setOpen(false);
+      }
+    });
+  return (
+    <span className="review-anchor">
+      <button type="button" className="btn btn-sm btn-primary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        Review changes <TriangleDownIcon />
+      </button>
+      {open && (
+        <Popover title="Finish your review" onClose={() => setOpen(false)}>
+          <div className="review-form">
+            <Editor repo={it.repo} value={text} onChange={setText} label="Review" rows={5} readOnly={sending.on} />
+            <fieldset className="review-events">
+              {events.map(([value, label, desc]) => {
+                const off = own && value !== "COMMENT";
+                return (
+                  <label key={value} className={`review-event${off ? " color-fg-muted" : ""}`}>
+                    <input type="radio" name="review-event" value={value} checked={event === value} disabled={off} onChange={() => setEvent(value)} />
+                    <span>
+                      <b>{label}</b>
+                      <span className="d-block f6 color-fg-muted">{off ? "You cannot do this to your own pull request." : desc}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+            <div className="editor-foot">
+              <span className="f6 color-fg-muted flex-auto">
+                Of <code>{head.slice(0, 7)}</code>
+              </span>
+              <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on || (needsText && !text.trim())} onClick={submit}>
+                Submit review
+              </button>
+            </div>
+          </div>
+        </Popover>
       )}
-      {tab === "checks" && <ChecksList p={p} />}
-      {tab === "files" && <DiffView p={p} threads={threads?.threads} />}
-    </article>
+    </span>
   );
 }
 
@@ -223,7 +363,10 @@ function PullEvents({ p, threads }: { p: Pull; threads: Thread[] }) {
                 html={e.bodyHTML ?? ""}
                 association={e.association}
                 edited={e.edited}
+                canEdit={e.canEdit}
+                canDelete={e.canDelete}
                 reactions={e.reactions}
+                canReact={p.can.react}
               />
             );
           case "PullRequestReview":
@@ -395,7 +538,129 @@ function MergeBox({ p, base }: { p: Pull; base: string }) {
           {icon} <span>{text}</span>
         </div>
       ))}
+      <MergeActions p={p} />
     </div>
+  );
+}
+
+const methodWords: Record<string, [string, string]> = {
+  MERGE: ["Merge pull request", "Create a merge commit"],
+  SQUASH: ["Squash and merge", "Squash and merge"],
+  REBASE: ["Rebase and merge", "Rebase and merge"],
+};
+
+// MergeActions merge the pull request as of the head the page shows, ask
+// GitHub to when it may, or mark it ready for review or a draft again.
+function MergeActions({ p }: { p: Pull }) {
+  const { run, busy } = useWrites();
+  const methods = p.mergeMethods ?? [];
+  const [method, setMethod] = useState(methods.includes(p.defaultMethod ?? "") ? p.defaultMethod! : (methods[0] ?? ""));
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState<"merge" | "autoMerge" | null>(null);
+  const sending = useSending();
+  const send = (c: Change) => void sending.run(() => run(c).then(() => setConfirm(null)));
+  const off = busy || sending.on;
+  if (p.item.draft)
+    return (
+      <div className="merge-actions">
+        <span className="flex-auto">This pull request is still a work in progress.</span>
+        {p.can.update && (
+          <button type="button" className="btn btn-sm" disabled={off} onClick={() => send({ op: "ready" })}>
+            Ready for review
+          </button>
+        )}
+      </div>
+    );
+  const words = methodWords[method] ?? methodWords.MERGE;
+  const ready = ["CLEAN", "HAS_HOOKS", "UNSTABLE"].includes(p.mergeState);
+  return (
+    <>
+      {p.autoMerge && (
+        <div className="merge-actions">
+          <span className="flex-auto">
+            <b>Auto-merge enabled</b>
+            {p.autoMerge.by && <> by {p.autoMerge.by}</>}: it will be merged ({(methodWords[p.autoMerge.method] ?? methodWords.MERGE)[1].toLowerCase()})
+            when all requirements are met.
+          </span>
+          {p.can.disableAutoMerge && (
+            <button type="button" className="btn btn-sm" disabled={off} onClick={() => send({ op: "noAutoMerge" })}>
+              Disable auto-merge
+            </button>
+          )}
+        </div>
+      )}
+      {p.can.merge && methods.length > 0 && !p.autoMerge && (
+        <div className="merge-actions">
+          {confirm ? (
+            <>
+              <span className="flex-auto">
+                {confirm === "merge" ? words[0] : `Enable auto-merge (${words[1].toLowerCase()})`} as of <code>{p.headOid.slice(0, 7)}</code>?
+              </span>
+              <button type="button" className="btn btn-sm" disabled={off} onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={off} onClick={() => send({ op: confirm, method, head: p.headOid })}>
+                {confirm === "merge" ? "Confirm merge" : "Confirm auto-merge"}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="merge-menu">
+                <span className="BtnGroup">
+                  <button type="button" className={`btn btn-sm BtnGroup-item${ready ? " btn-primary" : ""}`} disabled={off} onClick={() => setConfirm("merge")}>
+                    <GitMergeIcon /> {words[0]}
+                  </button>
+                  {methods.length > 1 && (
+                    <button
+                      type="button"
+                      className={`btn btn-sm BtnGroup-item${ready ? " btn-primary" : ""}`}
+                      aria-label="Choose how to merge"
+                      aria-expanded={menu}
+                      onClick={() => setMenu((m) => !m)}
+                    >
+                      <TriangleDownIcon />
+                    </button>
+                  )}
+                </span>
+                {menu && (
+                  <Popover title="Merge method" onClose={() => setMenu(false)}>
+                    {methods.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className="picker-item"
+                        aria-pressed={m === method}
+                        onClick={() => {
+                          setMethod(m);
+                          setMenu(false);
+                        }}
+                      >
+                        <span className="picker-check">{m === method && <CheckIcon />}</span>
+                        <span className="picker-text text-bold">{(methodWords[m] ?? methodWords.MERGE)[1]}</span>
+                      </button>
+                    ))}
+                  </Popover>
+                )}
+              </span>
+              {p.autoMergeAllowed && p.can.enableAutoMerge && !ready && (
+                <button type="button" className="btn btn-sm" disabled={off} onClick={() => setConfirm("autoMerge")}>
+                  Enable auto-merge
+                </button>
+              )}
+              <span className="flex-auto" />
+            </>
+          )}
+        </div>
+      )}
+      {p.can.update && (
+        <div className="merge-actions merge-actions-minor">
+          <span className="flex-auto f6 color-fg-muted">Still in progress?</span>
+          <button type="button" className="btn-link f6" disabled={off} onClick={() => send({ op: "draft" })}>
+            Convert to draft
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -407,11 +672,32 @@ const reviewerIcons: Record<string, React.ReactNode> = {
   REQUESTED: <DotFillIcon className="color-fg-attention" aria-label="awaiting review" />,
 };
 
+const names = (os: Option[]) => os.map((o) => o.name);
+const ids = (os: Option[]) => os.map((o) => o.id);
+
 function PullSide({ p }: { p: Pull }) {
   const it = p.item;
+  const owner = it.repo.split("/")[0];
+  const { run } = useWrites();
+  const [open, setOpen] = useState<string | null>(null);
+  const toggle = (k: string) => () => setOpen((o) => (o === k ? null : k));
+  const close = () => setOpen(null);
+  // a review asked for is chosen; choosing one who reviewed asks again
+  const asked = (o: Option) => p.reviewers.some((r) => r.state === "REQUESTED" && (r.team ? `${owner}/${r.login}` : r.login) === o.name);
   return (
     <aside className="issue-side">
-      <SideSection title="Reviewers">
+      <SideSection title="Reviewers" onEdit={p.can.update && it.state === "OPEN" ? toggle("reviewers") : undefined} editing={open === "reviewers"}>
+        {open === "reviewers" && (
+          <Picker
+            repo={it.repo}
+            kind="reviewers"
+            title="Request up to 15 reviewers"
+            chosen={asked}
+            only={(o) => o.name !== it.author}
+            onChange={(add, remove) => void run({ op: "reviewers", add: names(add), remove: names(remove) })}
+            onClose={close}
+          />
+        )}
         {p.reviewers.length === 0 ? (
           <p className="color-fg-muted f6 m-0">No reviews</p>
         ) : (
@@ -423,14 +709,34 @@ function PullSide({ p }: { p: Pull }) {
           ))
         )}
       </SideSection>
-      <SideSection title="Assignees">
+      <SideSection title="Assignees" onEdit={p.can.assign ? toggle("assignees") : undefined} editing={open === "assignees"}>
+        {open === "assignees" && (
+          <Picker
+            repo={it.repo}
+            kind="assignees"
+            title="Assign up to 10 people"
+            chosen={(o) => it.assignees.includes(o.name)}
+            onChange={(add, remove) => void run({ op: "assignees", add: ids(add), remove: ids(remove) })}
+            onClose={close}
+          />
+        )}
         {(it.assignees ?? []).length === 0 ? (
           <p className="color-fg-muted f6 m-0">No one assigned</p>
         ) : (
           it.assignees.map((a) => <div key={a}>{a}</div>)
         )}
       </SideSection>
-      <SideSection title="Labels">
+      <SideSection title="Labels" onEdit={p.can.label ? toggle("labels") : undefined} editing={open === "labels"}>
+        {open === "labels" && (
+          <Picker
+            repo={it.repo}
+            kind="labels"
+            title="Apply labels to this pull request"
+            chosen={(o) => it.labels.some((l) => l.name === o.name)}
+            onChange={(add, remove) => void run({ op: "labels", add: ids(add), remove: ids(remove) })}
+            onClose={close}
+          />
+        )}
         {(it.labels ?? []).length === 0 ? (
           <p className="color-fg-muted f6 m-0">None yet</p>
         ) : (
@@ -441,7 +747,19 @@ function PullSide({ p }: { p: Pull }) {
           </div>
         )}
       </SideSection>
-      <SideSection title="Milestone">
+      <SideSection title="Milestone" onEdit={p.can.update ? toggle("milestone") : undefined} editing={open === "milestone"}>
+        {open === "milestone" && (
+          <Picker
+            repo={it.repo}
+            kind="milestones"
+            title="Set the milestone"
+            chosen={(o) => o.name === p.milestone}
+            onPick={(o) => o.name !== p.milestone && void run({ op: "milestone", target: o.id })}
+            onClear={p.milestone ? () => void run({ op: "milestone" }) : undefined}
+            clearLabel="No milestone"
+            onClose={close}
+          />
+        )}
         <p className={`f6 m-0${p.milestone ? "" : " color-fg-muted"}`}>{p.milestone || "No milestone"}</p>
       </SideSection>
       <SideSection title="Branches">

@@ -14,6 +14,7 @@ import type {
   Markdown,
   Options,
   Pull,
+  PullWrite,
   Repos,
   Timeline,
   RateLimit,
@@ -91,6 +92,7 @@ export const api = {
   timeline: (repo: string, number: number, before: string) =>
     get<Timeline>(`/api/timeline?${new URLSearchParams({ repo, number: String(number), before })}`),
   write: (w: IssueWrite) => send<Issue>("POST", "/api/write", w),
+  pullWrite: (w: PullWrite) => send<Pull>("POST", "/api/pull/write", w),
   options: (repo: string, kind: OptionKind, q = "") => get<Options>(`/api/options?${new URLSearchParams({ repo, kind, q })}`),
   find: (repo: string, q: string) => get<FoundIssues>(`/api/find?${new URLSearchParams({ repo, q })}`),
   source: (id: string) => get<Source>(`/api/source?${new URLSearchParams({ id })}`),
@@ -104,7 +106,7 @@ export const api = {
 
 // OptionKind is what /api/options reads: fields are a Project's single
 // select fields, the Project's ID given as q.
-export type OptionKind = "labels" | "assignees" | "milestones" | "types" | "projects" | "fields";
+export type OptionKind = "labels" | "assignees" | "milestones" | "types" | "projects" | "fields" | "reviewers" | "reviewers";
 
 // subscribe calls onEvent with each event the server sends, until the
 // returned function is called. The browser connects again by itself when

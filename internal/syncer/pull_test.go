@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/babarot/gh-site/internal/diff"
 	"github.com/babarot/gh-site/internal/logging"
@@ -21,6 +24,25 @@ type fakePulls struct {
 	head     string
 	base     string
 	compared []string
+	writes   []string
+	refuse   error
+}
+
+func (g *fakePulls) Head(context.Context, string, int) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.head, nil
+}
+
+func (g *fakePulls) WritePull(ctx context.Context, repo string, n int, w model.Write) (model.Pull, error) {
+	g.mu.Lock()
+	g.writes = append(g.writes, w.Op)
+	refuse := g.refuse
+	g.mu.Unlock()
+	if refuse != nil {
+		return model.Pull{}, refuse
+	}
+	return g.Pull(ctx, repo, n)
 }
 
 func (g *fakePulls) Pull(_ context.Context, repo string, n int) (model.Pull, error) {
@@ -110,5 +132,66 @@ func TestDiffFileOutOfRange(t *testing.T) {
 	s.gh = g
 	if _, err := s.DiffFile(context.Background(), "octo-org/tool", 7, "main", strings.Repeat("a", 40), 3); !errors.Is(err, ErrNoSuchFile) {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestWritePullHeldWhenTheHeadMoved(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	g := &fakePulls{head: a}
+	s, _ := newListSyncer(t, nil, make(pub, 64), logging.Discard())
+	s.gh = g
+	ctx := context.Background()
+	if _, err := s.Pull(ctx, "octo-org/tool", 7); err != nil {
+		t.Fatal(err)
+	}
+	// pushed after the page read it
+	g.push(b)
+	for _, w := range []model.Write{
+		{Op: model.OpReview, ID: "PR_1", Head: a, Event: "APPROVE"},
+		{Op: model.OpMerge, ID: "PR_1", Head: a, Method: "SQUASH"},
+		{Op: model.OpAutoMerge, ID: "PR_1", Head: a},
+	} {
+		if _, err := s.WritePull(ctx, "octo-org/tool", 7, w); !errors.Is(err, ErrHeadMoved) {
+			t.Errorf("%s: %v", w.Op, err)
+		}
+	}
+	if _, err := s.WritePull(ctx, "octo-org/tool", 7, model.Write{Op: model.OpReview, ID: "PR_1", Event: "APPROVE"}); err == nil {
+		t.Error("a review without a head was sent")
+	}
+	g.mu.Lock()
+	sent := slices.Clone(g.writes)
+	g.mu.Unlock()
+	if len(sent) != 0 {
+		t.Fatalf("sent %v", sent)
+	}
+	// at the head seen, it is sent, and what is kept is read after
+	v, err := s.WritePull(ctx, "octo-org/tool", 7, model.Write{Op: model.OpReview, ID: "PR_1", Head: b, Event: "APPROVE"})
+	if err != nil || v.Pull.HeadOID != b {
+		t.Fatalf("%+v %v", v, err)
+	}
+	// changes that are not of a commit go whatever the head
+	if _, err := s.WritePull(ctx, "octo-org/tool", 7, model.Write{Op: model.OpComment, ID: "PR_1", Body: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if want := []string{model.OpReview, model.OpComment}; !slices.Equal(g.writes, want) {
+		t.Errorf("sent %v, want %v", g.writes, want)
+	}
+}
+
+func TestWritePullRefusedByGitHubForAPush(t *testing.T) {
+	a := strings.Repeat("a", 40)
+	// GitHub read the head before the push; its merge did not
+	g := &fakePulls{head: a, refuse: &api.GraphQLError{Errors: []api.GraphQLErrorItem{{Message: "Head branch was modified. Review and try the merge again."}}}}
+	s, _ := newListSyncer(t, nil, make(pub, 64), logging.Discard())
+	s.gh = g
+	_, err := s.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpMerge, ID: "PR_1", Head: a})
+	if !errors.Is(err, ErrHeadMoved) {
+		t.Fatalf("%v", err)
+	}
+	g.refuse = &api.GraphQLError{Errors: []api.GraphQLErrorItem{{Message: "Pull request is not mergeable"}}}
+	if _, err := s.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpMerge, ID: "PR_1", Head: a}); errors.Is(err, ErrHeadMoved) {
+		t.Fatalf("%v", err)
 	}
 }

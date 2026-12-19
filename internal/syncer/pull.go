@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/babarot/gh-site/internal/diff"
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sanitize"
@@ -21,7 +22,14 @@ type PullView struct {
 	Pull       model.Pull
 	FetchedAt  time.Time
 	Refreshing bool
+	// Warning and Unmade are as an IssueView's.
+	Warning string
+	Unmade  []string
 }
+
+// ErrHeadMoved is returned for a review or a merge of a pull request whose
+// head is no longer the commit the viewer saw: nothing was sent.
+var ErrHeadMoved = errors.New("new commits were pushed after you looked: nothing was sent")
 
 // ThreadsView are the review threads of a pull request as held.
 type ThreadsView struct {
@@ -74,11 +82,22 @@ func (s *Syncer) Pull(ctx context.Context, repo string, number int) (PullView, e
 
 func (s *Syncer) readPull(ctx context.Context, repo string, number int) (PullView, error) {
 	start := time.Now()
+	began := s.now()
 	p, err := s.gh.Pull(ctx, repo, number)
 	if err != nil {
 		return PullView{}, err
 	}
 	at := s.now()
+	key := store.IssueKey(repo, number)
+	s.mu.Lock()
+	w, ok := s.written[key]
+	s.mu.Unlock()
+	if ok && !w.Before(began) {
+		// A write answered while this was read: what it answered is newer
+		if held, at, ok, err := s.store.Pull(key); err == nil && ok {
+			return PullView{Pull: held, FetchedAt: at}, nil
+		}
+	}
 	keep(&p.BodyHTML, p.Timeline.Events)
 	if err := s.store.PutPull(p, at); err != nil {
 		return PullView{}, err
@@ -244,4 +263,104 @@ func (s *Syncer) DiffFile(ctx context.Context, repo string, number int, base, he
 	f := d.Files[i]
 	f.Hunks = diff.Parse(patch)
 	return f, nil
+}
+
+// headed are the changes made only while the pull request's head is the
+// commit the viewer saw.
+var headed = map[string]bool{model.OpReview: true, model.OpMerge: true, model.OpAutoMerge: true}
+
+// HeadIs returns ErrHeadMoved when the head of the pull request repo#number
+// is no longer head, as GitHub has it now.
+func (s *Syncer) HeadIs(ctx context.Context, repo string, number int, head string) error {
+	now, err := s.gh.Head(ctx, repo, number)
+	if err != nil {
+		return err
+	}
+	if now != head {
+		return fmt.Errorf("%s#%d is at %.7s, not %.7s: %w", repo, number, now, head, ErrHeadMoved)
+	}
+	return nil
+}
+
+// WritePull makes the change w to the pull request repo#number, keeps it
+// as GitHub has it after, and tells the open pages and lists. A review or
+// a merge is not sent when the head has moved from w.Head: the viewer is
+// to look again first.
+func (s *Syncer) WritePull(ctx context.Context, repo string, number int, w model.Write) (PullView, error) {
+	start := time.Now()
+	key := store.IssueKey(repo, number)
+	if headed[w.Op] {
+		if w.Head == "" {
+			return PullView{}, fmt.Errorf("write %s to %s: no head", w.Op, key)
+		}
+		if err := s.HeadIs(ctx, repo, number, w.Head); err != nil {
+			s.log.Info("pull request write held", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
+			if errors.Is(err, ErrHeadMoved) {
+				s.readAgain(repo, number)
+			}
+			return PullView{}, err
+		}
+	}
+	p, err := s.gh.WritePull(ctx, repo, number, w)
+	if headed[w.Op] && github.HeadModified(err) {
+		// GitHub saw the push before the head read above did
+		s.log.Info("pull request write refused by GitHub", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
+		s.readAgain(repo, number)
+		return PullView{}, fmt.Errorf("%w (%w)", ErrHeadMoved, err)
+	}
+	v := PullView{}
+	if part, ok := errors.AsType[*github.PartError](err); ok {
+		s.log.Warn("pull request write made in part", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
+		v.Warning, v.Unmade = part.Error(), part.Unmade
+		if part.Unread {
+			held, at, ok, herr := s.store.Pull(key)
+			if herr != nil || !ok {
+				return PullView{}, err
+			}
+			v.Pull, v.FetchedAt = held, at
+			// what is shown is not what GitHub has now: read it when asked
+			s.pub.Publish(ChangedIssue, key)
+			return v, nil
+		}
+	} else if err != nil {
+		s.log.Warn("pull request write", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
+		return PullView{}, err
+	}
+	at := s.now()
+	s.mu.Lock()
+	for k, w := range s.written {
+		if at.Sub(w) > 10*time.Minute {
+			delete(s.written, k)
+		}
+	}
+	s.written[key] = at
+	s.mu.Unlock()
+	keep(&p.BodyHTML, p.Timeline.Events)
+	if err := s.store.PutPull(p, at); err != nil {
+		s.log.Warn("keep a written pull request", logging.KeyItem, key, logging.KeyErr, err.Error())
+	}
+	lists, err := s.store.PutItem(p.Item)
+	if err != nil {
+		s.log.Warn("keep a written item", logging.KeyItem, key, logging.KeyErr, err.Error())
+	}
+	s.log.Info("pull request write", logging.KeyItem, key, "op", w.Op, logging.KeyDurationMS, time.Since(start).Milliseconds())
+	s.pub.Publish(ChangedIssue, key)
+	for _, l := range lists {
+		s.pub.Publish(ChangedList, l)
+	}
+	v.Pull, v.FetchedAt = p, at
+	return v, nil
+}
+
+// readAgain reads the pull request repo#number again in the background,
+// for the pages to show its new head.
+func (s *Syncer) readAgain(repo string, number int) {
+	key := store.IssueKey(repo, number)
+	s.background("pull "+key, "pull", func(ctx context.Context) error {
+		if _, err := s.readPull(ctx, repo, number); err != nil {
+			return err
+		}
+		s.pub.Publish(ChangedIssue, key)
+		return nil
+	})
 }

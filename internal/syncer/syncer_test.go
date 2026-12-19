@@ -97,6 +97,14 @@ func (g *fakeGitHub) Pull(context.Context, string, int) (model.Pull, error) {
 	return model.Pull{}, errors.New("not in the fake")
 }
 
+func (g *fakeGitHub) WritePull(context.Context, string, int, model.Write) (model.Pull, error) {
+	return model.Pull{}, errors.New("not in the fake")
+}
+
+func (g *fakeGitHub) Head(context.Context, string, int) (string, error) {
+	return "", errors.New("not in the fake")
+}
+
 func (g *fakeGitHub) Threads(context.Context, string, int) ([]model.Thread, int, error) {
 	return nil, 0, errors.New("not in the fake")
 }

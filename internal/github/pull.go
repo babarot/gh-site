@@ -66,7 +66,11 @@ const checkFields = `statusCheckRollup { state contexts(first: 100) { totalCount
 
 const pullQuery = `query($owner: String!, $name: String!, $number: Int!, $last: Int!) {
   repository(owner: $owner, name: $name) {
+    mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission
     pullRequest(number: $number) {
+      viewerDidAuthor viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen viewerCanReact
+      viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerLatestReview { state }
+      autoMergeRequest { mergeMethod enabledBy { login } }
       isDraft ` + itemFields + `
       bodyHTML
       milestone { title }
@@ -160,6 +164,21 @@ type pullNode struct {
 	}
 	ReactionGroups []reactionGroup
 	TimelineItems  timelineNode
+
+	ViewerDidAuthor, ViewerCanUpdate, ViewerCanLabel, ViewerCanAssign bool
+	ViewerCanClose, ViewerCanReopen, ViewerCanReact                   bool
+	ViewerCanEnableAutoMerge, ViewerCanDisableAutoMerge               bool
+	ViewerLatestReview                                                *struct{ State string }
+	AutoMergeRequest                                                  *struct {
+		MergeMethod string
+		EnabledBy   *login
+	}
+}
+
+// repoMergeNode is what a repository says of merging its pull requests.
+type repoMergeNode struct {
+	MergeCommitAllowed, SquashMergeAllowed, RebaseMergeAllowed, AutoMergeAllowed bool
+	ViewerDefaultMergeMethod, ViewerPermission                                   string
 }
 
 type reviewerNode struct {
@@ -188,7 +207,10 @@ func (c *Client) Pull(ctx context.Context, repo string, number int) (model.Pull,
 	}
 	vars := map[string]any{"owner": owner, "name": name, "number": number, "last": TimelinePage}
 	var resp struct {
-		Repository *struct{ PullRequest *pullNode }
+		Repository *struct {
+			repoMergeNode
+			PullRequest *pullNode
+		}
 	}
 	if err := c.query(ctx, pullDocument(), vars, &resp); err != nil {
 		if notFound(err) {
@@ -201,7 +223,22 @@ func (c *Client) Pull(ctx context.Context, repo string, number int) (model.Pull,
 	}
 	n := resp.Repository.PullRequest
 	n.Typename = "PullRequest"
-	return n.pull(), nil
+	p := n.pull()
+	r := resp.Repository.repoMergeNode
+	for _, m := range []struct {
+		ok   bool
+		name string
+	}{{r.MergeCommitAllowed, "MERGE"}, {r.SquashMergeAllowed, "SQUASH"}, {r.RebaseMergeAllowed, "REBASE"}} {
+		if m.ok {
+			p.MergeMethods = append(p.MergeMethods, m.name)
+		}
+	}
+	p.DefaultMethod, p.AutoMergeAllowed = r.ViewerDefaultMergeMethod, r.AutoMergeAllowed
+	switch r.ViewerPermission {
+	case "WRITE", "MAINTAIN", "ADMIN":
+		p.Can.Merge = true
+	}
+	return p, nil
 }
 
 func (n *pullNode) pull() model.Pull {
@@ -264,6 +301,16 @@ func (n *pullNode) pull() model.Pull {
 		p.Reviewers = append(p.Reviewers, model.Reviewer{Login: l, Team: team, State: "REQUESTED"})
 	}
 	p.Timeline = n.TimelineItems.timeline()
+	p.Mine = n.ViewerDidAuthor
+	p.Can = model.PullCan{Update: n.ViewerCanUpdate, Label: n.ViewerCanLabel, Assign: n.ViewerCanAssign, Close: n.ViewerCanClose,
+		Reopen: n.ViewerCanReopen, React: n.ViewerCanReact, EnableAutoMerge: n.ViewerCanEnableAutoMerge,
+		DisableAutoMerge: n.ViewerCanDisableAutoMerge}
+	if r := n.ViewerLatestReview; r != nil {
+		p.ViewerReview = r.State
+	}
+	if a := n.AutoMergeRequest; a != nil {
+		p.AutoMerge = &model.AutoMerge{Method: a.MergeMethod, By: a.EnabledBy.name()}
+	}
 	return p
 }
 

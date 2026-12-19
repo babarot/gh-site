@@ -8,6 +8,7 @@ import {
   GitBranchIcon,
   GitCommitIcon,
   GitMergeIcon,
+  GitPullRequestClosedIcon,
   GitPullRequestDraftIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
@@ -81,19 +82,23 @@ export function IssuePage() {
   return <IssueView key={`${repo}#${n}`} is={is} />;
 }
 
-// A change asked of the issue: what IssueWrite holds besides the issue.
-type Change = Omit<IssueWrite, "repo" | "number" | "id">;
+// A change asked of the issue or pull request: what IssueWrite holds
+// besides the issue, and what only a pull request's write has.
+export type Change = Omit<IssueWrite, "repo" | "number" | "id"> & { head?: string; method?: string; event?: string };
 
-type Writes = {
+// Written is what a write answers with: what of it was not made.
+export type Written = { warning?: string; unmade?: string[] };
+
+export type Writes = {
   // run makes a change, draws the issue as GitHub answered, and gives it
   // back; null when nothing of it was made.
-  run: (c: Change) => Promise<Issue | null>;
+  run: (c: Change) => Promise<Written | null>;
   busy: boolean;
 };
 
-const WritesContext = createContext<Writes>({ run: async () => null, busy: false });
+export const WritesContext = createContext<Writes>({ run: async () => null, busy: false });
 
-function useWrites() {
+export function useWrites() {
   return useContext(WritesContext);
 }
 
@@ -147,7 +152,7 @@ function IssueView({ is }: { is: Issue }) {
               {it.repo}
             </Link>
           </div>
-          <Title is={is} />
+          <Title item={it} canUpdate={is.can.update} />
           <div className="issue-meta">
             <span className={`state ${cls}`}>
               {icon} {label}
@@ -192,7 +197,7 @@ function IssueView({ is }: { is: Issue }) {
               canReact={is.can.react}
             />
             <Events is={is} />
-            <CommentBox is={is} />
+            <CommentBox item={it} canClose={is.can.close} canReopen={is.can.reopen} />
           </div>
           <Side is={is} />
         </div>
@@ -202,8 +207,7 @@ function IssueView({ is }: { is: Issue }) {
 }
 
 // Title is the issue's title, edited in place.
-function Title({ is }: { is: Issue }) {
-  const it = is.item;
+export function Title({ item: it, canUpdate }: { item: Issue["item"]; canUpdate: boolean }) {
   const { run } = useWrites();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(it.title);
@@ -233,7 +237,7 @@ function Title({ is }: { is: Issue }) {
   return (
     <h1 className="issue-title">
       {it.title} <span className="color-fg-muted text-normal">#{it.number}</span>
-      {is.can.update && (
+      {canUpdate && (
         <button
           type="button"
           className="btn-octicon ml-1 v-align-middle"
@@ -496,10 +500,10 @@ function Events({ is }: { is: Issue }) {
   );
 }
 
-// CommentBox is where a comment is written, and the issue closed or
-// opened again, with the comment or without.
-function CommentBox({ is }: { is: Issue }) {
-  const it = is.item;
+// CommentBox is where a comment is written, and the issue or pull request
+// closed or opened again, with the comment or without.
+export function CommentBox({ item: it, canClose, canReopen }: { item: Issue["item"]; canClose: boolean; canReopen: boolean }) {
+  const pr = it.pr;
   const { run, busy } = useWrites();
   const key = `comment:${it.repo}#${it.number}`;
   const [text, setText, drop] = useDraft(key);
@@ -545,7 +549,12 @@ function CommentBox({ is }: { is: Issue }) {
         onSubmit={() => text.trim() && void send({ op: "comment" })}
       />
       <div className="editor-foot">
-        {open && is.can.close && (
+        {open && canClose && pr && (
+          <button type="button" className="btn btn-sm" disabled={busy || sending.on} onClick={() => void send({ op: "close" })}>
+            <GitPullRequestClosedIcon className="color-fg-closed" /> {text.trim() ? "Close with comment" : "Close pull request"}
+          </button>
+        )}
+        {open && canClose && !pr && (
           <span className="close-menu">
             <span className="BtnGroup">
               <button type="button" className="btn btn-sm BtnGroup-item" disabled={busy || sending.on} onClick={() => void send({ op: "close", reason: "COMPLETED" })}>
@@ -573,9 +582,9 @@ function CommentBox({ is }: { is: Issue }) {
             )}
           </span>
         )}
-        {!open && is.can.reopen && (
+        {!open && canReopen && (
           <button type="button" className="btn btn-sm" disabled={busy || sending.on} onClick={() => void send({ op: "reopen" })}>
-            <IssueReopenedIcon className="color-fg-open" /> {text.trim() ? "Reopen with comment" : "Reopen issue"}
+            <IssueReopenedIcon className="color-fg-open" /> {text.trim() ? "Reopen with comment" : pr ? "Reopen pull request" : "Reopen issue"}
           </button>
         )}
         <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on || !text.trim()} onClick={() => void send({ op: "comment" })}>

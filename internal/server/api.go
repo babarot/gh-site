@@ -31,6 +31,9 @@ type Error struct {
 	// Unauthorized is true when the page has no session: the cookie is
 	// missing or holds an old token.
 	Unauthorized bool `json:"unauthorized,omitempty"`
+	// HeadMoved is true for a review or merge not sent, because new
+	// commits were pushed to the pull request after the page read it.
+	HeadMoved bool `json:"headMoved,omitempty"`
 }
 
 // Viewer is the GitHub user gh is logged in as: GET /api/viewer.
@@ -516,6 +519,67 @@ type Pull struct {
 	// FetchedAt is when it was read from GitHub, in RFC 3339.
 	FetchedAt  string `json:"fetchedAt"`
 	Refreshing bool   `json:"refreshing"`
+	// Warning and Unmade are as an Issue's, in the answer to a write.
+	Warning string   `json:"warning,omitempty"`
+	Unmade  []string `json:"unmade,omitempty"`
+	// Mine is true for the viewer's own pull request.
+	Mine bool `json:"mine"`
+	// MergeMethods are the ways the repository lets it be merged (MERGE,
+	// SQUASH, REBASE); DefaultMethod is the viewer's last.
+	MergeMethods     []string `json:"mergeMethods"`
+	DefaultMethod    string   `json:"defaultMethod,omitempty"`
+	AutoMergeAllowed bool     `json:"autoMergeAllowed"`
+	// AutoMerge is set while it is to merge when it may.
+	AutoMerge *AutoMerge `json:"autoMerge,omitempty"`
+	// ViewerReview is the state of the viewer's latest review, if any.
+	ViewerReview string  `json:"viewerReview,omitempty"`
+	Can          PullCan `json:"can"`
+}
+
+// AutoMerge is a pull request's request to merge when it may.
+type AutoMerge struct {
+	Method string `json:"method"`
+	By     string `json:"by"`
+}
+
+// PullCan says what the viewer may change of a pull request. Merge is
+// true when it may push to the repository: GitHub may still refuse.
+type PullCan struct {
+	Update           bool `json:"update"`
+	Label            bool `json:"label"`
+	Assign           bool `json:"assign"`
+	Close            bool `json:"close"`
+	Reopen           bool `json:"reopen"`
+	React            bool `json:"react"`
+	Merge            bool `json:"merge"`
+	EnableAutoMerge  bool `json:"enableAutoMerge"`
+	DisableAutoMerge bool `json:"disableAutoMerge"`
+}
+
+// PullWrite is POST /api/pull/write: a change to a pull request, answered
+// with the pull request as GitHub has it after. Op is one of an issue's
+// title, body, comment, editComment, deleteComment, labels, assignees,
+// milestone, close, reopen and react, with the same fields, or reviewers
+// (add and remove: logins, or org/team for a team), ready, draft, merge
+// and autoMerge (head and method), noAutoMerge, and review (head, event
+// and body). Head is the head commit the page showed: a review or merge is
+// not sent when the pull request has moved on, and the answer is 409 with
+// headMoved.
+type PullWrite struct {
+	Repo    string   `json:"repo"`
+	Number  int      `json:"number"`
+	Op      string   `json:"op"`
+	ID      string   `json:"id"`
+	Title   string   `json:"title,omitempty"`
+	Body    string   `json:"body,omitempty"`
+	Add     []string `json:"add,omitempty"`
+	Remove  []string `json:"remove,omitempty"`
+	Target  string   `json:"target,omitempty"`
+	Content string   `json:"content,omitempty"`
+	Undo    bool     `json:"undo,omitempty"`
+	Head    string   `json:"head,omitempty"`
+	Method  string   `json:"method,omitempty"`
+	Event   string   `json:"event,omitempty"`
 }
 
 // Checks are the checks of a pull request's head commit. State is their

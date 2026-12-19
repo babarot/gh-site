@@ -144,3 +144,48 @@ func TestPullAPI(t *testing.T) {
 		t.Errorf("%d", code)
 	}
 }
+
+func TestPullWrite(t *testing.T) {
+	s, _ := newRepoServer()
+	var writes []model.Write
+	s.Backend = fakeBackend{writes: &writes}
+	post := func(body string) *httptest.ResponseRecorder {
+		return s.do(t, req{method: http.MethodPost, target: "/api/pull/write", body: body, origin: origin, cookie: testToken})
+	}
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	w := post(`{"repo":"octo-org/tool","number":7,"op":"merge","id":"PR_1","head":"` + a + `","method":"SQUASH"}`)
+	var p Pull
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != 200 || p.HeadOID != a {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if !reflect.DeepEqual(writes, []model.Write{{Op: "merge", ID: "PR_1", Head: a, Method: "SQUASH"}}) {
+		t.Errorf("writes %+v", writes)
+	}
+	// pushed since the page read it: not sent, and the page is told why
+	w = post(`{"repo":"octo-org/tool","number":7,"op":"review","id":"PR_1","head":"` + b + `","event":"APPROVE"}`)
+	var e Error
+	if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || w.Code != http.StatusConflict || !e.HeadMoved {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+	writes = writes[:0]
+	for _, body := range []string{
+		`{"repo":"octo-org/tool","number":7,"op":"merge","id":"PR_1"}`,
+		`{"repo":"octo-org/tool","number":7,"op":"review","id":"PR_1","head":"` + a + `","event":"REQUEST_CHANGES"}`,
+		`{"repo":"octo-org/tool","number":7,"op":"review","id":"PR_1","head":"` + a + `","event":"DISMISS"}`,
+		`{"repo":"octo-org/tool","number":7,"op":"merge","id":"PR_1","head":"` + a + `","method":"FAST"}`,
+		`{"repo":"octo-org/tool","number":7,"op":"reviewers","id":"PR_1","add":["../x"]}`,
+		`{"repo":"octo-org/tool","number":7,"op":"labels","id":"PR_1","add":["a b"]}`,
+		`{"repo":"octo-org/tool","number":7,"op":"type","id":"PR_1"}`,
+		`{"repo":"octo-org/tool","number":7,"op":"title","id":"PR_1"}`,
+	} {
+		if w := post(body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, w.Code)
+		}
+	}
+	if len(writes) != 0 {
+		t.Errorf("sent %+v", writes)
+	}
+	if w := post(`{"repo":"octo-org/tool","number":7,"op":"reviewers","id":"PR_1","add":["hubot","octo-org/core"],"remove":["monalisa"]}`); w.Code != 200 {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}

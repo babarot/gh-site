@@ -12,7 +12,12 @@ import (
 	"github.com/babarot/gh-site/internal/sched"
 )
 
-var pullJSON = `{"data":{"repository":{"pullRequest":{
+var pullJSON = `{"data":{"repository":{
+  "mergeCommitAllowed":true,"squashMergeAllowed":true,"rebaseMergeAllowed":false,"autoMergeAllowed":true,
+  "viewerDefaultMergeMethod":"SQUASH","viewerPermission":"WRITE",
+  "pullRequest":{
+  "viewerDidAuthor":true,"viewerCanUpdate":true,"viewerCanReact":true,"viewerCanEnableAutoMerge":false,"viewerCanDisableAutoMerge":true,
+  "viewerLatestReview":{"state":"COMMENTED"},"autoMergeRequest":{"mergeMethod":"SQUASH","enabledBy":{"login":"octocat"}},
   "id":"PR_1","number":7,"title":"Add a timeout","state":"MERGED","isDraft":false,"createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-02T00:00:00Z",
   "repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},"labels":{"nodes":[]},"assignees":{"nodes":[]},"comments":{"totalCount":1},
   "bodyHTML":"<p>Waits.</p>","milestone":null,"baseRefName":"main","baseRefOid":"` + baseB + `","headRefName":"timeout","headRefOid":"` + headA + `",
@@ -51,7 +56,7 @@ func TestPull(t *testing.T) {
 	if len(p.Checks.Runs) != 2 || p.Checks.Runs[0].Workflow != "CI" || !p.Checks.Runs[0].Required || p.Checks.Runs[1].Name != "ci/legacy" || p.Checks.Runs[1].Conclusion != "SUCCESS" {
 		t.Errorf("checks %+v", p.Checks)
 	}
-	// monalisa was asked again after her review
+	// monalisa was asked again after reviewing
 	want := "[{hubot false APPROVED} {monalisa false REQUESTED} {core true REQUESTED}]"
 	if got := fmt.Sprint(p.Reviewers); got != want {
 		t.Errorf("reviewers %s", got)
@@ -59,6 +64,13 @@ func TestPull(t *testing.T) {
 	ev := p.Timeline.Events
 	if len(ev) != 3 || ev[0].Actor != "octocat" || ev[0].Commit != "abc1234" || ev[1].State != "APPROVED" || ev[1].Threads != 2 || ev[2].From != "1111111" || ev[2].To != "2222222" {
 		t.Errorf("events %+v", ev)
+	}
+	if fmt.Sprint(p.MergeMethods) != "[MERGE SQUASH]" || p.DefaultMethod != "SQUASH" || !p.AutoMergeAllowed || !p.Mine ||
+		p.ViewerReview != "COMMENTED" || p.AutoMerge == nil || p.AutoMerge.By != "octocat" {
+		t.Errorf("merging %+v", p)
+	}
+	if c := p.Can; !c.Merge || !c.Update || !c.React || c.Close || c.EnableAutoMerge || !c.DisableAutoMerge {
+		t.Errorf("can %+v", c)
 	}
 	if b := g.bodies[0]; !strings.Contains(b, "rateLimit") || strings.Contains(b, "TIMELINE") {
 		t.Errorf("query %s", b)

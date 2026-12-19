@@ -245,6 +245,32 @@ type Pull struct {
 	Reviewers      []Reviewer
 	Timeline       Timeline
 	Reactions      []Reaction
+	// Mine is true for the viewer's own pull request.
+	Mine bool
+	// MergeMethods are the ways the repository lets it be merged (MERGE,
+	// SQUASH, REBASE), and DefaultMethod the viewer's last.
+	MergeMethods  []string
+	DefaultMethod string
+	// AutoMergeAllowed is the repository's; AutoMerge is set while it is
+	// asked to merge when it may.
+	AutoMergeAllowed bool
+	AutoMerge        *AutoMerge
+	// ViewerReview is the state of the viewer's latest review, if any.
+	ViewerReview string
+	Can          PullCan
+}
+
+// AutoMerge is a pull request's request to merge when it may: how, and by
+// whom.
+type AutoMerge struct {
+	Method, By string
+}
+
+// PullCan says what the viewer may change of a pull request. Merge is
+// true when it may push to the repository: GitHub may still refuse, by
+// its rules for the branch.
+type PullCan struct {
+	Update, Label, Assign, Close, Reopen, React, Merge, EnableAutoMerge, DisableAutoMerge bool
 }
 
 // Checks are the checks of a pull request's head commit. State is their
@@ -359,6 +385,12 @@ type Write struct {
 	// Labels, Assignees, Milestone, Type and Parent are a new issue's.
 	Labels, Assignees       []string
 	Milestone, Type, Parent string
+	// Head is the head commit of a pull request as the viewer saw it: a
+	// review or merge is made only while the pull request is still there.
+	Head string
+	// Method is a merge's (MERGE, SQUASH, REBASE), Event a review's
+	// (APPROVE, REQUEST_CHANGES, COMMENT).
+	Method, Event string
 }
 
 // Option is one of what a field of an issue may be set to: a label, an
@@ -390,4 +422,13 @@ const (
 	OpAddProject    = "addProject"    // Target
 	OpSetField      = "setField"      // Target (the Project), Item, Field, Option
 	OpReact         = "react"         // Target, Content, Undo
+
+	// Only of a pull request.
+	OpReviewers   = "reviewers"   // Add, Remove: logins, or org/team for a team
+	OpReady       = "ready"       // ready for review
+	OpDraft       = "draft"       // back to a draft
+	OpMerge       = "merge"       // Head, Method
+	OpAutoMerge   = "autoMerge"   // Head, Method
+	OpNoAutoMerge = "noAutoMerge" // turns auto-merge off
+	OpReview      = "review"      // Head, Event, Body
 )

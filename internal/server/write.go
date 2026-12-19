@@ -93,7 +93,8 @@ func writeStatus(err error) int {
 	return http.StatusBadGateway
 }
 
-var kinds = []string{github.OptLabels, github.OptAssignees, github.OptMilestones, github.OptTypes, github.OptProjects, github.OptFields}
+var kinds = []string{github.OptLabels, github.OptAssignees, github.OptMilestones, github.OptTypes, github.OptProjects, github.OptFields,
+	github.OptReviewers}
 
 // options is GET /api/options?repo=&kind=&q=.
 func (s *Server) options(w http.ResponseWriter, r *http.Request) {

@@ -27,9 +27,10 @@ function readView(): View {
 // DiffView is the diff of a pull request at the head commit it was first
 // shown at. A push after does not change it: the page says there are new
 // commits, and shows them when asked.
-export function DiffView({ p, threads }: { p: Pull; threads?: Thread[] }) {
+// DiffView is the diff at head, the commit the page keeps showing when the
+// pull request is pushed to, until onHead is given the new one.
+export function DiffView({ p, threads, head, onHead: setHead }: { p: Pull; threads?: Thread[]; head: string; onHead: (head: string) => void }) {
   const it = p.item;
-  const [head, setHead] = useState(p.headOid);
   const [view, setView] = useState<View>(readView);
   const diff = useQuery({
     queryKey: ["diff", `${it.repo}#${it.number}`, head],

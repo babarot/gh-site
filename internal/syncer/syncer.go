@@ -36,6 +36,8 @@ type GitHub interface {
 	Source(ctx context.Context, id string) (string, error)
 	Markdown(ctx context.Context, repo, text string) (string, error)
 	Pull(ctx context.Context, repo string, number int) (model.Pull, error)
+	WritePull(ctx context.Context, repo string, number int, w model.Write) (model.Pull, error)
+	Head(ctx context.Context, repo string, number int) (string, error)
 	Threads(ctx context.Context, repo string, number int) ([]model.Thread, int, error)
 	Diff(ctx context.Context, repo, base, head string) ([]diff.File, error)
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -36,7 +37,14 @@ func (s *Server) pullOf(v syncer.PullView) Pull {
 		MergeState: p.MergeState, ReviewDecision: p.ReviewDecision, Additions: p.Additions, Deletions: p.Deletions,
 		ChangedFiles: p.ChangedFiles, Commits: p.Commits, Checks: Checks{State: p.Checks.State, Total: p.Checks.Total, Runs: []Check{}},
 		Reviewers: []Reviewer{}, Timeline: s.timelineOf(p.Timeline), Reactions: reactionsOf(p.Reactions),
-		FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing}
+		FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing, Warning: v.Warning, Unmade: v.Unmade,
+		Mine: p.Mine, MergeMethods: append([]string{}, p.MergeMethods...), DefaultMethod: p.DefaultMethod,
+		AutoMergeAllowed: p.AutoMergeAllowed, ViewerReview: p.ViewerReview,
+		Can: PullCan{Update: p.Can.Update, Label: p.Can.Label, Assign: p.Can.Assign, Close: p.Can.Close, Reopen: p.Can.Reopen,
+			React: p.Can.React, Merge: p.Can.Merge, EnableAutoMerge: p.Can.EnableAutoMerge, DisableAutoMerge: p.Can.DisableAutoMerge}}
+	if a := p.AutoMerge; a != nil {
+		out.AutoMerge = &AutoMerge{Method: a.Method, By: a.By}
+	}
 	if !p.MergedAt.IsZero() {
 		out.MergedAt = p.MergedAt.UTC().Format(time.RFC3339)
 	}
@@ -145,4 +153,82 @@ func (s *Server) diffFile(w http.ResponseWriter, r *http.Request) {
 
 func diffFileOf(f model.DiffFile) DiffFile {
 	return DiffFile{Path: f.Path, OldPath: f.OldPath, Status: f.Status, Binary: f.Binary, Additions: f.Additions, Deletions: f.Deletions, Lines: f.Lines}
+}
+
+var (
+	pullOps = []string{model.OpTitle, model.OpBody, model.OpComment, model.OpEditComment, model.OpDeleteComment, model.OpLabels,
+		model.OpAssignees, model.OpMilestone, model.OpClose, model.OpReopen, model.OpReact, model.OpReviewers, model.OpReady,
+		model.OpDraft, model.OpMerge, model.OpAutoMerge, model.OpNoAutoMerge, model.OpReview}
+	methods = []string{"", "MERGE", "SQUASH", "REBASE"}
+	events  = []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}
+	// reviewerName is a login, or org/team for a team.
+	reviewerName = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9._-]{1,100})?$`)
+)
+
+// checkPull says what is wrong with a write to a pull request, before it
+// is sent.
+func checkPull(in PullWrite) string {
+	headed := in.Op == model.OpMerge || in.Op == model.OpAutoMerge || in.Op == model.OpReview
+	switch {
+	case !slices.Contains(pullOps, in.Op):
+		return "no such op: " + in.Op
+	case !repoName.MatchString(in.Repo):
+		return "repo is owner/name"
+	case in.Number < 1 || !nodeID.MatchString(in.ID):
+		return "number and id name the pull request"
+	case in.Op == model.OpTitle && in.Title == "":
+		return "a pull request needs a title"
+	case (in.Op == model.OpComment || in.Op == model.OpEditComment) && in.Body == "":
+		return "a comment needs a body"
+	case in.Op == model.OpReact && !slices.Contains(contents, in.Content):
+		return "no such reaction: " + in.Content
+	case headed && !oid.MatchString(in.Head):
+		return "head is the commit the page showed"
+	case !slices.Contains(methods, in.Method):
+		return "no such merge method: " + in.Method
+	case in.Op == model.OpReview && !slices.Contains(events, in.Event):
+		return "no such review: " + in.Event
+	case in.Op == model.OpReview && in.Event != "APPROVE" && in.Body == "":
+		return "this review needs a body"
+	}
+	names := slices.Concat(in.Add, in.Remove)
+	if in.Op == model.OpReviewers {
+		for _, n := range names {
+			if !reviewerName.MatchString(n) {
+				return "not a login or team: " + n
+			}
+		}
+		names = nil
+	}
+	for _, id := range append(names, in.Target) {
+		if id != "" && !nodeID.MatchString(id) {
+			return "not an ID: " + id
+		}
+	}
+	return ""
+}
+
+// writePull is POST /api/pull/write.
+func (s *Server) writePull(w http.ResponseWriter, r *http.Request) {
+	var in PullWrite
+	if !readJSONUpTo(w, r, &in, maxWrite) {
+		return
+	}
+	if why := checkPull(in); why != "" {
+		fail(w, http.StatusBadRequest, Error{Error: why})
+		return
+	}
+	v, err := s.Backend.WritePull(r.Context(), in.Repo, in.Number, model.Write{
+		Op: in.Op, ID: in.ID, Title: in.Title, Body: in.Body, Add: in.Add, Remove: in.Remove, Target: in.Target,
+		Content: in.Content, Undo: in.Undo, Head: in.Head, Method: in.Method, Event: in.Event,
+	})
+	if errors.Is(err, syncer.ErrHeadMoved) {
+		fail(w, http.StatusConflict, Error{Error: err.Error(), HeadMoved: true})
+		return
+	}
+	if err != nil {
+		fail(w, writeStatus(err), Error{Error: err.Error()})
+		return
+	}
+	writeJSON(w, s.pullOf(v))
 }

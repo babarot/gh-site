@@ -285,6 +285,16 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+func (b fakeBackend) WritePull(ctx context.Context, repo string, n int, w model.Write) (syncer.PullView, error) {
+	if b.writes != nil {
+		*b.writes = append(*b.writes, w)
+	}
+	if w.Head != "" && w.Head != strings.Repeat("a", 40) {
+		return syncer.PullView{}, fmt.Errorf("at a: %w", syncer.ErrHeadMoved)
+	}
+	return b.Pull(ctx, repo, n)
+}
+
 func (b fakeBackend) Pull(_ context.Context, repo string, n int) (syncer.PullView, error) {
 	if b.err != nil {
 		return syncer.PullView{}, b.err

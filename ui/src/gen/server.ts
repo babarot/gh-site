@@ -43,6 +43,11 @@ export interface Error {
    * missing or holds an old token.
    */
   unauthorized?: boolean;
+  /**
+   * HeadMoved is true for a review or merge not sent, because new
+   * commits were pushed to the pull request after the page read it.
+   */
+  headMoved?: boolean;
 }
 /**
  * Viewer is the GitHub user gh is logged in as: GET /api/viewer.
@@ -700,6 +705,80 @@ export interface Pull {
    */
   fetchedAt: string;
   refreshing: boolean;
+  /**
+   * Warning and Unmade are as an Issue's, in the answer to a write.
+   */
+  warning?: string;
+  unmade?: string[];
+  /**
+   * Mine is true for the viewer's own pull request.
+   */
+  mine: boolean;
+  /**
+   * MergeMethods are the ways the repository lets it be merged (MERGE,
+   * SQUASH, REBASE); DefaultMethod is the viewer's last.
+   */
+  mergeMethods: string[];
+  defaultMethod?: string;
+  autoMergeAllowed: boolean;
+  /**
+   * AutoMerge is set while it is to merge when it may.
+   */
+  autoMerge?: AutoMerge;
+  /**
+   * ViewerReview is the state of the viewer's latest review, if any.
+   */
+  viewerReview?: string;
+  can: PullCan;
+}
+/**
+ * AutoMerge is a pull request's request to merge when it may.
+ */
+export interface AutoMerge {
+  method: string;
+  by: string;
+}
+/**
+ * PullCan says what the viewer may change of a pull request. Merge is
+ * true when it may push to the repository: GitHub may still refuse.
+ */
+export interface PullCan {
+  update: boolean;
+  label: boolean;
+  assign: boolean;
+  close: boolean;
+  reopen: boolean;
+  react: boolean;
+  merge: boolean;
+  enableAutoMerge: boolean;
+  disableAutoMerge: boolean;
+}
+/**
+ * PullWrite is POST /api/pull/write: a change to a pull request, answered
+ * with the pull request as GitHub has it after. Op is one of an issue's
+ * title, body, comment, editComment, deleteComment, labels, assignees,
+ * milestone, close, reopen and react, with the same fields, or reviewers
+ * (add and remove: logins, or org/team for a team), ready, draft, merge
+ * and autoMerge (head and method), noAutoMerge, and review (head, event
+ * and body). Head is the head commit the page showed: a review or merge is
+ * not sent when the pull request has moved on, and the answer is 409 with
+ * headMoved.
+ */
+export interface PullWrite {
+  repo: string;
+  number: number /* int */;
+  op: string;
+  id: string;
+  title?: string;
+  body?: string;
+  add?: string[];
+  remove?: string[];
+  target?: string;
+  content?: string;
+  undo?: boolean;
+  head?: string;
+  method?: string;
+  event?: string;
 }
 /**
  * Checks are the checks of a pull request's head commit. State is their

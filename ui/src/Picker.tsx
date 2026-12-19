@@ -50,7 +50,7 @@ export function Popover({ title, onClose, children }: { title: string; onClose: 
 
 // remote kinds are narrowed by GitHub as the filter is typed; the others
 // are read whole and narrowed here.
-const remote: OptionKind[] = ["labels", "assignees"];
+const remote: OptionKind[] = ["labels", "assignees", "reviewers"];
 
 // Picker chooses options of a field. With onChange, several: what was
 // added and taken away is given back when it closes. With onPick, one:

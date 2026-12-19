@@ -1088,6 +1088,58 @@ body {
   padding: 4px 0;
 }
 
+.merge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.merge-actions-minor {
+  padding-top: 8px;
+}
+
+.merge-menu,
+.review-anchor {
+  position: relative;
+}
+
+.merge-menu .popover-box {
+  right: auto;
+  left: 0;
+}
+
+@media (min-width: 768px) {
+  .review-anchor .popover-box {
+    width: 440px;
+  }
+}
+
+.review-form .editor-foot {
+  justify-content: flex-start;
+}
+
+.review-events {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.review-event {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+  font-weight: normal;
+}
+
+.review-event input {
+  margin-top: 3px;
+}
+
 .checks-list {
   margin: 0;
   padding: 0;
