@@ -60,6 +60,7 @@
   /* Corners of what is not a surface. A pill is round at both ends however
      high it is: 999px is cut down to half its height. */
   --gs-radius-control: var(--borderRadius-medium);
+  --gs-radius-button: var(--gs-radius-control); /* a button; the rest of the controls are inputs */
   --gs-radius-card: 8px;
   --gs-radius-prompt: var(--borderRadius-large);
   --gs-radius-pill: 999px;

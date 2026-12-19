@@ -22,6 +22,7 @@ type Change = { selector: string; from: string; to: string; times?: number };
 const thin = "var(--borderWidth-thin)";
 const thick = "var(--borderWidth-thick)";
 const control = "var(--gs-radius-control)";
+const button = "var(--gs-radius-button)";
 
 const markdown: Change[] = [
   { selector: ".markdown-body", from: "font-size:16px", to: "font-size:var(--gs-text-xl)" },
@@ -45,30 +46,30 @@ export const changes: Record<string, Change[]> = {
   "@primer/css/dist/core.css": [
     { selector: ".btn", from: "font-size:14px", to: "font-size:var(--gs-text-md)" },
     { selector: ".btn", from: "border:1px solid", to: `border:${thin} solid` },
-    { selector: ".btn", from: "border-radius:6px", to: `border-radius:${control}` },
+    { selector: ".btn", from: "border-radius:6px", to: `border-radius:${button}` },
     { selector: ".btn-sm", from: "font-size:12px", to: "font-size:var(--gs-text-xs)" },
-    { selector: ".BtnGroup-item:first-child", from: "border-top-left-radius:6px", to: `border-top-left-radius:${control}` },
-    { selector: ".BtnGroup-item:first-child", from: "border-bottom-left-radius:6px", to: `border-bottom-left-radius:${control}` },
+    { selector: ".BtnGroup-item:first-child", from: "border-top-left-radius:6px", to: `border-top-left-radius:${button}` },
+    { selector: ".BtnGroup-item:first-child", from: "border-bottom-left-radius:6px", to: `border-bottom-left-radius:${button}` },
     { selector: ".BtnGroup-item:last-child", from: "border-right-width:1px", to: `border-right-width:${thin}` },
-    { selector: ".BtnGroup-item:last-child", from: "border-top-right-radius:6px", to: `border-top-right-radius:${control}` },
-    { selector: ".BtnGroup-item:last-child", from: "border-bottom-right-radius:6px", to: `border-bottom-right-radius:${control}` },
+    { selector: ".BtnGroup-item:last-child", from: "border-top-right-radius:6px", to: `border-top-right-radius:${button}` },
+    { selector: ".BtnGroup-item:last-child", from: "border-bottom-right-radius:6px", to: `border-bottom-right-radius:${button}` },
     {
       selector: ".BtnGroup-item.selected,.BtnGroup-item[aria-selected=true],.BtnGroup-item:focus,.BtnGroup-item:active,.BtnGroup-item:hover",
       from: "border-right-width:1px",
       to: `border-right-width:${thin}`,
     },
-    { selector: ".BtnGroup-parent:first-child .BtnGroup-item", from: "border-top-left-radius:6px", to: `border-top-left-radius:${control}` },
-    { selector: ".BtnGroup-parent:first-child .BtnGroup-item", from: "border-bottom-left-radius:6px", to: `border-bottom-left-radius:${control}` },
+    { selector: ".BtnGroup-parent:first-child .BtnGroup-item", from: "border-top-left-radius:6px", to: `border-top-left-radius:${button}` },
+    { selector: ".BtnGroup-parent:first-child .BtnGroup-item", from: "border-bottom-left-radius:6px", to: `border-bottom-left-radius:${button}` },
     { selector: ".BtnGroup-parent:last-child .BtnGroup-item", from: "border-right-width:1px", to: `border-right-width:${thin}` },
-    { selector: ".BtnGroup-parent:last-child .BtnGroup-item", from: "border-top-right-radius:6px", to: `border-top-right-radius:${control}` },
-    { selector: ".BtnGroup-parent:last-child .BtnGroup-item", from: "border-bottom-right-radius:6px", to: `border-bottom-right-radius:${control}` },
+    { selector: ".BtnGroup-parent:last-child .BtnGroup-item", from: "border-top-right-radius:6px", to: `border-top-right-radius:${button}` },
+    { selector: ".BtnGroup-parent:last-child .BtnGroup-item", from: "border-bottom-right-radius:6px", to: `border-bottom-right-radius:${button}` },
     {
       selector: ".btn-link:not(.dropdown-item):focus,.btn-link:not(.dropdown-item):focus-visible",
       from: "border-radius:6px",
-      to: `border-radius:${control}`,
+      to: `border-radius:${button}`,
     },
-    { selector: ".btn-invisible", from: "border-radius:6px", to: `border-radius:${control}` },
-    { selector: ".btn-octicon:focus,.btn-octicon:focus-visible", from: "border-radius:6px", to: `border-radius:${control}` },
+    { selector: ".btn-invisible", from: "border-radius:6px", to: `border-radius:${button}` },
+    { selector: ".btn-octicon:focus,.btn-octicon:focus-visible", from: "border-radius:6px", to: `border-radius:${button}` },
     { selector: ".form-control,.form-select", from: "font-size:14px", to: "font-size:var(--gs-text-md)", times: 2 },
     { selector: ".form-control,.form-select", from: "border:1px solid", to: `border:${thin} solid` },
     { selector: ".form-control,.form-select", from: "border-radius:6px", to: `border-radius:${control}` },
