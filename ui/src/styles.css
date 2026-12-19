@@ -1814,13 +1814,16 @@ td.diff-empty {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* a sheet from the bottom, over the item page's bar (z-index 30) */
   .popover-box,
-  .side-box > .popover-box {
+  .side-box > .popover-box,
+  .merge-menu .popover-box {
     position: fixed;
     top: auto;
     right: 0;
     bottom: 0;
     left: 0;
+    z-index: 35;
     width: auto;
     max-width: none;
     max-height: 70vh;
