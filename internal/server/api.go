@@ -932,6 +932,17 @@ type Part struct {
 	Result  string `json:"result,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	IsError bool   `json:"isError,omitempty"`
+	// Job is the bulk job a proposal the part made was run as; Dismissed,
+	// that the user dismissed it.
+	Job       string `json:"job,omitempty"`
+	Dismissed bool   `json:"dismissed,omitempty"`
+}
+
+// DecideProposal is POST /api/conversations/{id}/proposals/{tool}: what
+// the user did with the proposal the tool call made. Job is the bulk job
+// it was run as; empty, it was dismissed.
+type DecideProposal struct {
+	Job string `json:"job,omitempty"`
 }
 
 // StartConversation is POST /api/conversations.

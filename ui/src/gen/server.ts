@@ -1222,6 +1222,20 @@ export interface Part {
   result?: string;
   done?: boolean;
   isError?: boolean;
+  /**
+   * Job is the bulk job a proposal the part made was run as; Dismissed,
+   * that the user dismissed it.
+   */
+  job?: string;
+  dismissed?: boolean;
+}
+/**
+ * DecideProposal is POST /api/conversations/{id}/proposals/{tool}: what
+ * the user did with the proposal the tool call made. Job is the bulk job
+ * it was run as; empty, it was dismissed.
+ */
+export interface DecideProposal {
+  job?: string;
 }
 /**
  * StartConversation is POST /api/conversations.

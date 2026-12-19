@@ -23,6 +23,7 @@ type ConversationBackend interface {
 	Delete(id string) error
 	Stop(id string) bool
 	Send(id, prompt string, about []string, told string) (conversation.Turn, error)
+	Decide(id, toolID, job string) error
 	Watch(id string) (conversation.Turn, <-chan conversation.Delta, func(), bool)
 }
 
@@ -43,7 +44,7 @@ func summaryOf(c state.Conversation) ConversationSummary {
 }
 
 func partOf(p conversation.Part) Part {
-	return Part{Kind: p.Kind, Text: p.Text, HTML: p.HTML, ToolID: p.ToolID, Tool: p.Tool, Input: string(p.Input), Result: p.Result, Done: p.Done, IsError: p.IsError}
+	return Part{Kind: p.Kind, Text: p.Text, HTML: p.HTML, ToolID: p.ToolID, Tool: p.Tool, Input: string(p.Input), Result: p.Result, Done: p.Done, IsError: p.IsError, Job: p.Job, Dismissed: p.Dismissed}
 }
 
 func turnOf(t conversation.Turn) Turn {
@@ -169,6 +170,33 @@ func (s *Server) stopConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Conversations.Stop(r.PathValue("id"))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// decideProposal is POST /api/conversations/{id}/proposals/{tool}: keeps
+// what the user did with the proposal the tool call made, for the
+// conversation to show when opened again.
+func (s *Server) decideProposal(w http.ResponseWriter, r *http.Request) {
+	if s.noConversations(w) {
+		return
+	}
+	var in DecideProposal
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Job != "" && !jobID.MatchString(in.Job) {
+		fail(w, http.StatusBadRequest, Error{Error: "not a job"})
+		return
+	}
+	err := s.Conversations.Decide(r.PathValue("id"), r.PathValue("tool"), in.Job)
+	if errors.Is(err, conversation.ErrNoProposal) {
+		fail(w, http.StatusNotFound, Error{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		conversationFailed(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -199,7 +199,12 @@ func (r *Runner) Plan(ctx context.Context, op string, items []Item, args Args) (
 			continue
 		}
 		steps, skip := planPull(op, v.Pull, it.Head)
-		if skip != "" {
+		switch {
+		case skip == SkipMoved:
+			// what was chosen, or what an AI read and proposed, is no
+			// longer what is there: a failure, not a step left out
+			it.State, it.Result = Failed, skip
+		case skip != "":
 			it.State, it.Result = Skipped, skip
 		}
 		for _, s := range steps {

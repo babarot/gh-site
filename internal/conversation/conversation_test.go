@@ -27,6 +27,8 @@ type fake struct {
 	// block, when set, holds a turn until it is closed or the turn is
 	// stopped.
 	block chan struct{}
+	// events, when set, are what a turn says after its session.
+	events []agent.Event
 }
 
 func (f *fake) ID() string   { return "claude" }
@@ -45,9 +47,15 @@ func (f *fake) Turn(ctx context.Context, req agent.Request, emit func(agent.Even
 		s = "s-" + string(rune('0'+len(f.reqs)))
 		f.known[s] = true
 	}
-	block := f.block
+	block, events := f.block, f.events
 	f.mu.Unlock()
 	emit(agent.Event{Kind: agent.Session, Session: s})
+	if events != nil {
+		for _, e := range events {
+			emit(e)
+		}
+		return s, nil
+	}
 	emit(agent.Event{Kind: agent.Text, Text: "Looking"})
 	emit(agent.Event{Kind: agent.Text, Text: " it up."})
 	emit(agent.Event{Kind: agent.ToolUse, Tool: agent.Tool{ID: "t1", Name: "get_item", Input: json.RawMessage(`{"repo":"octo-org/tool","number":2}`)}})
@@ -272,6 +280,41 @@ func TestDeleteWhileAnswering(t *testing.T) {
 	}
 	if _, err := m.Send(c.ID, "Again", nil, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a prompt to it: %v", err)
+	}
+}
+
+// What the user did with a proposal is kept with the part that made it.
+func TestDecide(t *testing.T) {
+	m, f, _, _ := newTest(t)
+	f.events = []agent.Event{
+		{Kind: agent.ToolUse, Tool: agent.Tool{ID: "t1", Name: "propose_actions", Input: json.RawMessage(`{}`)}},
+		{Kind: agent.ToolResult, Tool: agent.Tool{ID: "t1", Result: `{"id":"p-1"}`}},
+		{Kind: agent.ToolUse, Tool: agent.Tool{ID: "t2", Name: "get_item", Input: json.RawMessage(`{}`)}},
+		{Kind: agent.ToolResult, Tool: agent.Tool{ID: "t2", Result: `{}`}},
+	}
+	c, _ := m.Start("claude", "")
+	if _, err := m.Send(c.ID, "Merge what is ready", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if err := m.Decide(c.ID, "t1", "mk1-2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"t2", "t9"} {
+		if err := m.Decide(c.ID, tool, ""); !errors.Is(err, ErrNoProposal) {
+			t.Errorf("%s: %v", tool, err)
+		}
+	}
+	got, _ := m.Get(c.ID)
+	if p := got.Turns[0].Parts[0]; p.Job != "mk1-2" || p.Dismissed {
+		t.Errorf("%+v", p)
+	}
+	if err := m.Decide(c.ID, "t1", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = m.Get(c.ID)
+	if p := got.Turns[0].Parts[0]; !p.Dismissed {
+		t.Errorf("not dismissed: %+v", p)
 	}
 }
 

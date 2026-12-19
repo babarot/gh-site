@@ -127,6 +127,10 @@ export const api = {
   sendPrompt: (id: string, prompt: string, about: About) =>
     send<Turn>("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, { prompt, about }),
   stopConversation: (id: string) => send<null>("POST", `/api/conversations/${encodeURIComponent(id)}/stop`),
+  // decideProposal keeps what the user did with the proposal the tool call
+  // made: ran it as the job, or dismissed it (no job).
+  decideProposal: (id: string, tool: string, job?: string) =>
+    send<null>("POST", `/api/conversations/${encodeURIComponent(id)}/proposals/${encodeURIComponent(tool)}`, job ? { job } : {}),
   dismissProposal: (id: string) => send<null>("DELETE", `/api/proposals/${encodeURIComponent(id)}`),
   diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
     get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),

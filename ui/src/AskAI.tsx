@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { matchPath, useLocation, useSearchParams } from "react-router";
 import { api, followTurn } from "./api";
 import type { About, Conversation, Part, Turn, TurnDelta, View } from "./gen/server";
+import { BulkDialog, opLabels } from "./Bulk";
 import { ItemLink } from "./ItemRow";
 import { Markdown } from "./Markdown";
 import { ago } from "./time";
@@ -223,7 +224,7 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
           )}
           {conv.data?.repo && <p className="f6 color-fg-muted mt-0">About {conv.data.repo}</p>}
           {turns.map((t) => (
-            <TurnView key={t.seq} turn={t} />
+            <TurnView key={t.seq} turn={t} conversation={id ?? ""} />
           ))}
           {turns.length === 0 && list.length > 0 && (
             <div className="ai-suggest">
@@ -326,7 +327,7 @@ function History({ current, onOpen, onDeleted }: { current: string | null; onOpe
   );
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+function TurnView({ turn, conversation }: { turn: Turn; conversation: string }) {
   const running = turn.state === "running";
   return (
     <div className="ai-turn">
@@ -341,7 +342,7 @@ function TurnView({ turn }: { turn: Turn }) {
       ))}
       {turn.parts.map((p, i) =>
         p.kind === "tool" ? (
-          <ToolView key={i} part={p} />
+          <ToolView key={i} part={p} conversation={conversation} />
         ) : p.html && !running ? (
           <Markdown key={i} html={p.html} />
         ) : (
@@ -385,8 +386,10 @@ function found(p: Part): Found[] {
   return [];
 }
 
-function ToolView({ part }: { part: Part }) {
+function ToolView({ part, conversation }: { part: Part; conversation: string }) {
   const [all, setAll] = useState(false);
+  const proposal = proposed(part);
+  if (proposal) return <ProposalCard part={part} proposal={proposal} conversation={conversation} />;
   const items = found(part);
   const shown = all ? items : items.slice(0, 5);
   return (
@@ -417,5 +420,103 @@ function ToolView({ part }: { part: Part }) {
         </ul>
       )}
     </div>
+  );
+}
+
+// Proposed is what propose_actions kept, as gh-site answered the AI.
+type Proposed = {
+  op: string;
+  label?: string;
+  body?: string;
+  project?: string;
+  field?: string;
+  option?: string;
+  summary?: string;
+  items: { repo: string; number: number; id: string; pr: boolean; title: string; head_ref_oid?: string }[];
+};
+
+// proposed is the proposal a propose_actions call made, if it made one.
+function proposed(p: Part): Proposed | null {
+  if (p.tool !== "propose_actions" || !p.done || p.isError || !p.result) return null;
+  try {
+    const r = JSON.parse(p.result) as { proposal?: Proposed };
+    if (r.proposal && typeof r.proposal.op === "string" && Array.isArray(r.proposal.items) && r.proposal.items.length > 0) return r.proposal;
+  } catch {
+    // cut, or not JSON
+  }
+  return null;
+}
+
+// ProposalCard is a change the AI proposed: nothing of it is made until
+// the user reviews it, may leave items out or change what it writes, and
+// runs it as a bulk job; or dismisses it.
+function ProposalCard({ part, proposal: p, conversation }: { part: Part; proposal: Proposed; conversation: string }) {
+  const queries = useQueryClient();
+  const [open, setOpen] = useState(false);
+  // ran is the job started here: followed even when keeping it failed
+  const [ran, setRan] = useState<string>();
+  const decide = useMutation({
+    mutationFn: (job?: string) => api.decideProposal(conversation, part.toolId!, job),
+    onSettled: () => queries.invalidateQueries({ queryKey: ["conversation", conversation] }),
+  });
+  const job = part.job || ran;
+  const dismissed = part.dismissed || (decide.variables === undefined && (decide.isPending || decide.isSuccess));
+  const label = opLabels[p.op] ?? p.op;
+  return (
+    <section className={`ai-proposal${dismissed && !job ? " is-dismissed" : ""}`} aria-label={`Proposal: ${label} ${p.items.length}`}>
+      <div className="ai-proposal-head">
+        <strong>
+          {label} · {p.items.length}
+        </strong>
+        {p.label && <span className="f6 color-fg-muted">label {p.label}</span>}
+        <span className="f6 color-fg-muted ml-auto">Proposed</span>
+      </div>
+      {p.summary && <p className="ai-proposal-summary f6">{p.summary}</p>}
+      {p.body && <pre className="ai-proposal-body">{p.body}</pre>}
+      <ul className="ai-cards">
+        {p.items.map((it) => (
+          <li key={`${it.repo}#${it.number}`} className="ai-card">
+            <ItemLink item={it}>{it.title || `${it.repo}#${it.number}`}</ItemLink>
+            <span className="f6 color-fg-muted">
+              {" "}
+              {it.repo}#{it.number}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {decide.isError && <div className="flash flash-error f6">Could not keep it: {decide.error.message}</div>}
+      <div className="ai-proposal-acts">
+        {job ? (
+          <button className="btn btn-sm" type="button" onClick={() => setOpen(true)}>
+            See how it went
+          </button>
+        ) : dismissed ? (
+          <span className="f6 color-fg-muted">Dismissed</span>
+        ) : (
+          <>
+            <button className="btn btn-sm" type="button" disabled={decide.isPending} onClick={() => decide.mutate(undefined)}>
+              Dismiss
+            </button>
+            <button className="btn btn-sm btn-primary" type="button" onClick={() => setOpen(true)}>
+              Review and run…
+            </button>
+          </>
+        )}
+      </div>
+      {open && (
+        <BulkDialog
+          op={p.op}
+          job={job}
+          items={p.items.map((it) => ({ repo: it.repo, number: it.number, id: it.id, pr: it.pr, head: it.head_ref_oid || undefined, steps: [] }))}
+          args={{ label: p.label, body: p.body, project: p.project, field: p.field, option: p.option }}
+          titles={new Map(p.items.map((it) => [`${it.repo}#${it.number}`, it.title]))}
+          onJob={(id) => {
+            setRan(id);
+            decide.mutate(id);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </section>
   );
 }

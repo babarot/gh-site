@@ -31,10 +31,13 @@ var (
 
 // Limits of what a tool answers.
 const (
-	maxItems  = 100
-	maxEvents = 20
-	maxText   = 8000
-	maxPatch  = 3000 // lines
+	maxItems = 100
+	// maxProposed is the most items one proposal may hold: more are to be
+	// proposed in parts, which the user can check one at a time.
+	maxProposed = 50
+	maxEvents   = 20
+	maxText     = 8000
+	maxPatch    = 3000 // lines
 )
 
 // Read is when data was read from GitHub, and how long ago.
@@ -216,7 +219,7 @@ type proposedIn struct {
 
 type proposeIn struct {
 	Op      string       `json:"op" jsonschema:"approveMerge, approve, merge, addLabel, removeLabel, assign (the viewer), unassign, comment, close, reopen or setField (issues only)"`
-	Items   []proposedIn `json:"items" jsonschema:"the issues or pull requests, up to 100"`
+	Items   []proposedIn `json:"items" jsonschema:"the issues or pull requests, up to 50"`
 	Label   string       `json:"label,omitempty" jsonschema:"for addLabel and removeLabel: the label's name"`
 	Body    string       `json:"body,omitempty" jsonschema:"for comment: the comment, in Markdown"`
 	Project string       `json:"project,omitempty" jsonschema:"for setField: the Project's node ID"`
@@ -229,6 +232,29 @@ type proposeOut struct {
 	ID    string `json:"id"`
 	Items int    `json:"items"`
 	Note  string `json:"note"`
+	// Proposal is what was kept, as gh-site read it: what a conversation's
+	// page shows, not what the AI says of it.
+	Proposal proposalOut `json:"proposal"`
+}
+
+type proposalOut struct {
+	Op      string            `json:"op"`
+	Label   string            `json:"label,omitempty"`
+	Body    string            `json:"body,omitempty"`
+	Project string            `json:"project,omitempty"`
+	Field   string            `json:"field,omitempty"`
+	Option  string            `json:"option,omitempty"`
+	Summary string            `json:"summary,omitempty"`
+	Items   []proposedItemOut `json:"items"`
+}
+
+type proposedItemOut struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	ID     string `json:"id"`
+	PR     bool   `json:"pr"`
+	Title  string `json:"title"`
+	Head   string `json:"head_ref_oid,omitempty"`
 }
 
 type approveIn struct {
@@ -540,8 +566,8 @@ func (s *Server) proposeTool(ctx context.Context, c caller, in proposeIn) (propo
 	switch {
 	case !slices.Contains(proposalOps, in.Op):
 		return proposeOut{}, fmt.Errorf("no such op %q: it is one of %s", in.Op, strings.Join(proposalOps, ", "))
-	case len(in.Items) == 0 || len(in.Items) > maxItems:
-		return proposeOut{}, fmt.Errorf("propose 1 to %d items", maxItems)
+	case len(in.Items) == 0 || len(in.Items) > maxProposed:
+		return proposeOut{}, fmt.Errorf("propose 1 to %d items; propose more in parts", maxProposed)
 	case (in.Op == "addLabel" || in.Op == "removeLabel") && strings.TrimSpace(in.Label) == "":
 		return proposeOut{}, errors.New("give the label")
 	case in.Op == "comment" && strings.TrimSpace(in.Body) == "":
@@ -581,7 +607,11 @@ func (s *Server) proposeTool(ctx context.Context, c caller, in proposeIn) (propo
 	if c.external {
 		where = "in gh-site's Proposals"
 	}
-	return proposeOut{ID: p.ID, Items: len(p.Items), Note: "Shown to the user " + where + ". Nothing was changed: the user reviews it, and runs it or not."}, nil
+	out := proposalOut{Op: p.Op, Label: p.Label, Body: p.Body, Project: p.Project, Field: p.Field, Option: p.Option, Summary: p.Summary}
+	for _, it := range p.Items {
+		out.Items = append(out.Items, proposedItemOut(it))
+	}
+	return proposeOut{ID: p.ID, Items: len(p.Items), Note: "Shown to the user " + where + ". Nothing was changed: the user reviews it, and runs it or not.", Proposal: out}, nil
 }
 
 // approve is the --permission-prompt-tool of a Claude Code gh-site

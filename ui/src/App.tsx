@@ -76,7 +76,10 @@ function Shell({ version }: { version: string }) {
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
           if (e.type === "proposals" && !e.conversation) void queries.invalidateQueries({ queryKey: ["proposals"] });
-          if (e.type === "conversation") void queries.invalidateQueries({ queryKey: ["conversations"] });
+          if (e.type === "conversation") {
+            void queries.invalidateQueries({ queryKey: ["conversations"] });
+            if (e.conversation) void queries.invalidateQueries({ queryKey: ["conversation", e.conversation] });
+          }
           if (e.type === "bulk" && e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")

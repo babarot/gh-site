@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { App } from "./App";
 
@@ -1342,6 +1342,52 @@ describe("Ask AI", () => {
     };
     return h;
   }
+
+  it("shows a proposal as a card to run as a bulk job, and keeps what was done", async () => {
+    const proposal = {
+      op: "addLabel",
+      label: "bug",
+      summary: "Both crash on start",
+      items: [
+        { repo: "octo-org/tool", number: 7, id: "I_7", pr: false, title: "It crashes" },
+        { repo: "octo-org/tool", number: 9, id: "I_9", pr: false, title: "It crashes too" },
+      ],
+    };
+    const part = { kind: "tool", toolId: "t2", tool: "propose_actions", input: '{"op":"addLabel"}', done: true, result: JSON.stringify({ id: "p-1", items: 2, note: "Shown", proposal }) };
+    let decided: object | null = null;
+    const turn = { ...done, parts: [part] };
+    localStorage.setItem("gh-site:ai-conversation", "c-1");
+    localStorage.setItem("gh-site:ai", "open");
+    serve(...base, (u, init) => {
+      if (u.pathname === "/api/agents") return [200, { agents: [{ id: "claude", name: "Claude Code" }] }];
+      if (u.pathname === "/api/conversations/c-1/stream") return [200, sse({ type: "idle", index: 0 })];
+      if (u.pathname === "/api/conversations/c-1")
+        return [200, { id: "c-1", agent: "claude", title: "Label them", createdAt: "2030-01-02T00:00:00Z", updatedAt: "2030-01-02T00:00:00Z", turns: [decided ? { ...turn, parts: [{ ...part, ...decided }] } : turn] }];
+      if (u.pathname === "/api/conversations/c-1/proposals/t2") {
+        decided = init?.body ? JSON.parse(String(init.body)) : {};
+        return [204, null];
+      }
+      if (u.pathname === "/api/bulk/plan") return [200, { op: "addLabel", items: JSON.parse(String(init?.body)).items.map((i: object) => ({ ...i, steps: [{ name: "addLabel", state: "pending" }], state: "pending" })) }];
+      if (u.pathname === "/api/bulk") return [200, { id: "mk1-2" }];
+      if (u.pathname === "/api/bulk/mk1-2")
+        return [200, { id: "mk1-2", op: "addLabel", state: "done", startedAt: "2030-01-02T00:00:00Z", items: proposal.items.map((i) => ({ ...i, state: "done", steps: [] })) }];
+      return undefined;
+    });
+    show("/");
+    const card = await screen.findByRole("region", { name: "Proposal: Add label 2" });
+    expect(within(card).getByText("Both crash on start")).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "It crashes too" })).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Review and run…" }));
+    const dialog = await screen.findByRole("dialog");
+    // the label the AI chose can be changed before it runs
+    expect((within(dialog).getByRole("combobox", { name: "Label" }) as HTMLInputElement).value).toBe("bug");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Add label 2" }));
+    await waitFor(() => expect(decided).toEqual({ job: "mk1-2" }));
+    expect(sent.find((s) => s.path === "/api/bulk")?.body).toMatchObject({ op: "addLabel", label: "bug" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(await within(card).findByRole("button", { name: "See how it went" })).toBeTruthy();
+  });
 
   it("tells the AI the page's issue, and shows the answer as it comes", async () => {
     serve(...base, ai());

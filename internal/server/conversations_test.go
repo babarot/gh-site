@@ -12,9 +12,10 @@ import (
 )
 
 type fakeConversations struct {
-	sent  []string
-	about []string
-	live  chan conversation.Delta
+	sent    []string
+	decided []string
+	about   []string
+	live    chan conversation.Delta
 }
 
 var at = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -39,6 +40,14 @@ func (f *fakeConversations) Get(id string) (conversation.Conversation, error) {
 	c.Turns = []conversation.Turn{{Prompt: "Is #2 safe?", State: conversation.Done, Started: at, Ended: at,
 		Parts: []conversation.Part{{Kind: "tool", Tool: "get_item", Input: json.RawMessage(`{"number":2}`), Done: true}}}}
 	return c, nil
+}
+
+func (f *fakeConversations) Decide(id, tool, job string) error {
+	if tool != "t1" {
+		return conversation.ErrNoProposal
+	}
+	f.decided = append(f.decided, id+" "+tool+" "+job)
+	return nil
 }
 
 func (f *fakeConversations) Delete(string) error { return nil }
@@ -99,6 +108,21 @@ func TestConversationAPI(t *testing.T) {
 		t.Errorf("with no origin: %d", w.Code)
 	}
 
+	for _, c := range []struct {
+		body string
+		want int
+	}{{`{"job":"mk1-2"}`, 204}, {`{}`, 204}, {`{"job":"../x"}`, 400}} {
+		body, want := c.body, c.want
+		if w := s.do(t, req{method: http.MethodPost, target: "/api/conversations/c-1/proposals/t1", origin: origin, cookie: testToken, body: body}); w.Code != want {
+			t.Errorf("decide %s: %d", body, w.Code)
+		}
+	}
+	if w := s.do(t, req{method: http.MethodPost, target: "/api/conversations/c-1/proposals/t9", origin: origin, cookie: testToken, body: `{}`}); w.Code != 404 {
+		t.Errorf("no proposal: %d", w.Code)
+	}
+	if strings.Join(f.decided, ",") != "c-1 t1 mk1-2,c-1 t1 " {
+		t.Errorf("decided %q", f.decided)
+	}
 	if w := s.do(t, req{target: "/api/conversations/c-1/stream", cookie: testToken}); strings.TrimSpace(w.Body.String()) != `data: {"type":"idle","index":0}` {
 		t.Errorf("idle %q", w.Body)
 	}

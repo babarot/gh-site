@@ -175,6 +175,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/conversations/{id}", s.deleteConversation)
 	mux.HandleFunc("POST /api/conversations/{id}/messages", s.sendPrompt)
 	mux.HandleFunc("POST /api/conversations/{id}/stop", s.stopConversation)
+	mux.HandleFunc("POST /api/conversations/{id}/proposals/{tool}", s.decideProposal)
 	mux.HandleFunc("GET /api/conversations/{id}/stream", s.turnStream)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)

@@ -229,11 +229,11 @@ func TestPlanSaysTheStepsOrWhyNot(t *testing.T) {
 		items = append(items, prItem("octo-org/tool", n))
 	}
 	cases := map[string][]string{
-		OpApproveMerge: {"approve merge", "approve wait merge", "skip " + SkipMoved, "skip " + SkipDraft,
+		OpApproveMerge: {"approve merge", "approve wait merge", "fail " + SkipMoved, "skip " + SkipDraft,
 			"skip " + SkipApproval, "merge", "skip " + SkipFailing, "skip " + SkipMerged},
-		OpApprove: {"approve", "approve", "skip " + SkipMoved, "approve", "skip " + SkipOwn, "skip " + SkipApproved,
+		OpApprove: {"approve", "approve", "fail " + SkipMoved, "approve", "skip " + SkipOwn, "skip " + SkipApproved,
 			"approve", "skip " + SkipMerged},
-		OpMerge: {"skip " + SkipApproval, "skip " + SkipApproval, "skip " + SkipMoved, "skip " + SkipDraft,
+		OpMerge: {"skip " + SkipApproval, "skip " + SkipApproval, "fail " + SkipMoved, "skip " + SkipDraft,
 			"skip " + SkipApproval, "merge", "skip " + SkipFailing, "skip " + SkipMerged},
 	}
 	for op, want := range cases {
@@ -243,9 +243,12 @@ func TestPlanSaysTheStepsOrWhyNot(t *testing.T) {
 		}
 		var got []string
 		for _, it := range planned {
-			if it.State == Skipped {
+			switch it.State {
+			case Skipped:
 				got = append(got, "skip "+it.Result)
-			} else {
+			case Failed:
+				got = append(got, "fail "+it.Result)
+			default:
 				got = append(got, strings.Join(steps(it), " "))
 			}
 		}
