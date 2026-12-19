@@ -1,0 +1,95 @@
+/* gh-site's design tokens: the values of how things look that Primer has
+   no name for. Colors, type faces, text weights, border widths and Primer's
+   own parts take Primer's variables (--fgColor-muted, --borderWidth-thin,
+   --button-default-bgColor-rest ...), which are tokens as they are.
+
+   Only this file gives a token its value, or gives one of Primer's another.
+   styles.css uses tokens and sets none, so a new look is made here. The
+   sizes Primer's own rules write as they are take tokens too, as the build
+   loads them (primer-tokens.ts).
+
+   Each value here is the one the page had before it was named, so naming
+   them changed nothing on screen. */
+
+:root {
+  /* Surfaces, by what they are. Each has the background and border it is
+     drawn with, and those that are drawn over the page a shadow. filter is
+     the backdrop-filter of the surfaces that stay over the page as it
+     scrolls, or float over it: none until a look blurs them. */
+
+  /* the header at the top of every page */
+  --gs-header-bg: var(--bgColor-inset);
+  --gs-header-border: var(--borderColor-default);
+  --gs-header-filter: none;
+
+  /* a bar held at the top or the bottom as the page scrolls */
+  --gs-bar-bg: var(--bgColor-default);
+  --gs-bar-border: var(--borderColor-default);
+  --gs-bar-filter: none;
+
+  /* the bar of a list's tools, held at the list's top: bulk changes */
+  --gs-toolbar-bg: var(--bgColor-muted);
+  --gs-toolbar-border: var(--borderColor-default);
+  --gs-toolbar-filter: none;
+
+  /* a box in the page: a comment, a file of a diff, a card, a list */
+  --gs-box-bg: var(--bgColor-default);
+  --gs-box-border: var(--borderColor-default);
+  --gs-box-radius: var(--borderRadius-medium);
+
+  /* a box over the page, below what opened it: a menu, a picker; on a
+     phone, a sheet from the bottom */
+  --gs-popover-bg: var(--overlay-bgColor, var(--bgColor-default));
+  --gs-popover-border: var(--borderColor-default);
+  --gs-popover-shadow: var(--shadow-floating-small);
+  --gs-popover-radius: var(--borderRadius-large);
+  --gs-popover-filter: none;
+
+  /* a dialog in the middle of the page, and what dims the page behind it */
+  --gs-dialog-bg: var(--bgColor-default);
+  --gs-dialog-shadow: var(--shadow-floating-large);
+  --gs-dialog-radius: var(--borderRadius-large);
+  --gs-dialog-filter: none;
+  --gs-backdrop-bg: rgba(31, 35, 40, 0.5);
+
+  /* the AI's panel at the right; on a phone, over the whole page */
+  --gs-panel-bg: var(--bgColor-default);
+  --gs-panel-border: var(--borderColor-default);
+  --gs-panel-filter: none;
+
+  /* Corners of what is not a surface. A pill is round at both ends however
+     high it is: 999px is cut down to half its height. */
+  --gs-radius-control: var(--borderRadius-medium);
+  --gs-radius-card: 8px;
+  --gs-radius-prompt: var(--borderRadius-large);
+  --gs-radius-pill: 999px;
+
+  /* the mark at the left of a row: the one in focus, or one not seen */
+  --gs-row-mark-width: 3px;
+  --gs-row-focus-shadow: inset 2px 0 0 var(--borderColor-accent-emphasis);
+
+  /* Text sizes, smallest first. Primer names 12, 14 and 16px only. An input
+     on a phone is 16px or more, or the browser zooms in as it is typed in. */
+  --gs-text-3xs: 10px;
+  --gs-text-2xs: 11px;
+  --gs-text-xs: 12px;
+  --gs-text-sm: 13px;
+  --gs-text-md: 14px;
+  --gs-text-lg: 15px;
+  --gs-text-xl: 16px;
+  --gs-text-2xl: 18px;
+  --gs-text-3xl: 20px;
+  --gs-text-4xl: 22px;
+  --gs-text-5xl: 26px;
+
+  /* What is drawn over what, lowest first. Each is above the one before. */
+  --gs-z-raised: 1; /* a file's head held at the top of a diff; the phone's search */
+  --gs-z-sticky: 5; /* the bar of bulk changes; one by one's top bar */
+  --gs-z-header: 10;
+  --gs-z-popover: 20;
+  --gs-z-bottom-bar: 30; /* one by one's bottom bar; the AI's panel on a phone */
+  --gs-z-bottom-bar-top: 31; /* one by one's top bar, over the bottom one, by finger */
+  --gs-z-sheet: 35; /* a popover as a sheet on a phone, over the bottom bar */
+  --gs-z-header-open: 40; /* the header while its menu or bell is open */
+  --gs-z-dialog: 100;
+}

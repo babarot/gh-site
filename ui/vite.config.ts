@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { apply, changes } from "./primer-tokens.ts";
 
 // The gh-site server the dev server sends API calls to: the one mise run dev
 // starts for this worktree, or else the usual one.
@@ -10,9 +11,22 @@ const apiPort = new URL(API).port;
 // gh-site server's own port.
 const token = process.env.GH_SITE_TOKEN ?? "";
 
-// The build goes where the Go binary embeds it from.
+// primerTokens gives sizes Primer writes as they are from gh-site's tokens,
+// as Primer's CSS is loaded (primer-tokens.ts says which and why).
+const primerTokens = {
+  name: "primer-tokens",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    // the file as text, as a test reads it, is Primer's own
+    if (/[?&](raw|url)\b/.test(id)) return undefined;
+    const file = Object.keys(changes).find((f) => id.split("?")[0].endsWith(f));
+    return file ? { code: apply(code, changes[file]), map: null } : undefined;
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), primerTokens],
+  // The build goes where the Go binary embeds it from.
   build: { outDir: "../internal/webui/dist", emptyOutDir: true },
   server: {
     // The page and the API it calls are on this server, so no other origin
