@@ -20,7 +20,7 @@ gh-site is split into packages by layer. A package imports only packages of lowe
 | 2 | `internal/state` | state.db: what only this machine knows, the favorites and what was opened, migrated and never made anew | - | `modernc.org/sqlite` |
 | 3 | `internal/inbox` | The user's GitHub notifications: read them every so often, and mark them read or done | `internal/model`, `internal/logging`, `internal/sched`, `internal/github`, `internal/store` | - |
 | 3 | `internal/syncer` | What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages | `internal/model`, `internal/logging`, `internal/sched`, `internal/diff`, `internal/github`, `internal/store`, `internal/sanitize` | - |
-| 3 | `internal/workspace` | The empty working directory an AI CLI runs in, and the instruction files read for it: the user's, and a repository's from its clone (following no link) or from GitHub | `internal/logging`, `internal/github` | - |
+| 3 | `internal/workspace` | The empty working directory an AI CLI runs in, and the instruction files read for it: the user's, and a repository's from its clone (following no link) or from GitHub | `internal/logging`, `internal/github` | `golang.org/x/sys/unix` |
 | 4 | `internal/conversation` | Runs the conversations with an AI CLI: what a turn runs with, its answer to the pages as it comes, and each turn kept in state.db | `internal/logging`, `internal/sched`, `internal/agent`, `internal/sanitize`, `internal/state`, `internal/workspace` | - |
 | 4 | `internal/bulk` | Runs one change on many issues and pull requests in the background: the plan of each item, its steps, and stopping it | `internal/model`, `internal/logging`, `internal/sched`, `internal/github`, `internal/syncer` | - |
 | 4 | `internal/mcpserver` | The MCP tools an AI's CLI calls to read what gh-site reads and to propose changes, served at /mcp behind a token, and the stdio relay of gh site mcp | `internal/model`, `internal/logging`, `internal/sched`, `internal/inbox`, `internal/syncer` | `github.com/modelcontextprotocol/go-sdk`, `golang.org/x/net/html` |
@@ -36,7 +36,7 @@ Standard library packages that reach outside the process:
 | `net` | `internal/app`, `internal/server` |
 | `net/http` | `internal/app`, `internal/github`, `internal/mcpserver`, `internal/server` |
 | `os/exec` | `internal/app`, `internal/agent`, `internal/agent/claude`, `internal/agent/copilot` |
-| `syscall` | `internal/app`, `internal/server`, `internal/agent`, `internal/workspace` |
+| `syscall` | `internal/app`, `internal/server`, `internal/agent` |
 <!-- layers:end -->
 
 The web UI is in `ui/` (Vite, React and TypeScript). It builds into `internal/webui/dist`, which the binary embeds. The types the server and the UI share are written in Go and generated into `ui/src/gen` by tygo (`mise run types`).

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/babarot/gh-site/internal/agent"
 	"github.com/babarot/gh-site/internal/logging"
@@ -85,6 +86,10 @@ func fakeACP() {
 		case "session/load":
 			_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "error": map[string]any{"code": -32002, "message": "Resource not found"}})
 		case "session/prompt":
+			if os.Getenv("FAKE_HANG") == "1" {
+				// neither answers nor stops when asked
+				continue
+			}
 			update("s-1", map[string]any{"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "gh-site-viewer", "status": "pending", "rawInput": map[string]any{}})
 			viewer := ask(900, "viewer", "other")
 			update("s-1", map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
@@ -143,6 +148,33 @@ func TestASessionGone(t *testing.T) {
 	_, err := a.Turn(context.Background(), agent.Request{Dir: t.TempDir(), Session: "gone", Prompt: "hi", Tools: []string{"viewer"}}, func(agent.Event) {})
 	if !errors.Is(err, agent.ErrNoSession) {
 		t.Errorf("%v", err)
+	}
+}
+
+// A copilot that does not stop when asked is stopped, and the next turn
+// starts another.
+func TestAHangingCopilot(t *testing.T) {
+	a := newAgent(t)
+	t.Setenv("FAKE_HANG", "1")
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	req := agent.Request{Dir: t.TempDir(), Instructions: "Be brief.", Prompt: "hi", Tools: []string{"viewer"}}
+	start := time.Now()
+	if _, err := a.Turn(ctx, req, func(agent.Event) {}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%v", err)
+	}
+	if d := time.Since(start); d > 8*time.Second {
+		t.Errorf("it took %s", d)
+	}
+	a.mu.Lock()
+	gone := a.p == nil
+	a.mu.Unlock()
+	if !gone {
+		t.Error("the copilot that hung is kept")
+	}
+	t.Setenv("FAKE_HANG", "0")
+	if _, err := a.Turn(context.Background(), req, func(agent.Event) {}); err != nil {
+		t.Errorf("the next turn: %v", err)
 	}
 }
 

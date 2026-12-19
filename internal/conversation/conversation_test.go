@@ -244,6 +244,37 @@ func TestWatchAndStop(t *testing.T) {
 
 }
 
+// A conversation deleted while it answers stays deleted: the turn ending
+// keeps nothing of it.
+func TestDeleteWhileAnswering(t *testing.T) {
+	m, f, _, _ := newTest(t)
+	f.block = make(chan struct{})
+	c, _ := m.Start("claude", "")
+	if _, err := m.Send(c.ID, "Hi", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, _, stop, ok := m.Watch(c.ID); ok {
+			stop()
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := m.Delete(c.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if _, err := m.Get(c.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("it came back: %v", err)
+	}
+	if cs, _ := m.List(10); len(cs) != 0 {
+		t.Errorf("listed %+v", cs)
+	}
+	if _, err := m.Send(c.ID, "Again", nil, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a prompt to it: %v", err)
+	}
+}
+
 func TestInstructions(t *testing.T) {
 	got := Instructions("octo-org/tool", workspace.Found{Repo: []workspace.Part{{Name: "CLAUDE.md", Text: "Use make test.\n"}}})
 	if !strings.HasPrefix(got, guide) || !strings.Contains(got, "# Instructions from the repository octo-org/tool, from its CLAUDE.md") || !strings.HasSuffix(got, "Use make test.") {

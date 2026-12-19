@@ -106,7 +106,10 @@ type Manager struct {
 	// tokens are the conversations whose token file is written for this
 	// run of the server.
 	tokens map[string]bool
-	wg     sync.WaitGroup
+	// gone are the conversations deleted: a turn of one still ending keeps
+	// nothing of it, and none starts.
+	gone map[string]bool
+	wg   sync.WaitGroup
 }
 
 // New makes a Manager.
@@ -117,7 +120,7 @@ func New(o Options) *Manager {
 	if o.Timeout <= 0 {
 		o.Timeout = 10 * time.Minute
 	}
-	return &Manager{o: o, slot: make(chan struct{}, o.Running), live: map[string]*live{}, tokens: map[string]bool{}}
+	return &Manager{o: o, slot: make(chan struct{}, o.Running), live: map[string]*live{}, tokens: map[string]bool{}, gone: map[string]bool{}}
 }
 
 // Agent is a CLI a conversation can be with.
@@ -253,11 +256,17 @@ func (m *Manager) Get(id string) (Conversation, error) {
 // turns, its token and the proposals made in it.
 func (m *Manager) Delete(id string) error {
 	m.mu.Lock()
-	if l := m.live[id]; l != nil {
-		l.cancel()
-	}
+	m.gone[id] = true
+	l := m.live[id]
 	delete(m.tokens, id)
 	m.mu.Unlock()
+	if l != nil {
+		l.cancel()
+		select {
+		case <-l.done:
+		case <-time.After(10 * time.Second):
+		}
+	}
 	m.o.Tokens.Close(id)
 	_ = os.RemoveAll(filepath.Join(m.o.Dir, id))
 	if err := m.o.Store.DeleteConversation(id); err != nil {
@@ -298,12 +307,17 @@ func (m *Manager) Send(id, prompt string, about []string, told string) (Turn, er
 	ctx, cancel := context.WithTimeout(context.Background(), m.o.Timeout)
 	t := Turn{Seq: len(c.Turns), Prompt: prompt, Context: about, Parts: []Part{}, State: Running, Started: time.Now()}
 	m.mu.Lock()
-	if m.live[id] != nil {
+	switch {
+	case m.gone[id]:
+		m.mu.Unlock()
+		cancel()
+		return Turn{}, ErrNotFound
+	case m.live[id] != nil:
 		m.mu.Unlock()
 		cancel()
 		return Turn{}, ErrBusy
 	}
-	l := &live{turn: t, cancel: cancel, subs: map[chan Delta]struct{}{}}
+	l := &live{turn: t, cancel: cancel, subs: map[chan Delta]struct{}{}, done: make(chan struct{})}
 	m.live[id] = l
 	m.mu.Unlock()
 	if len(c.Turns) == 0 {
@@ -312,6 +326,7 @@ func (m *Manager) Send(id, prompt string, about []string, told string) (Turn, er
 	c.Updated = t.Started
 	if err := m.o.Store.PutConversation(c.Conversation); err != nil {
 		m.end(id, l)
+		close(l.done)
 		cancel()
 		return Turn{}, err
 	}
@@ -336,7 +351,26 @@ func title(prompt string) string {
 	return s
 }
 
+// keep keeps c, unless it was deleted.
+func (m *Manager) keep(c state.Conversation) {
+	if m.deleted(c.ID) {
+		return
+	}
+	if err := m.o.Store.PutConversation(c); err != nil {
+		m.o.Log.Error("keep a conversation", logging.KeyConversation, c.ID, logging.KeyErr, err.Error())
+	}
+}
+
+func (m *Manager) deleted(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gone[id]
+}
+
 func (m *Manager) save(id string, t Turn) {
+	if m.deleted(id) {
+		return
+	}
 	b, err := json.Marshal(t)
 	if err == nil {
 		err = m.o.Store.PutTurn(id, t.Seq, b)
@@ -359,6 +393,7 @@ func (m *Manager) run(ctx context.Context, a agent.Agent, c state.Conversation, 
 	// what a turn reads from GitHub is what the user asked for
 	ctx = sched.WithPriority(ctx, sched.User)
 	log := m.o.Log.With(logging.KeyConversation, c.ID, logging.KeyAgent, a.ID())
+	defer close(l.done)
 	start := time.Now()
 	var err error
 	select {
@@ -389,9 +424,7 @@ func (m *Manager) run(ctx context.Context, a agent.Agent, c state.Conversation, 
 	t := l.snapshot()
 	m.save(c.ID, t)
 	c.Updated = t.Ended
-	if err := m.o.Store.PutConversation(c); err != nil {
-		log.Error("keep a conversation", logging.KeyErr, err.Error())
-	}
+	m.keep(c)
 	m.end(c.ID, l)
 	l.close()
 	m.o.Pub.Publish(Changed, c.ID)
@@ -434,9 +467,7 @@ func (m *Manager) turn(ctx context.Context, a agent.Agent, c *state.Conversation
 		if e.Kind == agent.Session {
 			if e.Session != "" && e.Session != c.Session {
 				c.Session = e.Session
-				if err := m.o.Store.PutConversation(*c); err != nil {
-					m.o.Log.Error("keep a conversation", logging.KeyConversation, c.ID, logging.KeyErr, err.Error())
-				}
+				m.keep(*c)
 			}
 			return
 		}

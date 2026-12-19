@@ -91,7 +91,7 @@ func TestReadInClone(t *testing.T) {
 	if err := os.Symlink("ok.md", filepath.Join(dir, "near.md")); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"ok.md": "", "big.md": "larger than", "dir.md": "not a regular file", "link.md": "symbolic link", "near.md": "symbolic link", "none.md": "no such file"} {
+	for name, want := range map[string]string{"ok.md": "", "big.md": "larger than", "dir.md": "not a regular file", "link.md": "symbolic link", "near.md": "symbolic link", "none.md": "does not exist"} {
 		b, err := ReadInClone(dir, name)
 		switch {
 		case want == "" && (err != nil || string(b) != "fine"):

@@ -108,14 +108,28 @@ func (a *Agent) Turn(ctx context.Context, req agent.Request, emit func(agent.Eve
 	case err := <-done:
 		return session, err
 	case <-ctx.Done():
+		// asked to stop, copilot ends the prompt; one that does not, or
+		// does not read what it is sent, is stopped, with the turns of
+		// other conversations it runs
 		p.notify("session/cancel", map[string]any{"sessionId": session})
 		select {
 		case err := <-done:
 			_ = err // what a stopped prompt answers
 		case <-time.After(5 * time.Second):
+			a.drop(p)
 		}
 		return session, ctx.Err()
 	}
+}
+
+// drop stops p and forgets it, so the next turn starts another.
+func (a *Agent) drop(p *proc) {
+	a.mu.Lock()
+	if a.p == p {
+		a.p = nil
+	}
+	a.mu.Unlock()
+	p.stop()
 }
 
 // proc is the running process, started if there is none or it was
@@ -177,6 +191,9 @@ type proc struct {
 	tools []string
 	log   *slog.Logger
 
+	// wmu is held while a message is written; mu while the maps are
+	// read or changed
+	wmu       sync.Mutex
 	mu        sync.Mutex
 	next      int
 	waiting   map[int]chan reply
@@ -239,19 +256,40 @@ func (p *proc) listen(session string, f func(agent.Event)) {
 	p.listeners[session] = f
 }
 
-func (p *proc) write(v any) error {
+// write sends v, giving up when ctx ends: a copilot that does not read
+// what it is sent is stopped then, which ends the write.
+func (p *proc) write(ctx context.Context, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	_, err = p.in.Write(append(b, '\n'))
-	return err
+	done := make(chan error, 1)
+	go func() {
+		p.wmu.Lock()
+		defer p.wmu.Unlock()
+		_, err := p.in.Write(append(b, '\n'))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-p.exited:
+		return errors.New("copilot stopped")
+	case <-ctx.Done():
+		p.stop()
+		return ctx.Err()
+	}
+}
+
+// answer writes v, waiting no longer than a few seconds.
+func (p *proc) answer(v any) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = p.write(ctx, v)
 }
 
 func (p *proc) notify(method string, params any) {
-	_ = p.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	p.answer(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
 }
 
 // call sends a request and waits for its reply into out.
@@ -267,7 +305,7 @@ func (p *proc) call(ctx context.Context, method string, params, out any) error {
 		delete(p.waiting, id)
 		p.mu.Unlock()
 	}()
-	if err := p.write(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
+	if err := p.write(ctx, map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
 		return err
 	}
 	select {
@@ -321,9 +359,9 @@ func (p *proc) read(r io.Reader) {
 		case m.Method == "session/update":
 			p.update(m.Params)
 		case m.Method == "session/request_permission" && m.ID != nil:
-			p.permit(*m.ID, m.Params)
+			go p.permit(*m.ID, m.Params)
 		case m.ID != nil:
-			_ = p.write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "not supported"}})
+			go p.answer(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "not supported"}})
 		}
 	}
 }
@@ -435,7 +473,7 @@ func (p *proc) permit(id json.RawMessage, raw json.RawMessage) {
 	if !ours {
 		p.log.Warn("copilot asked to use a tool gh-site does not offer", "tool", q.ToolCall.Kind)
 	}
-	_ = p.write(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"outcome": outcome}})
+	p.answer(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"outcome": outcome}})
 }
 
 var _ agent.Agent = (*Agent)(nil)

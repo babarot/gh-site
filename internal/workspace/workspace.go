@@ -21,7 +21,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
@@ -215,53 +216,47 @@ var errTooLarge = errors.New("too large")
 var ErrLink = errors.New("it is a symbolic link")
 
 // ReadInClone reads name, a path under dir, following no symbolic link on
-// the way: a clone may hold a link committed as CLAUDE.md that points to a
-// secret, which gh-site would otherwise read and send to the model. Each
-// directory on the way and the file are checked to be no link, and the
-// file is opened so that it is not followed even if it was swapped for one
-// since.
+// the way: a clone may hold a link committed as CLAUDE.md, or as a
+// directory on the way to one, that points to a secret, which gh-site
+// would otherwise read and send to the model. Each directory on the way is
+// opened from the one before it, and the file from the last, each refusing
+// a link: one swapped in after it was looked at is not followed either.
 func ReadInClone(dir, name string) ([]byte, error) {
+	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: dir, Err: err}
+	}
+	defer func() { _ = unix.Close(fd) }()
 	parts := strings.Split(name, "/")
-	p := dir
 	for _, d := range parts[:len(parts)-1] {
-		p = filepath.Join(p, d)
-		st, err := os.Lstat(p)
-		if err != nil {
+		if err := look(fd, d, true); err != nil {
 			return nil, err
 		}
-		if st.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%s: %w", d, ErrLink)
+		next, err := unix.Openat(fd, d, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", d, opened(err))
 		}
-		if !st.IsDir() {
-			return nil, os.ErrNotExist
-		}
+		_ = unix.Close(fd)
+		fd = next
 	}
-	p = filepath.Join(p, parts[len(parts)-1])
-	st, err := os.Lstat(p)
-	if err != nil {
+	last := parts[len(parts)-1]
+	if err := look(fd, last, false); err != nil {
 		return nil, err
 	}
-	if st.Mode()&os.ModeSymlink != 0 {
-		return nil, ErrLink
+	ffd, err := unix.Openat(fd, last, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, opened(err)
+	}
+	f := os.NewFile(uintptr(ffd), name)
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
 	}
 	if !st.Mode().IsRegular() {
 		return nil, errors.New("it is not a regular file")
 	}
-	if st.Size() > MaxFile {
-		return nil, fmt.Errorf("it is larger than %d KiB", MaxFile>>10)
-	}
-	fd, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		if errors.Is(err, syscall.ELOOP) {
-			return nil, ErrLink
-		}
-		return nil, err
-	}
-	defer fd.Close()
-	if now, err := fd.Stat(); err != nil || !os.SameFile(st, now) {
-		return nil, errors.New("it changed while it was read")
-	}
-	b, err := io.ReadAll(io.LimitReader(fd, MaxFile+1))
+	b, err := io.ReadAll(io.LimitReader(f, MaxFile+1))
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +264,40 @@ func ReadInClone(dir, name string) ([]byte, error) {
 		return nil, fmt.Errorf("it is larger than %d KiB", MaxFile>>10)
 	}
 	return b, nil
+}
+
+// look says why name in the directory fd is not to be read: a link, not
+// there, not a directory (dir) or not a regular file, too large.
+func look(fd int, name string, dir bool) error {
+	var st unix.Stat_t
+	if err := unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if errors.Is(err, unix.ENOENT) {
+			return os.ErrNotExist
+		}
+		return err
+	}
+	switch mode := st.Mode & unix.S_IFMT; {
+	case mode == unix.S_IFLNK:
+		if dir {
+			return fmt.Errorf("%s: %w", name, ErrLink)
+		}
+		return ErrLink
+	case dir && mode != unix.S_IFDIR:
+		return os.ErrNotExist
+	case !dir && mode != unix.S_IFREG:
+		return errors.New("it is not a regular file")
+	case !dir && st.Size > MaxFile:
+		return fmt.Errorf("it is larger than %d KiB", MaxFile>>10)
+	}
+	return nil
+}
+
+// opened is the error of an open that refused a link.
+func opened(err error) error {
+	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.EMLINK) {
+		return ErrLink
+	}
+	return err
 }
 
 // readUpTo reads path, which may be a link, if it is no larger than

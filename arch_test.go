@@ -38,7 +38,7 @@ var layers = []layer{
 	{"internal/state", 2, nil, []string{"modernc.org/sqlite"}, "state.db: what only this machine knows, the favorites and what was opened, migrated and never made anew"},
 	{"internal/inbox", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/store"}, nil, "The user's GitHub notifications: read them every so often, and mark them read or done"},
 	{"internal/syncer", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/diff", "internal/github", "internal/store", "internal/sanitize"}, nil, "What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages"},
-	{"internal/workspace", 3, []string{"internal/logging", "internal/github"}, nil, "The empty working directory an AI CLI runs in, and the instruction files read for it: the user's, and a repository's from its clone (following no link) or from GitHub"},
+	{"internal/workspace", 3, []string{"internal/logging", "internal/github"}, []string{"golang.org/x/sys/unix"}, "The empty working directory an AI CLI runs in, and the instruction files read for it: the user's, and a repository's from its clone (following no link) or from GitHub"},
 	{"internal/conversation", 4, []string{"internal/logging", "internal/sched", "internal/agent", "internal/sanitize", "internal/state", "internal/workspace"}, nil, "Runs the conversations with an AI CLI: what a turn runs with, its answer to the pages as it comes, and each turn kept in state.db"},
 	{"internal/bulk", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/syncer"}, nil, "Runs one change on many issues and pull requests in the background: the plan of each item, its steps, and stopping it"},
 	{"internal/mcpserver", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/inbox", "internal/syncer"}, []string{"github.com/modelcontextprotocol/go-sdk", "golang.org/x/net/html"}, "The MCP tools an AI's CLI calls to read what gh-site reads and to propose changes, served at /mcp behind a token, and the stdio relay of gh site mcp"},
@@ -67,7 +67,7 @@ var reach = map[string][]string{
 	"net":      {"internal/app", "internal/server"},
 	"net/http": {"internal/app", "internal/github", "internal/mcpserver", "internal/server"},
 	"os/exec":  {"internal/app", "internal/agent", "internal/agent/claude", "internal/agent/copilot"},
-	"syscall":  {"internal/app", "internal/server", "internal/agent", "internal/workspace"},
+	"syscall":  {"internal/app", "internal/server", "internal/agent"},
 }
 
 const module = "github.com/babarot/gh-site"

@@ -27,6 +27,8 @@ type live struct {
 	cancel func()
 	subs   map[chan Delta]struct{}
 	closed bool
+	// done is closed once the turn has ended and been kept.
+	done chan struct{}
 }
 
 func (l *live) snapshot() Turn {
