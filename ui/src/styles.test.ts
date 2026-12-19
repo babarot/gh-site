@@ -69,13 +69,41 @@ const surface = new Set(Object.values(surfaces).flat());
 // shut in the sheets of what is inside.
 const blurred = [".hdr", ".bulk-bar", ".step-top", ".step-foot", ".popover-box", ".dialog", ".ai"];
 
-// the class a selector is drawn on: the last class of its last compound
+// the class a selector is drawn on: the first class of its last compound,
+// what is in parentheses (:has(), :not()) left out
 const subject = (sel: string) => {
-  const last = sel.split(/[\s>+~]+/).at(-1) ?? "";
+  let bare = sel;
+  while (/\([^()]*\)/.test(bare)) bare = bare.replace(/\([^()]*\)/g, "");
+  const last = bare.split(/[\s>+~]+/).at(-1) ?? "";
   return last.match(/^\.[\w-]+/)?.[0] ?? "";
 };
 
 const color = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/;
+// CSS's named colors; transparent and currentColor are not a color of their own
+const named = new Set(
+  (
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue " +
+    "chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey " +
+    "darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray " +
+    "darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen " +
+    "fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki " +
+    "lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen " +
+    "lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime " +
+    "limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue " +
+    "mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive " +
+    "olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum " +
+    "powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver " +
+    "skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white " +
+    "whitesmoke yellow yellowgreen canvas canvastext linktext visitedtext activetext buttonface buttontext field fieldtext " +
+    "highlight highlighttext graytext mark marktext accentcolor accentcolortext"
+  ).split(" "),
+);
+// a named color written as a word of the value, not inside a var() or a name
+const hasNamed = (value: string) =>
+  value
+    .replace(/var\([^()]*(\([^()]*\))*[^()]*\)/g, " ")
+    .split(/[\s,()/]+/)
+    .some((w) => named.has(w.toLowerCase()));
 const px = /(?<![\w-])\d*\.?\d+px\b/;
 const fromToken = /^var\(--[\w-]+\)$/;
 
@@ -89,7 +117,7 @@ function faults(d: Decl): string[] {
   if (d.raw) return f;
   if (prop.startsWith("--")) say("defines a variable outside tokens.css");
   if (/var\(--base-(?!text-weight-)/.test(value)) say("uses a base variable of Primer's, not a functional one");
-  if (color.test(value)) say("has a color as it is");
+  if (color.test(value) || (!prop.startsWith("--") && hasNamed(value))) say("has a color as it is");
   if (/^border(-(top|right|bottom|left))?(-(left|right))?-radius$/.test(prop) && px.test(value)) say("has a corner in px");
   if (/^border(-(top|right|bottom|left))?(-width)?$/.test(prop) && px.test(value)) say("has a border width in px");
   if (prop === "outline" || prop === "outline-width") if (px.test(value)) say("has an outline width in px");
@@ -142,6 +170,12 @@ describe("styles.css", () => {
     expect(one(".card::before { backdrop-filter: var(--gs-box-filter); }")).toHaveLength(1);
     expect(one(".hdr::before { backdrop-filter: var(--gs-header-filter); }")).toHaveLength(0);
     expect(one(".list > .Box { transform: none; }")).toHaveLength(1);
-    expect(one("@media (x) { .a, .b { box-shadow: 0 1px red; } }")).toHaveLength(1);
+    expect(one('.hdr:has(.menu > [aria-expanded="true"]) { transform: none; }')).toHaveLength(1);
+    expect(one(".x { color: red; }")).toHaveLength(1);
+    expect(one(".x { background: White; }")).toHaveLength(1);
+    expect(one(".x { border: var(--borderWidth-thin) solid black; }")).toHaveLength(1);
+    expect(one(".x { color: var(--fgColor-default, black); }")).toHaveLength(0);
+    expect(one(".x { color: transparent; background: currentColor; }")).toHaveLength(0);
+    expect(one("@media (x) { .a, .b { box-shadow: 0 1px red; } }")).toHaveLength(2);
   });
 });
