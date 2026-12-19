@@ -43,3 +43,18 @@ export function scopeLabel(scope: string, login?: string): string {
   if (scope.startsWith("org:")) return scope.slice(4);
   return "All";
 }
+
+// inScope says whether a repository, owner/name, is in the scope. Before
+// the login is known, "me" takes every repository.
+export function inScope(repo: string, scope: string, login?: string): boolean {
+  const owner = repo.split("/")[0].toLowerCase();
+  if (scope === "me") return !login || owner === login.toLowerCase();
+  if (scope.startsWith("org:")) return owner === scope.slice(4).toLowerCase();
+  return true;
+}
+
+// withScope is a link to path that keeps the page's scope in the URL.
+export function withScope(path: string, params: URLSearchParams): string {
+  const scope = params.get("scope");
+  return scope ? `${path}?${new URLSearchParams({ scope })}` : path;
+}

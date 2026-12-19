@@ -30,7 +30,7 @@ func newServer(ui fstest.MapFS) *Server {
 }
 
 type req struct {
-	method, target, host, origin, cookie string
+	method, target, host, origin, cookie, body string
 }
 
 func (s *Server) do(t *testing.T, q req) *httptest.ResponseRecorder {
@@ -38,7 +38,7 @@ func (s *Server) do(t *testing.T, q req) *httptest.ResponseRecorder {
 	if q.method == "" {
 		q.method = http.MethodGet
 	}
-	r := httptest.NewRequest(q.method, q.target, nil)
+	r := httptest.NewRequest(q.method, q.target, strings.NewReader(q.body))
 	r.Host = "localhost:7744"
 	if q.host != "" {
 		r.Host = q.host

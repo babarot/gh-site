@@ -4,17 +4,22 @@ import { MemoryRouter } from "react-router";
 import { App } from "./App";
 
 // The repositories and people here are made up.
-type Handler = (url: URL) => [number, unknown] | undefined;
+type Handler = (url: URL, init?: RequestInit) => [number, unknown] | undefined;
 
 let calls: URL[] = [];
+let sent: { method: string; path: string; body: unknown }[] = [];
 
 function serve(...handlers: Handler[]) {
   calls = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+  sent = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     calls.push(url);
+    const method = init?.method ?? "GET";
+    if (method !== "GET") sent.push({ method, path: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     for (const h of handlers) {
-      const r = h(url);
+      const r = h(url, init);
+      if (r && r[0] === 204) return new Response(null, { status: 204 });
       if (r) return new Response(JSON.stringify(r[1]), { status: r[0], headers: { "Content-Type": "application/json" } });
     }
     return new Response(JSON.stringify({ error: "no route" }), { status: 404 });
@@ -89,7 +94,7 @@ const base = [
   route("/api/views", views),
 ];
 
-function show(path = "/") {
+function show(path = "/views/review-requested") {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   return render(
     <QueryClientProvider client={queries}>
@@ -115,7 +120,7 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("opens the first view, with who is logged in and the points left", async () => {
+  it("opens a view, with who is logged in and the points left", async () => {
     serve(...base, search);
     show();
     expect(await screen.findByText("Change 1")).toBeTruthy();
@@ -237,5 +242,116 @@ describe("a list opened again", () => {
     await screen.findByRole("heading", { name: "Review requests" });
     await vi.waitFor(() => expect(searches().length).toBe(before + 1));
     expect(searches().at(-1)?.searchParams.get("q")).toBe("is:open is:pr review-requested:@me");
+  });
+});
+
+const card = (repo: string, n: number) => ({
+  repo,
+  found: true,
+  issues: 4,
+  prs: 2,
+  items: Array.from({ length: n }, (_, i) => ({ ...row(i + 1).item, id: `${repo}#${i + 1}`, repo, title: `${repo} change ${i + 1}` })),
+  fetchedAt: "2030-01-03T00:00:00Z",
+});
+
+// favorites is a made-up state.db: the favorites, changed as asked.
+function favorites(start: string[]): Handler {
+  let favs = [...start];
+  return (u, init) => {
+    if (u.pathname === "/api/opened") return [204, null];
+    if (u.pathname !== "/api/favorites") return undefined;
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (method === "POST") favs = [...favs, body.repo];
+    if (method === "DELETE") favs = favs.filter((f) => f !== u.searchParams.get("repo"));
+    if (method === "PUT") favs = body.order;
+    return [200, { favorites: favs }];
+  };
+}
+
+const home = (repos: string[]): Handler => (u) =>
+  u.pathname === "/api/home" ? [200, { cards: repos.map((r) => card(r, 3)), items: 3, refreshing: false }] : undefined;
+
+describe("Home", () => {
+  it("shows a card for each favorite, in order, and changes the order", async () => {
+    serve(...base, home(["octo-org/tool", "octocat/hello"]), favorites(["octo-org/tool", "octocat/hello"]));
+    show("/");
+    const cards = await screen.findAllByRole("region");
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["octo-org/tool", "octocat/hello"]);
+    expect(within(cards[0]).getByText("octo-org/tool change 3")).toBeTruthy();
+    expect(within(cards[0]).getByText("4 issues")).toBeTruthy();
+    expect(within(cards[0]).getByText("Show 3 more")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move octo-org/tool down" }));
+    await vi.waitFor(() => expect(sent).toContainEqual({ method: "PUT", path: "/api/favorites", body: { order: ["octocat/hello", "octo-org/tool"] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove octocat/hello" }));
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "DELETE", path: "/api/favorites?repo=octocat%2Fhello", body: undefined }));
+  });
+
+  it("hides the cards outside the scope, and says how many", async () => {
+    serve(...base, home(["octo-org/tool", "octocat/hello"]), favorites(["octo-org/tool", "octocat/hello"]));
+    show("/?scope=org:octo-org");
+    expect(await screen.findByText(/1 favorite is outside the scope octo-org/)).toBeTruthy();
+    expect(screen.getAllByRole("region").map((c) => c.getAttribute("aria-label"))).toEqual(["octo-org/tool"]);
+  });
+
+  it("reads the cards again when the server says they changed", async () => {
+    serve(...base, home(["octo-org/tool"]), favorites(["octo-org/tool"]));
+    show("/");
+    await screen.findAllByRole("region");
+    const before = calls.filter((u) => u.pathname === "/api/home").length;
+    await act(async () => FakeEventSource.last?.emit({ type: "home" }));
+    expect(calls.filter((u) => u.pathname === "/api/home").length).toBe(before + 1);
+  });
+
+  it("offers to add a repository when there is no favorite", async () => {
+    serve(...base, home([]), favorites([]));
+    show("/");
+    expect(await screen.findByText("No favorite repositories yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Add a repository" }).getAttribute("href")).toBe("/repos");
+  });
+});
+
+describe("Repositories", () => {
+  const repos: Handler = (u) => {
+    if (u.pathname !== "/api/repos") return undefined;
+    const q = u.searchParams.get("q");
+    const r = (name: string) => ({ name, description: "", private: false, archived: false });
+    return [
+      200,
+      {
+        favorites: [r("octo-org/tool")],
+        recent: [r("octocat/hello")],
+        active: [],
+        matches: q ? [r(`octo-org/${q}`)] : [],
+        held: 3,
+        reading: true,
+        done: 100,
+        total: 250,
+      },
+    ];
+  };
+
+  it("finds one by name and adds it to Home", async () => {
+    serve(...base, repos, favorites(["octo-org/tool"]));
+    show("/repos");
+    expect(await screen.findByText("Reading your repositories: 100 of 250.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("octocat/hello")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a repository" }), { target: { value: "web" } });
+    const found = await screen.findByText("octo-org/web");
+    fireEvent.click(within(found.closest("li")!).getByRole("button", { name: /Add to Home/ }));
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "POST", path: "/api/favorites", body: { repo: "octo-org/web" } }));
+    expect(await within(found.closest("li")!).findByRole("button", { name: /On Home/ })).toBeTruthy();
+  });
+
+  it("opens a repository on its pull requests, and notes it opened", async () => {
+    serve(...base, search, favorites([]));
+    show("/github.com/octo-org/tool");
+    await screen.findByText("Change 1");
+    expect(sent).toContainEqual({ method: "POST", path: "/api/opened", body: { repo: "octo-org/tool" } });
+    const qs = searches().map((u) => [u.searchParams.get("q"), u.searchParams.get("scope")]);
+    expect(qs).toContainEqual(["is:open is:pr repo:octo-org/tool", "all"]);
+    expect(qs).toContainEqual(["is:open is:issue repo:octo-org/tool", "all"]);
+    expect(screen.getByRole("link", { name: /Pull requests/ }).getAttribute("aria-current")).toBe("page");
   });
 });

@@ -52,6 +52,18 @@ func (g *fakeGitHub) PRStatuses(context.Context, []string) ([]model.PRStatus, er
 	return nil, errors.New("no pull requests here")
 }
 
+func (g *fakeGitHub) Cards(context.Context, []string, int) ([]github.Card, int, error) {
+	return nil, 0, errors.New("no cards here")
+}
+
+func (g *fakeGitHub) Repos(context.Context, string) (github.RepoPage, error) {
+	return github.RepoPage{}, errors.New("no repositories here")
+}
+
+func (g *fakeGitHub) Contributed(context.Context) ([]string, error) { return nil, nil }
+
+func (g *fakeGitHub) SearchRepos(context.Context, string) ([]model.Repo, error) { return nil, nil }
+
 type memStore struct {
 	*store.Store
 	mu sync.Mutex

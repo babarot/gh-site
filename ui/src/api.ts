@@ -4,6 +4,9 @@
 import type {
   Error as APIError,
   Event,
+  Favorites,
+  Home,
+  Repos,
   RateLimit,
   SearchResult,
   Session,
@@ -29,7 +32,18 @@ export class APIFailure extends Error {
 }
 
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
+  return send<T>("GET", path);
+}
+
+// send asks the server; a body goes as JSON. The browser adds the Origin
+// header the server checks on what changes something.
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, headers: { Accept: "application/json" } };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { Accept: "application/json", "Content-Type": "application/json" };
+  }
+  const res = await fetch(path, init);
   if (!res.ok) {
     let body: APIError;
     try {
@@ -39,6 +53,7 @@ async function get<T>(path: string): Promise<T> {
     }
     throw new APIFailure(res.status, body);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -54,6 +69,13 @@ export const api = {
     return get<SearchResult>(`/api/search?${qs}`);
   },
   statuses: (ids: string[]) => get<Statuses>(`/api/statuses?ids=${encodeURIComponent(ids.join(","))}`),
+  home: () => get<Home>("/api/home"),
+  repos: (q: string) => get<Repos>(`/api/repos?${new URLSearchParams({ q })}`),
+  favorites: () => get<Favorites>("/api/favorites"),
+  addFavorite: (repo: string) => send<Favorites>("POST", "/api/favorites", { repo }),
+  removeFavorite: (repo: string) => send<Favorites>("DELETE", `/api/favorites?${new URLSearchParams({ repo })}`),
+  orderFavorites: (order: string[]) => send<Favorites>("PUT", "/api/favorites", { order }),
+  opened: (repo: string) => send<void>("POST", "/api/opened", { repo }),
 };
 
 // subscribe calls onEvent with each event the server sends, until the

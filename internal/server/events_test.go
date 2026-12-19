@@ -14,6 +14,7 @@ import (
 
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
+	"github.com/babarot/gh-site/internal/store"
 	"github.com/babarot/gh-site/internal/syncer"
 )
 
@@ -31,6 +32,33 @@ func (b fakeBackend) List(ctx context.Context, q string, limit, page int) (synce
 	it := model.Item{ID: "PR_1", Repo: "octo-org/tool", Number: 7, PR: true, State: model.StateOpen, Title: "Add a timeout",
 		Labels: []model.Label{{Name: "bug", Color: "d73a4a"}}, UpdatedAt: time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC)}
 	return syncer.List{Rows: []syncer.Row{{Item: it, Page: 1}}, Total: 1, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}, b.err
+}
+
+func (b fakeBackend) Home(_ context.Context, favs []string, n int) (syncer.Home, error) {
+	var h syncer.Home
+	for _, f := range favs {
+		c := store.Card{Repo: f, Found: f != "octo-org/gone", Issues: 4, PRs: 2, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}
+		for i := range n {
+			c.Items = append(c.Items, model.Item{ID: fmt.Sprintf("%s#%d", f, i), Repo: f, Number: i + 1})
+		}
+		h.Cards = append(h.Cards, c)
+	}
+	return h, b.err
+}
+
+func (b fakeBackend) Repos() (syncer.Repos, error) {
+	return syncer.Repos{Repos: []model.Repo{
+		{Name: "octo-org/tool", Description: "A tool", Private: true, PushedAt: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{Name: "octocat/hello"}, {Name: "octo-org/web"},
+	}, Reading: true, Done: 100, Total: 250}, nil
+}
+
+func (b fakeBackend) Active(int) ([]string, error) {
+	return []string{"octo-org/tool", "octo-org/web", "octocat/hello"}, nil
+}
+
+func (b fakeBackend) FindRepos(_ context.Context, q string, _ int) ([]model.Repo, error) {
+	return []model.Repo{{Name: "octo-org/" + q}}, b.err
 }
 
 func (b fakeBackend) Statuses(_ context.Context, ids []string) (map[string]model.PRStatus, error) {

@@ -22,7 +22,7 @@ import (
 
 // schemaVersion is the version of schema. A file of another version is
 // removed and made anew.
-const schemaVersion = 2
+const schemaVersion = 3
 
 const schema = `
 CREATE TABLE IF NOT EXISTS etags (
@@ -71,6 +71,37 @@ CREATE TABLE IF NOT EXISTS list_pages (
   total      INTEGER NOT NULL,
   fetched_at INTEGER NOT NULL,
   PRIMARY KEY (list, page)
+);
+CREATE TABLE IF NOT EXISTS repos (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  description TEXT NOT NULL,
+  private     INTEGER NOT NULL,
+  archived    INTEGER NOT NULL,
+  fork        INTEGER NOT NULL,
+  pushed_at   INTEGER NOT NULL,
+  gen         INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repo_sync (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  gen      INTEGER NOT NULL,
+  next     TEXT NOT NULL,
+  done     INTEGER NOT NULL,
+  total    INTEGER NOT NULL,
+  started  INTEGER NOT NULL,
+  finished INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contributed (
+  repo       TEXT PRIMARY KEY COLLATE NOCASE,
+  fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cards (
+  repo       TEXT PRIMARY KEY COLLATE NOCASE,
+  found      INTEGER NOT NULL,
+  issues     INTEGER NOT NULL,
+  prs        INTEGER NOT NULL,
+  items      INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS list_members (
   list TEXT NOT NULL,

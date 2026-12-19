@@ -1,6 +1,9 @@
-import { FilterIcon, GitPullRequestIcon, IssueOpenedIcon } from "@primer/octicons-react";
+import { FilterIcon, GitPullRequestIcon, HomeIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
 import { NavLink, useSearchParams } from "react-router";
+import { useFavorites } from "./favorites";
 import type { View } from "./gen/server";
+import { repoPath } from "./Home";
+import { inScope, useScope } from "./scope";
 
 const sections: { id: string; title: string; short: string; Icon: typeof FilterIcon }[] = [
   { id: "pulls", title: "Pull requests", short: "PRs · ", Icon: GitPullRequestIcon },
@@ -8,13 +11,26 @@ const sections: { id: string; title: string; short: string; Icon: typeof FilterI
   { id: "saved", title: "Saved", short: "", Icon: FilterIcon },
 ];
 
-// Sidebar lists the views by section. On a phone it is a row of chips.
-export function Sidebar({ views }: { views: View[] }) {
+const cls = ({ isActive }: { isActive: boolean }) => (isActive ? "nv on" : "nv");
+
+// Sidebar lists Home, the views by section, and the favorite repositories.
+// On a phone it is a row of chips, without the favorites, which Home shows.
+export function Sidebar({ views, login }: { views: View[]; login?: string }) {
   const [params] = useSearchParams();
-  const scope = params.get("scope");
-  const suffix = scope ? `?${new URLSearchParams({ scope })}` : "";
+  const [scope] = useScope();
+  const favs = useFavorites().list.filter((r) => inScope(r, scope, login));
+  const urlScope = params.get("scope");
+  const suffix = urlScope ? `?${new URLSearchParams({ scope: urlScope })}` : "";
   return (
     <nav className="side" aria-label="Views">
+      <div className="side-sec">
+        <NavLink to={`/${suffix}`} end className={cls}>
+          <HomeIcon size={14} className="nv-icon" /> Home
+        </NavLink>
+        <NavLink to={`/repos${suffix}`} end className={cls}>
+          <RepoIcon size={14} className="nv-icon" /> Repositories
+        </NavLink>
+      </div>
       {sections.map(({ id, title, short, Icon }) => {
         const vs = views.filter((v) => v.section === id);
         if (vs.length === 0) return null;
@@ -24,7 +40,7 @@ export function Sidebar({ views }: { views: View[] }) {
               <Icon size={14} /> {title}
             </div>
             {vs.map((v) => (
-              <NavLink key={v.id} to={`/views/${v.id}${suffix}`} className={({ isActive }) => (isActive ? "nv on" : "nv")}>
+              <NavLink key={v.id} to={`/views/${v.id}${suffix}`} className={cls}>
                 {/* on a phone the chips have no section heads */}
                 {short && <span className="nv-sec">{short}</span>}
                 {v.name}
@@ -33,6 +49,18 @@ export function Sidebar({ views }: { views: View[] }) {
           </div>
         );
       })}
+      {favs.length > 0 && (
+        <div className="side-sec side-favs">
+          <div className="side-head">
+            <RepoIcon size={14} /> Favorites
+          </div>
+          {favs.map((r) => (
+            <NavLink key={r} to={`${repoPath(r)}${suffix}`} className={cls} title={r}>
+              {r}
+            </NavLink>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }

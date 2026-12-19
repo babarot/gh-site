@@ -35,9 +35,22 @@ type Config struct {
 	// Views are the lists in the sidebar, in order: the built-in ones
 	// unless the file turns them off, then the file's own.
 	Views []View
+	// HomeItems is how many issues and pull requests each card on the
+	// home page shows before it is opened up.
+	HomeItems int
+	// SearchOnly are owners (organizations, mostly) whose repositories are
+	// not kept, but searched on GitHub when the user looks for one: for an
+	// organization with too many to keep.
+	SearchOnly []string
 	// Path is the file read, or would have been when it does not exist.
 	Path string
 }
+
+// DefaultHomeItems is how many items a home card shows unless the file says.
+const DefaultHomeItems = 3
+
+// MaxHomeItems is the most a home card may show at first.
+const MaxHomeItems = 10
 
 // View is a list defined by a GitHub search query.
 type View struct {
@@ -91,6 +104,12 @@ type file struct {
 	Port         int        `toml:"port"`
 	DefaultViews *bool      `toml:"default_views"`
 	Views        []fileView `toml:"views"`
+	Home         struct {
+		Items int `toml:"items"`
+	} `toml:"home"`
+	Repositories struct {
+		SearchOnly []string `toml:"search_only"`
+	} `toml:"repositories"`
 }
 
 type fileView struct {
@@ -102,7 +121,7 @@ type fileView struct {
 // Load reads the config file at path. A missing file is no error: it gives
 // the defaults. A mistake in the file is, with where it is.
 func Load(path string) (Config, error) {
-	c := Config{Port: DefaultPort, Views: Defaults(), Path: path}
+	c := Config{Port: DefaultPort, Views: Defaults(), HomeItems: DefaultHomeItems, Path: path}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return c, nil
@@ -120,6 +139,19 @@ func Load(path string) (Config, error) {
 			return c, fmt.Errorf("%s: port %d is not a port", path, f.Port)
 		}
 		c.Port = f.Port
+	}
+	if n := f.Home.Items; n != 0 {
+		if n < 1 || n > MaxHomeItems {
+			return c, fmt.Errorf("%s: home.items %d is not between 1 and %d", path, n, MaxHomeItems)
+		}
+		c.HomeItems = n
+	}
+	for _, o := range f.Repositories.SearchOnly {
+		o = strings.TrimSpace(o)
+		if o == "" || strings.ContainsAny(o, "/ ") {
+			return c, fmt.Errorf("%s: repositories.search_only: %q is not an owner", path, o)
+		}
+		c.SearchOnly = append(c.SearchOnly, o)
 	}
 	if f.DefaultViews != nil && !*f.DefaultViews {
 		c.Views = nil

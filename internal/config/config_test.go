@@ -96,3 +96,18 @@ func TestPath(t *testing.T) {
 		t.Errorf("Path() = %q", p)
 	}
 }
+
+func TestHomeAndRepositories(t *testing.T) {
+	c, err := Load(write(t, "[home]\nitems = 5\n\n[repositories]\nsearch_only = [\"big-org\"]\n"))
+	if err != nil || c.HomeItems != 5 || len(c.SearchOnly) != 1 || c.SearchOnly[0] != "big-org" {
+		t.Errorf("Load = %+v, %v", c, err)
+	}
+	if c, _ := Load(filepath.Join(t.TempDir(), "none.toml")); c.HomeItems != DefaultHomeItems {
+		t.Errorf("default home items %d", c.HomeItems)
+	}
+	for _, body := range []string{"[home]\nitems = 11\n", "[repositories]\nsearch_only = [\"a/b\"]\n"} {
+		if _, err := Load(write(t, body)); err == nil {
+			t.Errorf("%q: no error", body)
+		}
+	}
+}

@@ -44,6 +44,20 @@ type Backend interface {
 	RateLimit(ctx context.Context) (sched.Status, error)
 	List(ctx context.Context, q string, limit, page int) (syncer.List, error)
 	Statuses(ctx context.Context, ids []string) (map[string]model.PRStatus, error)
+	Home(ctx context.Context, favorites []string, n int) (syncer.Home, error)
+	Repos() (syncer.Repos, error)
+	Active(n int) ([]string, error)
+	FindRepos(ctx context.Context, q string, n int) ([]model.Repo, error)
+}
+
+// Local is what only this machine keeps: the favorites and what was opened.
+type Local interface {
+	Favorites() ([]string, error)
+	AddFavorite(repo string) error
+	RemoveFavorite(repo string) error
+	OrderFavorites(order []string) error
+	Opened(kind, key string, at time.Time) error
+	Recent(kind string, n int) ([]string, error)
 }
 
 // AppName is what /api/health answers as App, to tell gh-site from another
@@ -80,6 +94,10 @@ type Server struct {
 	Backend Backend
 	// Views are the lists in the sidebar.
 	Views []View
+	// Local keeps the favorites and what was opened.
+	Local Local
+	// HomeItems is how many items a home card shows at first.
+	HomeItems int
 
 	hubOnce sync.Once
 	hubv    *hub
@@ -103,6 +121,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/views", s.views)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/statuses", s.statuses)
+	mux.HandleFunc("GET /api/home", s.home)
+	mux.HandleFunc("GET /api/repos", s.repos)
+	mux.HandleFunc("GET /api/favorites", s.favorites)
+	mux.HandleFunc("POST /api/favorites", s.addFavorite)
+	mux.HandleFunc("DELETE /api/favorites", s.removeFavorite)
+	mux.HandleFunc("PUT /api/favorites", s.orderFavorites)
+	mux.HandleFunc("POST /api/opened", s.opened)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(s.timed(mux))
 }

@@ -70,7 +70,8 @@ type RateLimit struct {
 
 // Event is one message of GET /api/events. Type says what changed:
 // "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
-// or "list", which carries the query of the list that changed.
+// "list", which carries the query of the list that changed; "home";
+// "repos"; or "favorites".
 type Event struct {
 	Type      string     `json:"type"`
 	RateLimit *RateLimit `json:"rateLimit,omitempty"`
@@ -165,4 +166,79 @@ type PRStatus struct {
 // Statuses is GET /api/statuses: pull request statuses by node ID.
 type Statuses struct {
 	Statuses map[string]PRStatus `json:"statuses"`
+}
+
+// Card is a repository's card on the home page.
+type Card struct {
+	// Repo is owner/name.
+	Repo string `json:"repo"`
+	// Found is false when the repository is gone or not readable, or was
+	// not read yet.
+	Found bool `json:"found"`
+	// Issues and PRs are how many are open.
+	Issues int `json:"issues"`
+	PRs    int `json:"prs"`
+	// Items are the open issues and pull requests updated last.
+	Items []Item `json:"items"`
+	// FetchedAt is when the card was read, in RFC 3339; empty before.
+	FetchedAt string `json:"fetchedAt,omitempty"`
+}
+
+// Home is GET /api/home: a card for each favorite repository, in order.
+type Home struct {
+	Cards []Card `json:"cards"`
+	// Items is how many items a card shows before it is opened up.
+	Items int `json:"items"`
+	// Refreshing is true while old cards are read again; a home event
+	// tells when they were.
+	Refreshing bool `json:"refreshing"`
+}
+
+// Repo is a repository.
+type Repo struct {
+	// Name is owner/name.
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Private     bool   `json:"private"`
+	Archived    bool   `json:"archived"`
+	// PushedAt is in RFC 3339; empty for an empty repository, or one not
+	// in the list held.
+	PushedAt string `json:"pushedAt,omitempty"`
+}
+
+// Repos is GET /api/repos?q=: the repositories to offer, in the order to
+// show them.
+type Repos struct {
+	Favorites []Repo `json:"favorites"`
+	Recent    []Repo `json:"recent"`
+	// Active are those with the user's issues, pull requests or commits.
+	Active []Repo `json:"active"`
+	// Matches are those whose names match q, best first.
+	Matches []Repo `json:"matches"`
+	// Held is how many repositories are kept.
+	Held int `json:"held"`
+	// Reading is true while the list is read; Done of Total are read.
+	Reading bool `json:"reading"`
+	Done    int  `json:"done"`
+	Total   int  `json:"total"`
+	// Warning says why GitHub could not be searched, when it could not.
+	Warning string `json:"warning,omitempty"`
+}
+
+// Favorites is the favorite repositories, owner/name, in order: what
+// GET, POST, DELETE and PUT /api/favorites answer.
+type Favorites struct {
+	Favorites []string `json:"favorites"`
+}
+
+// RepoRequest is the body of POST /api/favorites, which makes a
+// repository a favorite, and of POST /api/opened, which notes it opened.
+type RepoRequest struct {
+	Repo string `json:"repo"`
+}
+
+// OrderRequest is the body of PUT /api/favorites: the favorites in their
+// new order.
+type OrderRequest struct {
+	Order []string `json:"order"`
 }

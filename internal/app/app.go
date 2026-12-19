@@ -21,6 +21,7 @@ import (
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/sched"
 	"github.com/babarot/gh-site/internal/server"
+	"github.com/babarot/gh-site/internal/state"
 	"github.com/babarot/gh-site/internal/store"
 	"github.com/babarot/gh-site/internal/syncer"
 	"github.com/babarot/gh-site/internal/version"
@@ -258,6 +259,18 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 	}
 	defer cache.Close()
 
+	// Kept only here, so never made anew: a newer gh-site's file is left
+	// alone
+	statePath := filepath.Join(logging.StateDir(), "state.db")
+	local, err := state.Open(statePath)
+	if err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return err
+	}
+	defer local.Close()
+
 	sc := sched.New(sched.Options{})
 	gh, err := github.New(github.Options{Sched: sc, Cache: cache, Log: log})
 	if err != nil {
@@ -271,8 +284,11 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		Version: version.String(), Build: buildID(), Started: time.Now(),
 		DevOrigin: os.Getenv("GH_SITE_DEV_ORIGIN"),
 		Log:       log,
+		Local:     local, HomeItems: cfg.HomeItems,
 	}
-	s.Backend = syncer.New(ctx, gh, cache, s, sc, log)
+	sy := syncer.New(ctx, gh, cache, s, sc, log)
+	sy.SearchOnly = cfg.SearchOnly
+	s.Backend = sy
 	for _, v := range cfg.Views {
 		s.Views = append(s.Views, server.View{ID: v.ID, Section: v.Section, Name: v.Name, Query: v.Query, Limit: v.Limit})
 	}

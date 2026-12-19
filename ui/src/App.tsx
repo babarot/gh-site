@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useSearchParams } from "react-router";
+import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
 import { api, APIFailure, subscribe } from "./api";
-import type { SearchResult, View } from "./gen/server";
+import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
+import { Home } from "./Home";
 import { ListPage } from "./ListPage";
 import { RateLimitNotice } from "./RateLimitBadge";
+import { RepoPage } from "./RepoPage";
+import { Repos } from "./Repos";
 import { Sidebar } from "./Sidebar";
 
 function message(err: unknown): string {
@@ -46,13 +49,20 @@ function Shell({ version }: { version: string }) {
         (e) => {
           if (e.type === "ratelimit" && e.rateLimit) queries.setQueryData(["ratelimit"], e.rateLimit);
           if (e.type === "viewer") void queries.invalidateQueries({ queryKey: ["viewer"] });
+          if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
+          if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
+          if (e.type === "favorites")
+            void queries.invalidateQueries({ predicate: (q) => ["favorites", "home", "repos"].includes(q.queryKey[0] as string) });
           if (e.type === "list")
             void queries.invalidateQueries({
               predicate: (q) => q.queryKey[0] === "list" && (q.state.data as SearchResult | undefined)?.query === e.list,
             });
         },
         // what changed while the stream was down is read again
-        () => void queries.invalidateQueries({ predicate: (q) => q.queryKey[0] === "ratelimit" || q.queryKey[0] === "list" }),
+        () =>
+          void queries.invalidateQueries({
+            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites"].includes(q.queryKey[0] as string),
+          }),
       ),
     [queries],
   );
@@ -62,7 +72,7 @@ function Shell({ version }: { version: string }) {
     <>
       <Header viewer={viewer.data ?? null} limit={limit.data ?? null} />
       <div className="wrap">
-        <Sidebar views={vs} />
+        <Sidebar views={vs} login={viewer.data?.login} />
         <main className="content">
           <RateLimitNotice limit={limit.data ?? null} />
           {viewer.isError && (
@@ -72,7 +82,11 @@ function Shell({ version }: { version: string }) {
           )}
           {views.isSuccess && (
             <Routes>
-              <Route path="/" element={<Home views={vs} />} />
+              <Route path="/" element={<Home login={viewer.data?.login} />} />
+              <Route path="/repos" element={<Repos login={viewer.data?.login} />} />
+              <Route path="/github.com/:owner/:name" element={<ToPulls />} />
+              <Route path="/github.com/:owner/:name/pulls" element={<RepoPage tab="pulls" login={viewer.data?.login} />} />
+              <Route path="/github.com/:owner/:name/issues" element={<RepoPage tab="issues" login={viewer.data?.login} />} />
               <Route path="/views/:id" element={<ListPage views={vs} login={viewer.data?.login} />} />
               <Route path="/search" element={<ListPage views={vs} login={viewer.data?.login} />} />
               <Route path="*" element={<p className="color-fg-muted">gh-site has no page here yet.</p>} />
@@ -85,9 +99,9 @@ function Shell({ version }: { version: string }) {
   );
 }
 
-// Home is the first view until the dashboard comes.
-function Home({ views }: { views: View[] }) {
+// ToPulls opens a repository on its pull requests.
+function ToPulls() {
+  const { owner, name } = useParams();
   const [params] = useSearchParams();
-  if (views.length === 0) return <p className="color-fg-muted">No views: the config file turns the built-in ones off and adds none.</p>;
-  return <Navigate to={`/views/${views[0].id}${params.size ? `?${params}` : ""}`} replace />;
+  return <Navigate to={`/github.com/${owner}/${name}/pulls${params.size ? `?${params}` : ""}`} replace />;
 }

@@ -14,7 +14,7 @@ import {
 import type { Item, PRStatus, Row } from "./gen/server";
 import { ago } from "./time";
 
-function StateIcon({ item }: { item: Item }) {
+export function StateIcon({ item }: { item: Item }) {
   if (item.pr) {
     if (item.state === "MERGED") return <GitMergeIcon className="color-fg-done" aria-label="Merged" />;
     if (item.state === "CLOSED") return <GitPullRequestClosedIcon className="color-fg-closed" aria-label="Closed" />;

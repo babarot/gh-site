@@ -25,8 +25,37 @@ export function ListPage({ views, login }: { views: View[]; login?: string }) {
   const [params, setParams] = useSearchParams();
   const [scope] = useScope();
   const view = id ? views.find((v) => v.id === id) : undefined;
+  if (id && !view) {
+    return <Blank title="No such view">There is no view named {id}. The views are in the sidebar.</Blank>;
+  }
   const q = params.get("q") ?? view?.query ?? "";
   const limit = view && q === view.query ? view.limit : defaultLimit;
+  const title = view && q === view.query ? view.name : "Search";
+  return (
+    <SearchList
+      key={id ?? "search"}
+      heading={<h2 className="f3 text-normal">{title}</h2>}
+      q={q}
+      scope={scope}
+      limit={limit}
+      login={login}
+      onQuery={(next) => setParams((p) => (next === view?.query ? p.delete("q") : p.set("q", next), p))}
+    />
+  );
+}
+
+// SearchList is a list of the issues and pull requests a query finds,
+// with a box to change the query.
+export function SearchList(props: {
+  heading?: React.ReactNode;
+  q: string;
+  scope: string;
+  limit?: number;
+  login?: string;
+  onQuery: (q: string) => void;
+}) {
+  const { heading, q, scope, login, onQuery } = props;
+  const limit = props.limit ?? defaultLimit;
   const key = listKey(q, scope, limit);
   const queries = useQueryClient();
   // The server decides whether to read GitHub again; asking it is cheap.
@@ -66,16 +95,12 @@ export function ListPage({ views, login }: { views: View[]; login?: string }) {
   const listRef = useRef<HTMLUListElement>(null);
   const statuses = useStatuses(listRef, list.data);
 
-  if (id && !view) {
-    return <Blank title="No such view">There is no view named {id}. The views are in the sidebar.</Blank>;
-  }
-  const title = view && q === view.query ? view.name : "Search";
   const data = list.data;
   return (
     <div className="list">
       <div className="list-head">
-        <h2 className="f3 text-normal">{title}</h2>
-        <QueryForm q={q} onSubmit={(next) => setParams((p) => (next === view?.query ? p.delete("q") : p.set("q", next), p))} />
+        {heading}
+        <QueryForm q={q} onSubmit={onQuery} />
         {data && <ListInfo data={data} scope={scope} login={login} />}
       </div>
       {list.isPending && q !== "" && <p className="color-fg-muted p-3">Loading…</p>}
@@ -179,7 +204,7 @@ function WhenSeen({ onSeen }: { onSeen: () => void }) {
   return <li ref={ref} className="when-seen" aria-hidden="true" />;
 }
 
-function Blank({ title, children }: { title: string; children: React.ReactNode }) {
+export function Blank({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="blankslate">
       <h3 className="blankslate-heading">{title}</h3>

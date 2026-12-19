@@ -4,6 +4,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -74,4 +75,23 @@ type PRStatus struct {
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string
 	HeadOID   string
+}
+
+// Repo is a repository the user can read.
+type Repo struct {
+	ID string
+	// Name is owner/name.
+	Name        string
+	Description string
+	Private     bool
+	Archived    bool
+	Fork        bool
+	// PushedAt is when it was last pushed to; zero for an empty one.
+	PushedAt time.Time
+}
+
+// Owner is the owner part of an owner/name.
+func Owner(repo string) string {
+	o, _, _ := strings.Cut(repo, "/")
+	return o
 }

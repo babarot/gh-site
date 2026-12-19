@@ -22,6 +22,10 @@ type GitHub interface {
 	RateLimit(ctx context.Context) error
 	Search(ctx context.Context, q, after string) (github.Page, error)
 	PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus, error)
+	Cards(ctx context.Context, repos []string, n int) ([]github.Card, int, error)
+	Repos(ctx context.Context, after string) (github.RepoPage, error)
+	Contributed(ctx context.Context) ([]string, error)
+	SearchRepos(ctx context.Context, q string) ([]model.Repo, error)
 }
 
 // Store is where the Syncer keeps what it read.
@@ -33,6 +37,14 @@ type Store interface {
 	PutListPage(list string, p store.ListPage, start int, items []model.Item) ([]string, error)
 	Statuses(ids []string) (map[string]store.Status, error)
 	PutStatuses(sts []model.PRStatus, at time.Time) error
+	Cards(repos []string) (map[string]store.Card, error)
+	PutCard(c store.Card) (bool, error)
+	RepoSync() (store.RepoSync, bool, error)
+	PutRepos(r store.RepoSync, repos []model.Repo) error
+	Repos() ([]model.Repo, error)
+	ItemRepos() ([]string, error)
+	Contributed() ([]string, time.Time, bool, error)
+	PutContributed(repos []string, at time.Time) error
 }
 
 // Publisher tells the open pages that something changed: its kind, and
@@ -46,6 +58,10 @@ const (
 	ChangedViewer = "viewer"
 	// ChangedList comes with the list's query as its key.
 	ChangedList = "list"
+	// ChangedHome is the cards of the home page.
+	ChangedHome = "home"
+	// ChangedRepos is the repository list, as a page of it is read.
+	ChangedRepos = "repos"
 )
 
 // ViewerTTL is how long the viewer read is used before it is read again in
@@ -64,8 +80,14 @@ type Syncer struct {
 	// with it, not with the request that asked.
 	base context.Context
 
+	// SearchOnly are the owners whose repositories are not kept but
+	// searched on GitHub. Set before the Syncer is used.
+	SearchOnly []string
+
 	mu     sync.Mutex
 	flight map[string]*call
+	// reposFailed is when reading the repository list last failed.
+	reposFailed time.Time
 }
 
 type call struct {
@@ -100,6 +122,14 @@ func (s *Syncer) once(ctx context.Context, key string, f func() error) error {
 	s.mu.Unlock()
 	close(c.done)
 	return c.err
+}
+
+// running says whether a read of key runs.
+func (s *Syncer) running(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.flight[key]
+	return ok
 }
 
 // background runs f with the server's context, at background priority,

@@ -97,7 +97,8 @@ export interface RateLimit {
 /**
  * Event is one message of GET /api/events. Type says what changed:
  * "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
- * or "list", which carries the query of the list that changed.
+ * "list", which carries the query of the list that changed; "home";
+ * "repos"; or "favorites".
  */
 export interface Event {
   type: string;
@@ -235,4 +236,114 @@ export interface PRStatus {
  */
 export interface Statuses {
   statuses: { [key: string]: PRStatus};
+}
+/**
+ * Card is a repository's card on the home page.
+ */
+export interface Card {
+  /**
+   * Repo is owner/name.
+   */
+  repo: string;
+  /**
+   * Found is false when the repository is gone or not readable, or was
+   * not read yet.
+   */
+  found: boolean;
+  /**
+   * Issues and PRs are how many are open.
+   */
+  issues: number /* int */;
+  prs: number /* int */;
+  /**
+   * Items are the open issues and pull requests updated last.
+   */
+  items: Item[];
+  /**
+   * FetchedAt is when the card was read, in RFC 3339; empty before.
+   */
+  fetchedAt?: string;
+}
+/**
+ * Home is GET /api/home: a card for each favorite repository, in order.
+ */
+export interface Home {
+  cards: Card[];
+  /**
+   * Items is how many items a card shows before it is opened up.
+   */
+  items: number /* int */;
+  /**
+   * Refreshing is true while old cards are read again; a home event
+   * tells when they were.
+   */
+  refreshing: boolean;
+}
+/**
+ * Repo is a repository.
+ */
+export interface Repo {
+  /**
+   * Name is owner/name.
+   */
+  name: string;
+  description: string;
+  private: boolean;
+  archived: boolean;
+  /**
+   * PushedAt is in RFC 3339; empty for an empty repository, or one not
+   * in the list held.
+   */
+  pushedAt?: string;
+}
+/**
+ * Repos is GET /api/repos?q=: the repositories to offer, in the order to
+ * show them.
+ */
+export interface Repos {
+  favorites: Repo[];
+  recent: Repo[];
+  /**
+   * Active are those with the user's issues, pull requests or commits.
+   */
+  active: Repo[];
+  /**
+   * Matches are those whose names match q, best first.
+   */
+  matches: Repo[];
+  /**
+   * Held is how many repositories are kept.
+   */
+  held: number /* int */;
+  /**
+   * Reading is true while the list is read; Done of Total are read.
+   */
+  reading: boolean;
+  done: number /* int */;
+  total: number /* int */;
+  /**
+   * Warning says why GitHub could not be searched, when it could not.
+   */
+  warning?: string;
+}
+/**
+ * Favorites is the favorite repositories, owner/name, in order: what
+ * GET, POST, DELETE and PUT /api/favorites answer.
+ */
+export interface Favorites {
+  favorites: string[];
+}
+/**
+ * RepoRequest is the body of POST /api/favorites, which makes a
+ * repository a favorite, and of POST /api/opened, which notes it opened.
+ */
+export interface RepoRequest {
+  repo: string;
+}
+/**
+ * OrderRequest is the body of PUT /api/favorites: the favorites in their
+ * new order.
+ */
+export interface OrderRequest {
+  order: string[];
 }
