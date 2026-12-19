@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { Handler, sent, serve, route, FakeEventSource, row, search, base, show } from "./app";
+import { Handler, sent, serve, route, FakeEventSource, row, search, base, show, media } from "./app";
 
 describe("the inbox", () => {
   const note = (id: string, over: Record<string, unknown> = {}) => ({
@@ -83,6 +83,21 @@ describe("the inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /Mark all as read/ }));
     await vi.waitFor(() => expect(screen.queryByLabelText(/unread$/)).toBeNull());
     expect(marks()).toEqual([{ op: "read", ids: ["1"] }, { op: "done", ids: ["3"] }, { op: "readAll" }]);
+  });
+
+  it("keeps its head to one line on a phone: nothing hidden, and Mark all as read as an icon", async () => {
+    media.add("(max-width: 767.98px)");
+    localStorage.setItem("gh-site:inbox-hide-closed", "1");
+    serve(...base, inbox);
+    show("/inbox");
+    expect(await screen.findByText("Change 1")).toBeTruthy();
+    // what was hidden on a wider page is shown, since it cannot be unhidden here
+    expect(screen.getByText("Change 2")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Hide merged and closed" })).toBeNull();
+    const all = screen.getByRole("button", { name: "Mark all as read" });
+    expect(all.textContent).toBe("");
+    fireEvent.click(all);
+    await vi.waitFor(() => expect(marks()).toEqual([{ op: "readAll" }]));
   });
 
   it("marks a list's rows unread, and an issue read when it is opened", async () => {

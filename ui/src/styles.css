@@ -2016,6 +2016,10 @@ td.diff-empty {
   margin-left: auto;
 }
 
+.inbox-readall {
+  margin-left: auto;
+}
+
 .inbox-rows {
   margin: 0;
   padding: 0;

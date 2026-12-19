@@ -5,6 +5,7 @@ import type { Notification } from "../gen/server";
 import { BulkDialog, LastJob } from "../Bulk";
 import { useInbox, useMarkInbox } from "../unread";
 import { itemPath, StateIcon } from "../ItemRow";
+import { useNarrow } from "../Narrow";
 import { inScope, useScope } from "../scope";
 import { ago } from "../time";
 
@@ -39,20 +40,24 @@ function readHide(): boolean {
 
 // Inbox is the user's GitHub notifications. Done takes one out of it;
 // opening an issue or pull request in gh-site marks its notifications read.
+// On a phone, its head keeps to one line: merged and closed ones are not
+// offered to hide, nor hidden, and Mark all as read is its icon.
 export function Inbox({ login }: { login?: string }) {
   const inbox = useInbox();
   const mark = useMarkInbox();
   const [params, setParams] = useSearchParams();
   const [scope] = useScope();
-  const [hide, setHide] = useState(readHide);
+  const narrow = useNarrow();
+  const [hideChosen, setHide] = useState(readHide);
+  const hide = hideChosen && !narrow;
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<{ op: string; job?: string } | null>(null);
   const [lastJob, setLastJob] = useState<string | null>(null);
   const unreadOnly = params.get("only") === "unread";
   const toggleHide = () => {
-    setHide(!hide);
+    setHide(!hideChosen);
     try {
-      localStorage.setItem(hideKey, hide ? "0" : "1");
+      localStorage.setItem(hideKey, hideChosen ? "0" : "1");
     } catch {
       // the choice lasts this page only
     }
@@ -112,12 +117,22 @@ export function Inbox({ login }: { login?: string }) {
           <button type="button" className={`inbox-tab${unreadOnly ? " on" : ""}`} aria-pressed={unreadOnly} onClick={() => only(true)}>
             Unread <span className="Counter">{unread.length}</span>
           </button>
-          <label className="f6 inbox-hide">
-            <input type="checkbox" checked={hide} onChange={toggleHide} /> Hide merged and closed
-          </label>
+          {!narrow && (
+            <label className="f6 inbox-hide">
+              <input type="checkbox" checked={hide} onChange={toggleHide} /> Hide merged and closed
+            </label>
+          )}
           {unread.length > 0 && (
-            <button type="button" className="btn btn-sm" disabled={mark.isPending} onClick={() => mark.mutate({ op: "readAll" })}>
-              <CheckIcon size={14} /> Mark all as read
+            <button
+              type="button"
+              className={`btn btn-sm${narrow ? " inbox-readall" : ""}`}
+              disabled={mark.isPending}
+              aria-label={narrow ? "Mark all as read" : undefined}
+              title={narrow ? "Mark all as read" : undefined}
+              onClick={() => mark.mutate({ op: "readAll" })}
+            >
+              <CheckIcon size={14} />
+              {!narrow && " Mark all as read"}
             </button>
           )}
         </div>
