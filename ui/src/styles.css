@@ -146,8 +146,38 @@ body {
   margin: 8px 0 12px;
 }
 
+/* Primer's Box is in a part of Primer CSS not loaded: its look, here */
+.Box {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  background: var(--bgColor-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.Box-row {
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.Box-row:first-child {
+  border-top: 0;
+}
+
 .irows {
   list-style: none;
+}
+
+/* a list's bar heads its box, as GitHub's lists do; beside a preview the
+   bar spans both, so the list keeps a box of its own */
+.list:not(.list-split) > .bulk-bar {
+  margin-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.list:not(.list-split) > .bulk-bar ~ .irows {
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
 }
 
 .irow {
@@ -1802,7 +1832,7 @@ td.diff-empty {
 
 .bulk-bar {
   position: sticky;
-  top: 53px;
+  top: 49px;
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

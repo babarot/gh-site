@@ -42,13 +42,14 @@ function PullPreview({ item, onShown }: { item: Item; onShown?: (id: string, hea
   const [head, setHead] = useState<string | null>(null);
   const p = pull.data;
   // the head is taken before the page is painted, and told at once: a
-  // click cannot come between them
+  // click cannot come between them. A pull request kept from before is
+  // read again first, so the diff shown is the newest
   useLayoutEffect(() => {
-    if (p && head === null) {
+    if (p && head === null && !pull.isFetching) {
       setHead(p.headOid);
       onShown?.(item.id, p.headOid);
     }
-  }, [p, head, item.id, onShown]);
+  }, [p, head, item.id, onShown, pull.isFetching]);
   const show = (h: string) => {
     setHead(h);
     onShown?.(item.id, h);
