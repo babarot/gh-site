@@ -8,12 +8,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/babarot/gh-site/internal/diff"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
+	"github.com/babarot/gh-site/internal/sched"
 )
 
 // fakePulls is a made-up GitHub with one pull request, whose head moves
@@ -29,6 +31,14 @@ type fakePulls struct {
 	pushAt   string
 
 	threadReads int
+	commitReads int
+}
+
+func (g *fakePulls) Commits(context.Context, string, int) (model.Commits, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.commitReads++
+	return model.Commits{Commits: []model.Commit{{OID: g.head, Headline: "Add a timeout"}}, Total: 1}, nil
 }
 
 func (g *fakePulls) Threads(context.Context, string, int) (model.ReviewThreads, error) {
@@ -252,5 +262,31 @@ func TestWritePullReadsTheThreadsAgain(t *testing.T) {
 	defer g.mu.Unlock()
 	if g.threadReads != 1 {
 		t.Errorf("read %d times", g.threadReads)
+	}
+}
+
+func TestCommitsAreHeldUntilPushedOrOld(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	g := &fakePulls{head: a}
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := New(context.Background(), g, memStoreAt(t), make(pub, 8), sched.New(sched.Options{}), logging.Discard())
+	s.now = c.now
+	ctx := context.Background()
+	for range 2 {
+		if cs, err := s.Commits(ctx, "octo-org/tool", 7, a); err != nil || len(cs.Commits) != 1 || cs.Commits[0].OID != a {
+			t.Fatalf("%+v %v", cs, err)
+		}
+	}
+	if g.commitReads != 1 {
+		t.Errorf("held commits read again: %d", g.commitReads)
+	}
+	// pushed to: the page shows a head the held commits do not end with
+	g.head = b
+	if cs, _ := s.Commits(ctx, "octo-org/tool", 7, b); g.commitReads != 2 || cs.Commits[0].OID != b {
+		t.Errorf("not read again after a push: %d", g.commitReads)
+	}
+	c.add(CommitsTTL)
+	if _, _ = s.Commits(ctx, "octo-org/tool", 7, ""); g.commitReads != 3 {
+		t.Errorf("old commits not read again: %d", g.commitReads)
 	}
 }

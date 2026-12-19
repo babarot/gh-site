@@ -419,3 +419,45 @@ func threaded(w model.Write) bool {
 	}
 	return false
 }
+
+// CommitsTTL is how long a pull request's commits are used before they are
+// read again: their checks change, and a push adds to them.
+const CommitsTTL = time.Minute
+
+type heldCommits struct {
+	c  model.Commits
+	at time.Time
+}
+
+// Commits returns the last commits of a pull request. Those read less than
+// CommitsTTL ago are used, unless head, when given, is not the last of
+// them: the pull request was pushed to since.
+func (s *Syncer) Commits(ctx context.Context, repo string, number int, head string) (model.Commits, error) {
+	key := store.IssueKey(repo, number)
+	s.mu.Lock()
+	h, ok := s.commits[key]
+	s.mu.Unlock()
+	if ok && s.now().Sub(h.at) < CommitsTTL && (head == "" || lastOID(h.c) == head) {
+		return h.c, nil
+	}
+	c, err := s.gh.Commits(ctx, repo, number)
+	if err != nil {
+		return model.Commits{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, old := range s.commits {
+		if s.now().Sub(old.at) >= CommitsTTL {
+			delete(s.commits, k)
+		}
+	}
+	s.commits[key] = heldCommits{c: c, at: s.now()}
+	return c, nil
+}
+
+func lastOID(c model.Commits) string {
+	if len(c.Commits) == 0 {
+		return ""
+	}
+	return c.Commits[len(c.Commits)-1].OID
+}

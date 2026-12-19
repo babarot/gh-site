@@ -1448,3 +1448,26 @@ export interface TurnDelta {
   part?: Part;
   notes?: string[];
 }
+/**
+ * Commit is one commit of a pull request. Checks is the state of its
+ * checks (SUCCESS, FAILURE, PENDING, ...), empty when it has none.
+ */
+export interface Commit {
+  oid: string;
+  headline: string;
+  author: string;
+  /**
+   * At is in RFC 3339.
+   */
+  at: string;
+  url: string;
+  checks?: string;
+}
+/**
+ * Commits are the last commits of a pull request, oldest first, and how
+ * many it has.
+ */
+export interface Commits {
+  commits: Commit[];
+  total: number /* int */;
+}

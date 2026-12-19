@@ -518,3 +518,21 @@ const (
 	OpUnresolve   = "unresolve"   // Target (the thread)
 	OpDiscard     = "discard"     // Target (the pending review)
 )
+
+// Commit is one commit of a pull request: its first line, who wrote it,
+// when, and the state of its checks (SUCCESS, FAILURE, PENDING, ...; empty
+// when it has none).
+type Commit struct {
+	OID, Headline string
+	Author        string
+	At            time.Time
+	URL           string
+	Checks        string
+}
+
+// Commits are the last commits of a pull request, oldest first, and how
+// many it has.
+type Commits struct {
+	Commits []Commit
+	Total   int
+}

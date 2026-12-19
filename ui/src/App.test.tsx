@@ -919,6 +919,22 @@ describe("a pull request", () => {
     expect(rows[1].textContent).toContain("lint");
   });
 
+  it("lists the commits by day, with their checks", async () => {
+    const commit = (oid: string, at: string, checks?: string) => ({ oid, headline: `Commit ${oid.slice(0, 1)}`, author: "octocat", at, url: "", checks });
+    serve(
+      ...base,
+      route("/api/pull", pull()),
+      threads,
+      route("/api/commits", { commits: [commit("1".repeat(40), "2030-01-01T10:00:00Z", "FAILURE"), commit(A, "2030-01-03T10:00:00Z", "SUCCESS")], total: 2 }),
+    );
+    show("/github.com/octo-org/tool/pull/7/commits");
+    expect(await screen.findByText("Commit 1")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: /^Commits on / })).toHaveLength(2);
+    expect(screen.getByLabelText("Checks failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Copy ${A.slice(0, 7)}` })).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
   it("shows the diff file by file, unified or split, with comments on their lines", async () => {
     serve(...base, route("/api/pull", pull()), threads, diff, file);
     show("/github.com/octo-org/tool/pull/7/files");

@@ -158,3 +158,28 @@ func TestDiffRefusesAPathOut(t *testing.T) {
 		t.Errorf("%d requests", g.count())
 	}
 }
+
+func TestCommits(t *testing.T) {
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {
+		_, _ = io.WriteString(w, `{"data":{"repository":{"pullRequest":{"commits":{"totalCount":120,"nodes":[
+{"commit":{"oid":"`+headA+`","messageHeadline":"Add a timeout","committedDate":"2030-01-01T00:00:00Z","url":"https://github.com/octo-org/tool/commit/`+headA+`",
+ "authors":{"nodes":[{"name":"Octo Cat","user":{"login":"octocat"}}]},"statusCheckRollup":{"state":"FAILURE"}}},
+{"commit":{"oid":"`+baseP+`","messageHeadline":"Fix the test","committedDate":"2030-01-02T00:00:00Z","url":"",
+ "authors":{"nodes":[{"name":"Someone","user":null}]},"statusCheckRollup":null}}]}}}}}`)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	cs, err := c.Commits(context.Background(), "octo-org/tool", 7)
+	if err != nil || cs.Total != 120 || len(cs.Commits) != 2 {
+		t.Fatalf("%+v %v", cs, err)
+	}
+	if k := cs.Commits[0]; k.Author != "octocat" || k.Checks != "FAILURE" || k.Headline != "Add a timeout" {
+		t.Errorf("%+v", k)
+	}
+	// no GitHub user: the name in the commit
+	if k := cs.Commits[1]; k.Author != "Someone" || k.Checks != "" {
+		t.Errorf("%+v", k)
+	}
+	if r := parse(t, g.bodies[0]); r.Variables["last"] != float64(MaxCommits) || !strings.Contains(r.Query, "rateLimit") {
+		t.Errorf("%v", r.Variables)
+	}
+}

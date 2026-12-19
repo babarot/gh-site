@@ -491,3 +491,73 @@ func (c *Client) Diff(ctx context.Context, repo, base, head string) ([]diff.File
 	}
 	return diff.Split(b), nil
 }
+
+// MaxCommits is how many of a pull request's commits are read: its last.
+const MaxCommits = 100
+
+const commitsQuery = `query($owner: String!, $name: String!, $number: Int!, $last: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      commits(last: $last) { totalCount nodes { commit {
+        oid messageHeadline committedDate url
+        authors(first: 1) { nodes { name user { login } } }
+        statusCheckRollup { state }
+      } } }
+    }
+  }
+  ` + rateLimitField + `
+}`
+
+// Commits reads the last MaxCommits commits of a pull request.
+func (c *Client) Commits(ctx context.Context, repo string, number int) (model.Commits, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return model.Commits{}, fmt.Errorf("commits: %q is not owner/name", repo)
+	}
+	var resp struct {
+		Repository *struct {
+			PullRequest *struct {
+				Commits struct {
+					TotalCount int
+					Nodes      []struct {
+						Commit struct {
+							Oid, MessageHeadline, URL string
+							CommittedDate             time.Time
+							Authors                   struct {
+								Nodes []struct {
+									Name string
+									User *login
+								}
+							}
+							StatusCheckRollup *struct{ State string }
+						}
+					}
+				}
+			}
+		}
+	}
+	vars := map[string]any{"owner": owner, "name": name, "number": number, "last": MaxCommits}
+	if err := c.query(ctx, commitsQuery, vars, &resp); err != nil {
+		return model.Commits{}, fmt.Errorf("commits of %s#%d: %w", repo, number, err)
+	}
+	if resp.Repository == nil || resp.Repository.PullRequest == nil {
+		return model.Commits{}, fmt.Errorf("commits of %s#%d: %w", repo, number, ErrNotFound)
+	}
+	cs := resp.Repository.PullRequest.Commits
+	out := model.Commits{Commits: []model.Commit{}, Total: cs.TotalCount}
+	for _, n := range cs.Nodes {
+		k := n.Commit
+		cm := model.Commit{OID: k.Oid, Headline: k.MessageHeadline, At: k.CommittedDate, URL: k.URL}
+		if a := k.Authors.Nodes; len(a) > 0 {
+			cm.Author = a[0].User.name()
+			if cm.Author == "" {
+				cm.Author = a[0].Name
+			}
+		}
+		if s := k.StatusCheckRollup; s != nil {
+			cm.Checks = s.State
+		}
+		out.Commits = append(out.Commits, cm)
+	}
+	return out, nil
+}

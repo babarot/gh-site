@@ -1,7 +1,49 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type { About, AboutInfo, Agents, BulkJob, BulkJobs, BulkPlan, BulkRequest, Conversation, Conversations, Counts, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
+import type {
+  About,
+  AboutInfo,
+  Agents,
+  BulkJob,
+  BulkJobs,
+  BulkPlan,
+  BulkRequest,
+  Commits,
+  Conversation,
+  Conversations,
+  Counts,
+  Diff,
+  DiffFile,
+  Error as APIError,
+  Event,
+  Favorites,
+  FoundIssues,
+  Home,
+  Inbox,
+  InboxMark,
+  Issue,
+  IssueWrite,
+  Markdown,
+  Options,
+  Proposals,
+  Pull,
+  PullWrite,
+  RateLimit,
+  RepoLevels,
+  Repos,
+  SearchResult,
+  Session,
+  Source,
+  Statuses,
+  Threads,
+  Timeline,
+  TrustedRepos,
+  Turn,
+  TurnDelta,
+  Viewer,
+  Views,
+} from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -77,6 +119,8 @@ export const api = {
   source: (id: string) => get<Source>(`/api/source?${new URLSearchParams({ id })}`),
   markdown: (repo: string, text: string) => send<Markdown>("POST", "/api/markdown", { repo, text }),
   pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
+  commits: (repo: string, number: number, head: string) =>
+    get<Commits>(`/api/commits?${new URLSearchParams({ repo, number: String(number), head })}`),
   threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
   diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
   inbox: () => get<Inbox>("/api/inbox"),

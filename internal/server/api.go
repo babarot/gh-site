@@ -1093,3 +1093,22 @@ type TurnDelta struct {
 	Part  *Part    `json:"part,omitempty"`
 	Notes []string `json:"notes,omitempty"`
 }
+
+// Commit is one commit of a pull request. Checks is the state of its
+// checks (SUCCESS, FAILURE, PENDING, ...), empty when it has none.
+type Commit struct {
+	OID      string `json:"oid"`
+	Headline string `json:"headline"`
+	Author   string `json:"author"`
+	// At is in RFC 3339.
+	At     string `json:"at"`
+	URL    string `json:"url"`
+	Checks string `json:"checks,omitempty"`
+}
+
+// Commits are the last commits of a pull request, oldest first, and how
+// many it has.
+type Commits struct {
+	Commits []Commit `json:"commits"`
+	Total   int      `json:"total"`
+}

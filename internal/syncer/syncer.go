@@ -40,6 +40,7 @@ type GitHub interface {
 	WritePull(ctx context.Context, repo string, number int, w model.Write) (model.Pull, error)
 	Head(ctx context.Context, repo string, number int) (string, error)
 	Threads(ctx context.Context, repo string, number int) (model.ReviewThreads, error)
+	Commits(ctx context.Context, repo string, number int) (model.Commits, error)
 	Diff(ctx context.Context, repo, base, head string) ([]diff.File, error)
 }
 
@@ -124,6 +125,8 @@ type Syncer struct {
 	options map[string]heldOptions
 	// counts are how many items matched each query, when read.
 	counts map[string]heldCount
+	// commits are pull requests' commits read lately, by IssueKey
+	commits map[string]heldCommits
 }
 
 type call struct {
@@ -134,7 +137,7 @@ type call struct {
 // New returns a Syncer. Reads in the background end when base does.
 func New(base context.Context, gh GitHub, store Store, pub Publisher, s *sched.Scheduler, log *slog.Logger) *Syncer {
 	return &Syncer{gh: gh, store: store, pub: pub, sched: s, log: log, now: time.Now, base: base, flight: map[string]*call{},
-		written: map[string]time.Time{}, options: map[string]heldOptions{}, counts: map[string]heldCount{}}
+		written: map[string]time.Time{}, options: map[string]heldOptions{}, counts: map[string]heldCount{}, commits: map[string]heldCommits{}}
 }
 
 // once runs f for key, unless it runs already: then it waits for that run

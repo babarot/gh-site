@@ -22,6 +22,7 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import { FollowSections } from "./Following";
+import { CommitList } from "./Commits";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -47,7 +48,7 @@ export function pullKey(repo: string, number: number) {
   return ["pull", `${repo}#${number}`] as const;
 }
 
-export type PullTab = "conversation" | "checks" | "files";
+export type PullTab = "conversation" | "commits" | "checks" | "files";
 
 // PullPage is a pull request: its conversation, its checks, or its diff.
 export function PullPage({ tab }: { tab: PullTab }) {
@@ -209,6 +210,9 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
               <NavLink to={base} end className="pull-tab">
                 <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
               </NavLink>
+              <NavLink to={`${base}/commits`} className="pull-tab">
+                <GitCommitIcon size={16} /> Commits <span className="Counter">{p.commits}</span>
+              </NavLink>
               <NavLink to={`${base}/checks`} className="pull-tab">
                 <CheckIcon size={16} /> Checks <span className="Counter">{p.checks.total}</span>
               </NavLink>
@@ -252,6 +256,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
               <PullSide p={p} />
             </div>
           )}
+          {tab === "commits" && <CommitList p={p} />}
           {tab === "checks" && <ChecksList p={p} />}
           {tab === "files" && <DiffView p={p} threads={threads?.threads} pending={threads?.pending} head={diffHead} onHead={setDiffHead} />}
         </article>

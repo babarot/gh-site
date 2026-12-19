@@ -315,6 +315,10 @@ func (b fakeBackend) Pull(_ context.Context, repo string, n int) (syncer.PullVie
 	return syncer.PullView{Pull: p, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}, nil
 }
 
+func (b fakeBackend) Commits(_ context.Context, _ string, _ int, head string) (model.Commits, error) {
+	return model.Commits{Commits: []model.Commit{{OID: head, Headline: "Add a timeout", Author: "octocat", Checks: "SUCCESS"}}, Total: 3}, nil
+}
+
 func (b fakeBackend) Threads(context.Context, string, int) (syncer.ThreadsView, error) {
 	t := model.Thread{ID: "T_1", Path: "main.go", Side: "RIGHT", Line: 3, Review: "R_1", Total: 1,
 		Comments: []model.Event{{ID: "C_1", Kind: "PullRequestReviewComment", Actor: "hubot", BodyHTML: "<p>Why?</p>"}}}

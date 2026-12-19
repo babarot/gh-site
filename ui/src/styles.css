@@ -3207,3 +3207,50 @@ td.diff-empty {
   flex-wrap: wrap;
   gap: 4px;
 }
+
+.commits-day {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fgColor-muted);
+}
+
+.commits > section:first-child .commits-day {
+  margin-top: 0;
+}
+
+.commit-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+}
+
+@media (max-width: 767.98px) {
+  .commit-row {
+    padding: 8px 12px;
+  }
+}
+
+.commit-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.commit-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.commit-meta {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.commit-sha {
+  flex: none;
+}

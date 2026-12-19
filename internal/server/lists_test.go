@@ -96,3 +96,18 @@ func TestStatuses(t *testing.T) {
 		t.Errorf("too many: %d", w.Code)
 	}
 }
+
+func TestCommits(t *testing.T) {
+	s := newServer(nil)
+	s.Backend = fakeBackend{}
+	head := strings.Repeat("a", 40)
+	w := s.do(t, req{target: "/api/commits?repo=octo-org/tool&number=7&head=" + head, cookie: testToken})
+	var c Commits
+	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil || w.Code != 200 || c.Total != 3 || len(c.Commits) != 1 ||
+		c.Commits[0].OID != head || c.Commits[0].Checks != "SUCCESS" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if w := s.do(t, req{target: "/api/commits?repo=octo-org/tool&number=7&head=main", cookie: testToken}); w.Code != http.StatusBadRequest {
+		t.Errorf("a head not a commit: %d", w.Code)
+	}
+}

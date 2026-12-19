@@ -132,6 +132,7 @@ function Shell() {
               <Route path="/github.com/:owner/:name/issues/new" element={<NewIssue />} />
               <Route path="/github.com/:owner/:name/issues/:number" element={<IssuePage />} />
               <Route path="/github.com/:owner/:name/pull/:number" element={<PullPage tab="conversation" />} />
+              <Route path="/github.com/:owner/:name/pull/:number/commits" element={<PullPage tab="commits" />} />
               <Route path="/github.com/:owner/:name/pull/:number/checks" element={<PullPage tab="checks" />} />
               <Route path="/github.com/:owner/:name/pull/:number/files" element={<PullPage tab="files" />} />
               <Route path="/views/:id" element={<ListPage views={vs} login={viewer.data?.login} />} />

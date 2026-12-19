@@ -84,6 +84,32 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// commits is GET /api/commits?repo=&number=&head=: the last commits of
+// a pull request. head, when given, is the commit the page shows; commits
+// held from before it are read again.
+func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
+	repo, n, ok := issueParams(w, r)
+	if !ok {
+		return
+	}
+	head := r.URL.Query().Get("head")
+	if head != "" && !oid.MatchString(head) {
+		fail(w, http.StatusBadRequest, Error{Error: "head is a commit"})
+		return
+	}
+	c, err := s.Backend.Commits(visible(r), repo, n, head)
+	if err != nil {
+		fail(w, notFoundOr(err), Error{Error: err.Error()})
+		return
+	}
+	out := Commits{Commits: []Commit{}, Total: c.Total}
+	for _, k := range c.Commits {
+		out.Commits = append(out.Commits, Commit{OID: k.OID, Headline: k.Headline, Author: k.Author, At: k.At.UTC().Format(time.RFC3339),
+			URL: k.URL, Checks: k.Checks})
+	}
+	writeJSON(w, out)
+}
+
 // diffParams reads ?repo=&number=&head=, where head may be left out for
 // the pull request's own.
 func diffParams(w http.ResponseWriter, r *http.Request) (string, int, string, bool) {
