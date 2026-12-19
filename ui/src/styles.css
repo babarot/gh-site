@@ -3071,7 +3071,9 @@ td.diff-empty {
 }
 
 .step-foot-row > .btn {
+  display: inline-flex;
   flex: 1;
+  align-items: center;
   justify-content: center;
   min-height: 40px;
 }
@@ -3130,6 +3132,12 @@ td.diff-empty {
   display: flex;
   gap: 10px;
   align-items: flex-start;
+  padding: 10px 4px 10px 12px;
+}
+
+.step-sum-row > svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .step-sum-title {
