@@ -27,7 +27,7 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "./api";
 import { dropDraft, readDraft, useDraft } from "./drafts";
@@ -121,6 +121,8 @@ function IssueView({ is }: { is: Issue }) {
       try {
         const next = await api.write({ ...c, repo: it.repo, number: it.number, id: it.id });
         qc.setQueryData(key, next);
+        // made in part: what was made is not to be asked for again
+        if (next.warning) setError(next.warning);
         return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -332,19 +334,40 @@ function EditBody(props: { repo: string; id: string; draftKey: string; body?: bo
 function EditForm(props: { repo: string; draftKey: string; initial: string; busy: boolean; onCancel: () => void; onSave: (text: string) => Promise<unknown> }) {
   const { repo, draftKey, initial, busy, onCancel, onSave } = props;
   const [text, setText] = useDraft(draftKey, initial);
+  const sending = useSending();
+  const save = () => void sending.run(() => onSave(text));
   return (
     <div>
-      <Editor repo={repo} value={text} onChange={setText} onSubmit={() => void onSave(text)} label="Edit" autoFocus rows={10} />
+      <Editor repo={repo} value={text} onChange={setText} onSubmit={save} label="Edit" autoFocus rows={10} readOnly={sending.on} />
       <div className="editor-foot">
-        <button type="button" className="btn btn-sm" onClick={onCancel}>
+        <button type="button" className="btn btn-sm" disabled={sending.on} onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void onSave(text)}>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on} onClick={save}>
           Update
         </button>
       </div>
     </div>
   );
+}
+
+// useSending is whether something is being sent: run sends once, and
+// does nothing while it is sending.
+export function useSending() {
+  const busy = useRef(false);
+  const [on, setOn] = useState(false);
+  const run = async (f: () => Promise<unknown>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setOn(true);
+    try {
+      await f();
+    } finally {
+      busy.current = false;
+      setOn(false);
+    }
+  };
+  return { on, run };
 }
 
 // emoji are the reactions GitHub has, in its order.
@@ -483,9 +506,13 @@ function CommentBox({ is }: { is: Issue }) {
   const [text, setText, drop] = useDraft(key);
   const [menu, setMenu] = useState(false);
   const [dup, setDup] = useState(false);
-  const send = async (c: Change) => {
-    if (await run(text.trim() ? { ...c, body: text } : c)) drop();
-  };
+  const sending = useSending();
+  // the text is held as it is while it is sent, so what is dropped after is
+  // what was sent
+  const send = (c: Change) =>
+    sending.run(async () => {
+      if (await run(text.trim() ? { ...c, body: text } : c)) drop();
+    });
   const open = it.state === "OPEN";
   const closeAs = (reason: string, label: string, sub: string, Icon: typeof SkipIcon) => (
     <button
@@ -508,12 +535,19 @@ function CommentBox({ is }: { is: Issue }) {
   );
   return (
     <div className="comment-box">
-      <Editor repo={it.repo} value={text} onChange={setText} label="Comment" onSubmit={() => text.trim() && void send({ op: "comment" })} />
+      <Editor
+        repo={it.repo}
+        value={text}
+        onChange={setText}
+        label="Comment"
+        readOnly={sending.on}
+        onSubmit={() => text.trim() && void send({ op: "comment" })}
+      />
       <div className="editor-foot">
         {open && is.can.close && (
           <span className="close-menu">
             <span className="BtnGroup">
-              <button type="button" className="btn btn-sm BtnGroup-item" disabled={busy} onClick={() => void send({ op: "close", reason: "COMPLETED" })}>
+              <button type="button" className="btn btn-sm BtnGroup-item" disabled={busy || sending.on} onClick={() => void send({ op: "close", reason: "COMPLETED" })}>
                 <IssueClosedIcon className="color-fg-done" /> {text.trim() ? "Close with comment" : "Close issue"}
               </button>
               <button type="button" className="btn btn-sm BtnGroup-item" aria-label="More ways to close" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
@@ -539,11 +573,11 @@ function CommentBox({ is }: { is: Issue }) {
           </span>
         )}
         {!open && is.can.reopen && (
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void send({ op: "reopen" })}>
+          <button type="button" className="btn btn-sm" disabled={busy || sending.on} onClick={() => void send({ op: "reopen" })}>
             <IssueReopenedIcon className="color-fg-open" /> {text.trim() ? "Reopen with comment" : "Reopen issue"}
           </button>
         )}
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()} onClick={() => void send({ op: "comment" })}>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on || !text.trim()} onClick={() => void send({ op: "comment" })}>
           Comment
         </button>
       </div>

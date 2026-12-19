@@ -556,4 +556,39 @@ describe("an issue", () => {
     await vi.waitFor(() => expect(calls.some((u) => u.pathname === "/api/issue")).toBe(true));
     expect(screen.getByRole("heading", { name: /Docs are out of date/ })).toBeTruthy();
   });
+
+  it("sends a comment once, however often it is asked", async () => {
+    let answer: (v: Response) => void = () => {};
+    serve(...base, route("/api/issue", issue()));
+    const fetched = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).startsWith("/api/write")) {
+        sent.push({ method: "POST", path: "/api/write", body: JSON.parse(String(init?.body)) });
+        return new Promise<Response>((r) => (answer = r));
+      }
+      return fetched(input, init);
+    });
+    show("/github.com/octo-org/tool/issues/12");
+    const box = await screen.findByRole("textbox", { name: "Comment" });
+    fireEvent.change(box, { target: { value: "Once." } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await vi.waitFor(() => expect(sent.length).toBe(1));
+    expect((box as HTMLTextAreaElement).readOnly).toBe(true);
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    await act(async () => {});
+    expect(sent.length).toBe(1);
+    await act(async () => answer(new Response(JSON.stringify(issue()), { status: 200, headers: { "Content-Type": "application/json" } })));
+    await vi.waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
+  });
+
+  it("says what of a write was not made, and drops what was", async () => {
+    serve(...base, route("/api/issue", issue()), write(() => ({ warning: "write reopen: the issue could not be reopened" })));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "Back again." } });
+    fireEvent.click(screen.getByRole("button", { name: /Reopen with comment/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be reopened");
+    expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("");
+  });
 });

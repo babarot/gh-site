@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -23,6 +24,8 @@ type IssueView struct {
 	// Refreshing is true while it is read again; an issue event tells when
 	// it was.
 	Refreshing bool
+	// Warning says what of a write was not made, when some of it was.
+	Warning string
 }
 
 // Issue returns the issue repo#number. One held is returned at once, and
@@ -133,7 +136,25 @@ func (s *Syncer) Write(ctx context.Context, repo string, number int, w model.Wri
 		key = w.Repo
 	}
 	is, err := s.gh.Write(ctx, repo, number, w)
-	if err != nil {
+	var warning string
+	if part, ok := errors.AsType[*github.PartError](err); ok {
+		// Some of it was made: it is shown as made, with what was not
+		s.log.Warn("issue write made in part", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
+		warning = part.Error()
+		if part.Unread {
+			v := IssueView{Issue: is, FetchedAt: s.now(), Warning: warning}
+			if is.ID == "" {
+				held, at, ok, herr := s.store.Issue(store.IssueKey(repo, number))
+				if herr != nil || !ok {
+					return IssueView{}, err
+				}
+				v.Issue, v.FetchedAt = held, at
+			}
+			// what is shown is not what GitHub has now: read it when asked
+			s.pub.Publish(ChangedIssue, store.IssueKey(v.Issue.Repo, v.Issue.Number))
+			return v, nil
+		}
+	} else if err != nil {
 		s.log.Warn("issue write", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
 		return IssueView{}, err
 	}
@@ -161,7 +182,7 @@ func (s *Syncer) Write(ctx context.Context, repo string, number int, w model.Wri
 	for _, l := range lists {
 		s.pub.Publish(ChangedList, l)
 	}
-	return IssueView{Issue: is, FetchedAt: at}, nil
+	return IssueView{Issue: is, FetchedAt: at, Warning: warning}, nil
 }
 
 // OptionsTTL is how long the options of a picker are used before they are

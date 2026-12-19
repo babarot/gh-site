@@ -2,11 +2,13 @@ package syncer
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/store"
@@ -183,5 +185,29 @@ func TestOptionsAreHeldAWhile(t *testing.T) {
 	c.add(OptionsTTL)
 	if _, _ = s.Options(context.Background(), "octo-org/tool", "labels", ""); g.opts != 2 {
 		t.Errorf("not read again: %d", g.opts)
+	}
+}
+
+type fakePart struct{ fakeWrites }
+
+func (g *fakePart) Write(_ context.Context, repo string, _ int, _ model.Write) (model.Issue, error) {
+	is := model.Issue{Item: model.Item{ID: "I_40", Repo: repo, Number: 40, Title: "New"}}
+	return is, &github.PartError{Err: errors.New("created, but could not read it after"), Unread: true}
+}
+
+func TestWriteMadeButUnreadIsShownNotKept(t *testing.T) {
+	g := &fakePart{}
+	p := make(pubKeys, 8)
+	s, _ := newListSyncer(t, nil, p, logging.Discard())
+	s.gh = g
+	v, err := s.Write(context.Background(), "octo-org/tool", 0, model.Write{Op: model.OpCreate, Repo: "octo-org/tool", Title: "New"})
+	if err != nil || v.Issue.Number != 40 || v.Warning == "" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if _, _, ok, _ := s.store.Issue("octo-org/tool#40"); ok {
+		t.Error("an issue not read was kept")
+	}
+	if k := <-p; k != [2]string{ChangedIssue, "octo-org/tool#40"} {
+		t.Errorf("told %v", k)
 	}
 }

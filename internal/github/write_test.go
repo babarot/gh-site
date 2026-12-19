@@ -199,3 +199,58 @@ func TestOptions(t *testing.T) {
 		t.Errorf("%+v %v", opts, err)
 	}
 }
+
+func TestWriteMadeInPart(t *testing.T) {
+	// the comment was made, the close refused: asking again would comment
+	// twice, so the write is told as made in part
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"data":{"m0":{"clientMutationId":null},"m1":null},"errors":[{"type":"FORBIDDEN","path":["m1"],"message":"no"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, issueJSON)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	is, err := c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpClose, ID: "I_1", Body: "Stale.", Reason: "COMPLETED"})
+	part, ok := errors.AsType[*PartError](err)
+	if !ok || part.Unread || is.Number != 12 || g.count() != 2 {
+		t.Fatalf("%v, issue %d, after %d requests", err, is.Number, g.count())
+	}
+}
+
+func TestWriteRefusedBeforeItRan(t *testing.T) {
+	// GitHub checks the scopes before it runs anything: no answer, no write
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {
+		_, _ = io.WriteString(w, `{"data":null,"errors":[{"type":"INSUFFICIENT_SCOPES","path":["m0","issue","projectItems"],"message":"no"}]}`)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	_, err := c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpComment, ID: "I_1", Body: "Hi."})
+	if err == nil || g.count() != 1 {
+		t.Fatalf("%v after %d requests", err, g.count())
+	}
+	if _, ok := errors.AsType[*PartError](err); ok {
+		t.Error("told as made in part")
+	}
+}
+
+func TestCreatedThoughItCouldNotBeRead(t *testing.T) {
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		switch n {
+		case 1:
+			_, _ = io.WriteString(w, `{"data":{"repository":{"id":"R_1"}}}`)
+		case 2:
+			_, _ = io.WriteString(w, `{"data":{"m0":{"issue":{"id":"I_40","number":40,"title":"New","repository":{"nameWithOwner":"octo-org/tool"}}}}}`)
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	is, err := c.Write(context.Background(), "octo-org/tool", 0, model.Write{Op: model.OpCreate, Repo: "octo-org/tool", Title: "New"})
+	part, ok := errors.AsType[*PartError](err)
+	if !ok || !part.Unread || is.Number != 40 || is.ID != "I_40" {
+		t.Fatalf("%+v %v", is.Item, err)
+	}
+	if n := strings.Count(strings.Join(g.bodies, ""), "createIssue"); n != 1 {
+		t.Errorf("created %d times", n)
+	}
+}

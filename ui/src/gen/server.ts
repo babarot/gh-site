@@ -541,6 +541,11 @@ export interface Issue {
    * it was.
    */
   refreshing: boolean;
+  /**
+   * Warning is set in the answer to a write of which only some was made:
+   * what was not. The rest is not to be asked for again.
+   */
+  warning?: string;
 }
 /**
  * IssueWrite is POST /api/write: a change to the issue repo#number, or a

@@ -202,29 +202,67 @@ func (c *Client) Write(ctx context.Context, repo string, number int, w model.Wri
 	var data map[string]json.RawMessage
 	err := c.mutate(ctx, m.document(projects), m.vars, &data)
 	if err != nil {
-		switch {
-		case w.Op == model.OpAddProject || w.Op == model.OpSetField:
-			if scopesShort(err) {
-				return model.Issue{}, ErrNoProjectScope
-			}
-		case projects && onlyProjectsRefused(err):
-			// The change was made; only its answer's Projects were
+		if (w.Op == model.OpAddProject || w.Op == model.OpSetField) && scopesShort(err) && !made(data, 0) {
+			return model.Issue{}, ErrNoProjectScope
+		}
+		err = fmt.Errorf("write %s to %s#%d: %w", w.Op, repo, number, err)
+		// A field with an answer was made: GitHub runs the fields in
+		// order, and one refused leaves its answer null
+		some := false
+		for i := range m.fields {
+			some = some || made(data, i)
+		}
+		if !some {
+			return model.Issue{}, err
+		}
+		last := made(data, len(m.fields)-1)
+		if projects && last && onlyProjectsRefused(err) {
+			// Every change was made; only the answer's Projects were
 			// refused. The issue is read without them.
 			c.mu.Lock()
 			c.noProjects = c.now()
 			c.mu.Unlock()
-			return c.Issue(ctx, repo, number)
+			err = nil
 		}
-		return model.Issue{}, fmt.Errorf("write %s to %s#%d: %w", w.Op, repo, number, err)
+		is, rerr := c.Issue(ctx, repo, number)
+		if err == nil && rerr == nil {
+			return is, nil
+		}
+		if err == nil {
+			err = fmt.Errorf("write %s to %s#%d was made, but the issue could not be read after: %w", w.Op, repo, number, rerr)
+		}
+		return is, &PartError{Err: err, Unread: rerr != nil}
 	}
 	if m.path == nil {
-		return c.Issue(ctx, repo, number)
+		is, rerr := c.Issue(ctx, repo, number)
+		if rerr != nil {
+			return is, &PartError{Err: fmt.Errorf("write %s to %s#%d was made, but the issue could not be read after: %w", w.Op, repo, number, rerr), Unread: true}
+		}
+		return is, nil
 	}
 	n, err := dig(data[fmt.Sprintf("m%d", len(m.fields)-1)], m.path)
 	if err != nil {
 		return model.Issue{}, fmt.Errorf("write %s to %s#%d: %w", w.Op, repo, number, err)
 	}
 	return c.issue(n, projects), nil
+}
+
+// PartError is a write of which some was made: what was asked for in its
+// first fields, and not the rest. Issue is read after, so the page shows
+// what was made; Unread is set when that read failed too. Asking again for
+// the whole change would make again what was made.
+type PartError struct {
+	Err    error
+	Unread bool
+}
+
+func (e *PartError) Error() string { return e.Err.Error() }
+func (e *PartError) Unwrap() error { return e.Err }
+
+// made says whether field i of a mutation has an answer: it was made.
+func made(data map[string]json.RawMessage, i int) bool {
+	raw := bytes.TrimSpace(data[fmt.Sprintf("m%d", i)])
+	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
 }
 
 // nullable is nil for an empty ID, which clears the field it is given to.
@@ -307,18 +345,33 @@ func (c *Client) create(ctx context.Context, w model.Write) (model.Issue, error)
 	if w.Parent != "" {
 		args += `, parentIssueId: ` + m.v("parent", "ID", w.Parent)
 	}
-	m.add(`createIssue(input: {` + args + `}) { issue { number } }`)
+	m.add(`createIssue(input: {` + args + `}) { issue { id number title repository { nameWithOwner } } }`)
 	q := "mutation(" + strings.Join(m.decls, ", ") + ") {\n  " + strings.Join(m.fields, "\n  ") + "\n}"
 	var resp struct {
-		M0 struct{ Issue *struct{ Number int } }
+		M0 *struct {
+			Issue *struct {
+				ID, Title  string
+				Number     int
+				Repository struct{ NameWithOwner string }
+			}
+		}
 	}
-	if err := c.mutate(ctx, q, m.vars, &resp); err != nil {
+	err = c.mutate(ctx, q, m.vars, &resp)
+	if resp.M0 == nil || resp.M0.Issue == nil {
+		if err == nil {
+			err = errors.New("the answer has no issue")
+		}
 		return model.Issue{}, fmt.Errorf("create an issue in %s: %w", w.Repo, err)
 	}
-	if resp.M0.Issue == nil {
-		return model.Issue{}, fmt.Errorf("create an issue in %s: the answer has no issue", w.Repo)
+	// It was made, whatever else GitHub said: asking again would make
+	// another
+	n := resp.M0.Issue
+	is, rerr := c.Issue(ctx, n.Repository.NameWithOwner, n.Number)
+	if rerr != nil {
+		is = model.Issue{Item: model.Item{ID: n.ID, Repo: n.Repository.NameWithOwner, Number: n.Number, Title: n.Title, State: model.StateOpen}}
+		return is, &PartError{Err: fmt.Errorf("created %s#%d, but could not read it after: %w", is.Repo, is.Number, rerr), Unread: true}
 	}
-	return c.Issue(ctx, w.Repo, resp.M0.Issue.Number)
+	return is, nil
 }
 
 func (c *Client) repoID(ctx context.Context, repo string) (string, error) {

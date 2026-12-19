@@ -14,8 +14,10 @@ export function Editor(props: {
   placeholder?: string;
   autoFocus?: boolean;
   rows?: number;
+  // readOnly holds the text as it is while it is sent
+  readOnly?: boolean;
 }) {
-  const { repo, value, onChange, onSubmit, label, placeholder, autoFocus, rows = 6 } = props;
+  const { repo, value, onChange, onSubmit, label, placeholder, autoFocus, rows = 6, readOnly } = props;
   const [tab, setTab] = useState<"write" | "preview">("write");
   const preview = useQuery({
     queryKey: ["markdown", repo, value],
@@ -41,9 +43,10 @@ export function Editor(props: {
           value={value}
           rows={rows}
           autoFocus={autoFocus}
+          readOnly={readOnly}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit) {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit && !readOnly) {
               e.preventDefault();
               onSubmit();
             }

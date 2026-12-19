@@ -382,6 +382,9 @@ type Issue struct {
 	// Refreshing is true while it is read again; an issue event tells when
 	// it was.
 	Refreshing bool `json:"refreshing"`
+	// Warning is set in the answer to a write of which only some was made:
+	// what was not. The rest is not to be asked for again.
+	Warning string `json:"warning,omitempty"`
 }
 
 // IssueWrite is POST /api/write: a change to the issue repo#number, or a
