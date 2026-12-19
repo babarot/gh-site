@@ -35,8 +35,9 @@ type Review = {
 
 type Side = "LEFT" | "RIGHT";
 
-// Selection is the lines a comment is being written on: one, or a range.
-type Selection = { path: string; side: Side; start: number; end: number };
+// Selection is the lines a comment is being written on: one, or a range,
+// of the diff at head.
+type Selection = { head: string; path: string; side: Side; start: number; end: number };
 
 const ReviewContext = createContext<Review | null>(null);
 
@@ -63,14 +64,15 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
   // a range is made by a second line on the same side of the same file
   const pick = (path: string, side: Side, line: number) =>
     setSel((s) =>
-      s && s.path === path && s.side === side && s.start === s.end && line !== s.start
-        ? { path, side, start: Math.min(s.start, line), end: Math.max(s.start, line) }
-        : { path, side, start: line, end: line },
+      s && s.head === head && s.path === path && s.side === side && s.start === s.end && line !== s.start
+        ? { head, path, side, start: Math.min(s.start, line), end: Math.max(s.start, line) }
+        : { head, path, side, start: line, end: line },
     );
   // GitHub puts a comment on the lines of the head, whatever commit its
   // review is of: the lines of an older diff are not commented on
   const canComment = head === p.headOid;
-  const review: Review = { pending, canComment, head, repo: it.repo, number: it.number, sel, pick, close: () => setSel(null) };
+  // lines chosen on another commit's diff are not those of this one
+  const review: Review = { pending, canComment, head, repo: it.repo, number: it.number, sel: sel?.head === head ? sel : null, pick, close: () => setSel(null) };
   const [view, setView] = useState<View>(readView);
   const diff = useQuery({
     queryKey: ["diff", `${it.repo}#${it.number}`, head],
@@ -536,7 +538,8 @@ function ThreadTools({ t, draft }: { t: Thread; draft: boolean }) {
 function LineForm({ path, sel, lines }: { path: string; sel: Selection; lines: string[] | null }) {
   const review = useContext(ReviewContext)!;
   const { run, busy } = useWrites();
-  const key = `line:${review.repo}#${review.number}:${path}:${sel.side}:${sel.start}-${sel.end}`;
+  // a draft is of the lines of one commit
+  const key = `line:${review.repo}#${review.number}:${sel.head}:${path}:${sel.side}:${sel.start}-${sel.end}`;
   const [text, setText] = useDraft(key);
   const sending = useSending();
   const range = sel.start < sel.end;
@@ -547,8 +550,8 @@ function LineForm({ path, sel, lines }: { path: string; sel: Selection; lines: s
       const next = await run({
         op: "thread",
         review: review.pending?.id,
-        // sent only while the head is still this diff's
-        head: review.head,
+        // sent only while the head is still the commit of the lines chosen
+        head: sel.head,
         path,
         line: sel.end,
         side: sel.side,

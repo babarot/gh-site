@@ -893,6 +893,12 @@ describe("a pull request", () => {
     expect(await screen.findByText(/Lines are commented on in the new diff/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Comment on lines" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Comment on new line/ })).toBeNull();
+    // the lines chosen and the text written were of the old commit's diff
+    fireEvent.click(screen.getByRole("button", { name: /Show the new diff/ }));
+    expect(await screen.findByText(`// at ${B.slice(0, 7)}`)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Comment on lines" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on new line 1" }));
+    expect((screen.getByRole("textbox", { name: "Comment on lines" }) as HTMLTextAreaElement).value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Discard…" }));
     fireEvent.click(screen.getByRole("button", { name: "Discard it" }));
     await vi.waitFor(() => expect(pullWrites()).toEqual([expect.objectContaining({ op: "discard", target: "PRR_1" })]));
