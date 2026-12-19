@@ -64,7 +64,7 @@ export function Home({ login }: { login?: string }) {
   return (
     <div className="home">
       <div className="home-head">
-        <h2 className="f3 text-normal flex-auto">Home</h2>
+        <h2 className="f3 flex-auto">Home</h2>
         {fresh.length > 0 && !editing && (
           <button className="btn btn-sm" type="button" disabled={mark.isPending} onClick={() => mark.mutate({ op: "read", ids: fresh.slice(0, 100) })}>
             <CheckIcon /> Mark all as read

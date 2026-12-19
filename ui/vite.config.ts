@@ -18,24 +18,28 @@ export default defineConfig({
     // The page and the API it calls are on this server, so no other origin
     // needs it. Vite's default lets any localhost page read it.
     cors: false,
-    proxy: {
-      "/api": {
-        target: API,
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on("proxyReq", (req) => {
-            if (token) req.setHeader("Cookie", `gh_site_${apiPort}=${token}`);
-          });
-          // Before the server has started, or while it starts again after a
-          // Go change, the page is told so, not given a bare 500.
-          proxy.on("error", (_err, _req, res) => {
-            if (!("writeHead" in res) || res.headersSent) return;
-            res.writeHead(503, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ error: `gh-site is not answering at ${API}` }));
-          });
+    // GitHub's images come through the server's /proxy, as the API does
+    proxy: Object.fromEntries(
+      ["/api", "/proxy"].map((path) => [
+        path,
+        {
+          target: API,
+          changeOrigin: true,
+          configure: (proxy) => {
+            proxy.on("proxyReq", (req) => {
+              if (token) req.setHeader("Cookie", `gh_site_${apiPort}=${token}`);
+            });
+            // Before the server has started, or while it starts again after a
+            // Go change, the page is told so, not given a bare 500.
+            proxy.on("error", (_err, _req, res) => {
+              if (!("writeHead" in res) || res.headersSent) return;
+              res.writeHead(503, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ error: `gh-site is not answering at ${API}` }));
+            });
+          },
         },
-      },
-    },
+      ]),
+    ),
   },
   test: { environment: "happy-dom", globals: true, setupFiles: ["src/test/setup.ts"] },
 });

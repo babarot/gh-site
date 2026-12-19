@@ -25,7 +25,7 @@ export function ProposalsPage() {
   const list = proposals.data?.proposals ?? [];
   return (
     <div className="proposals">
-      <h2 className="f3 text-normal mb-1">Proposals</h2>
+      <h2 className="f3 mb-1">Proposals</h2>
       <p className="f6 color-fg-muted mt-0">
         Changes an AI proposed through <code>gh site mcp</code>. Nothing is changed until you review one and run it.
       </p>

@@ -13,6 +13,7 @@ import {
   SkipIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { Avatar } from "./Avatar";
 import { Link } from "react-router";
 import type { Item, PRStatus, Row } from "./gen/server";
 import { ago } from "./time";
@@ -113,7 +114,10 @@ function CompactRow({ it, status, unread }: { it: Item; status?: PRStatus; unrea
         {it.title}
       </ItemLink>
       <div className="crow-meta">
-        <span className="crow-author">{it.author}</span>
+        <span className="crow-who">
+          <Avatar login={it.author} size={16} />
+          <span className="crow-author">{it.author}</span>
+        </span>
         {it.pr && open && status?.checks && (
           <span className={checkWords[status.checks]?.[1]}>
             <Checks status={status} /> CI

@@ -31,6 +31,7 @@ import {
   UnlockIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -280,6 +281,7 @@ export function Comment(props: {
   return (
     <div className="tl-comment" id={body ? undefined : id}>
       <div className="tl-comment-head">
+        <Avatar login={actor} />
         <b>{actor || "ghost"}</b>
         <span className="color-fg-muted">commented {ago(at)}</span>
         {edited && <span className="color-fg-muted">· edited</span>}
@@ -733,7 +735,7 @@ export function EventRow({ e }: { e: IssueEvent }) {
         <Icon size={16} />
       </span>
       <div className="tl-event-text">
-        <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
+        <Avatar login={e.actor} size={16} /> <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
       </div>
     </div>
   );
@@ -797,7 +799,15 @@ function Side({ is }: { is: Issue }) {
             onClose={close}
           />
         )}
-        {it.assignees.length ? it.assignees.map((a) => <div key={a}>{a}</div>) : <span className="color-fg-muted">No one assigned</span>}
+        {it.assignees.length ? (
+          it.assignees.map((a) => (
+            <div key={a} className="side-person">
+              <Avatar login={a} /> {a}
+            </div>
+          ))
+        ) : (
+          <span className="color-fg-muted">No one assigned</span>
+        )}
       </SideSection>
       <SideSection title="Labels" onEdit={is.can.label ? toggle("labels") : undefined} editing={open === "labels"}>
         {open === "labels" && (

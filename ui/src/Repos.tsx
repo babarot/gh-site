@@ -47,7 +47,7 @@ export function Repos({ login }: { login?: string }) {
     : [];
   return (
     <div className="repos">
-      <h2 className="f3 text-normal mb-2">Repositories</h2>
+      <h2 className="f3 mb-2">Repositories</h2>
       <div className="repos-find">
         <SearchIcon className="hsearch-icon" />
         <input

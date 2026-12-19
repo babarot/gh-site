@@ -2653,7 +2653,7 @@ td.diff-empty {
 }
 
 .crow-author {
-  display: block !important;
+  display: block;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3157,4 +3157,32 @@ td.diff-empty {
   .obo-text {
     display: none;
   }
+}
+
+/* a person's picture, or the first letter of the login */
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  object-fit: cover;
+  background: var(--bgColor-neutral-muted);
+  border-radius: 50%;
+}
+
+.avatar-letter {
+  font-weight: 600;
+  color: var(--fgColor-muted);
+}
+
+.side-person {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.tl-comment-head .avatar {
+  margin-right: 2px;
 }

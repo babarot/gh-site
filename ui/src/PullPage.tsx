@@ -21,6 +21,7 @@ import {
   XCircleFillIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
@@ -440,7 +441,7 @@ function Review({ e, threads }: { e: IssueEvent; threads: Thread[] }) {
           <Icon size={16} />
         </span>
         <div className="tl-event-text">
-          <b>{e.actor || "ghost"}</b> {words} <span className="color-fg-muted">{ago(e.at)}</span>
+          <Avatar login={e.actor} size={16} /> <b>{e.actor || "ghost"}</b> {words} <span className="color-fg-muted">{ago(e.at)}</span>
         </div>
       </div>
       {(e.bodyHTML || threads.length > 0) && (
@@ -747,7 +748,8 @@ function PullSide({ p }: { p: Pull }) {
           <p className="color-fg-muted f6 m-0">No reviews</p>
         ) : (
           p.reviewers.map((r) => (
-            <div key={`${r.team}-${r.login}`} className="d-flex">
+            <div key={`${r.team}-${r.login}`} className="d-flex side-person">
+              {!r.team && <Avatar login={r.login} />}
               <span className="flex-auto">{r.team ? `@${it.repo.split("/")[0]}/${r.login}` : r.login}</span>
               {reviewerIcons[r.state]}
             </div>
@@ -768,7 +770,11 @@ function PullSide({ p }: { p: Pull }) {
         {(it.assignees ?? []).length === 0 ? (
           <p className="color-fg-muted f6 m-0">No one assigned</p>
         ) : (
-          it.assignees.map((a) => <div key={a}>{a}</div>)
+          it.assignees.map((a) => (
+            <div key={a} className="side-person">
+              <Avatar login={a} /> {a}
+            </div>
+          ))
         )}
       </SideSection>
       <SideSection title="Labels" onEdit={p.can.label ? toggle("labels") : undefined} editing={open === "labels"}>

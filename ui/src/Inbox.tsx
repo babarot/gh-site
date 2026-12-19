@@ -77,7 +77,7 @@ export function Inbox({ login }: { login?: string }) {
   const titles = new Map(all.map((n) => [n.id, n.title]));
   return (
     <div className="inbox">
-      <h2 className="f3 text-normal mb-1">Inbox</h2>
+      <h2 className="f3 mb-1">Inbox</h2>
       <p className="f6 color-fg-muted mt-0">Notifications from GitHub. Done takes one out of here; opening one in gh-site marks it read.</p>
       {mark.isError && (
         <div className="flash flash-error mb-3" role="alert">
