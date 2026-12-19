@@ -3195,6 +3195,7 @@ td.diff-empty {
 }
 
 /* the open bell's sheet comes above the bars of one by one */
+.hdr:has(.hdr-menu > [aria-expanded="true"]),
 .hdr:has(.hdr-bell > [aria-expanded="true"]) {
   z-index: 40;
 }
@@ -3437,4 +3438,63 @@ td.diff-empty {
 
 .detail-bar .review-more {
   display: none;
+}
+
+.hdr-narrow {
+  gap: 4px;
+}
+
+.hdr-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hdr-narrow > .btn-octicon:first-child + .hdr-title {
+  margin-left: 4px;
+}
+
+.hdr-ai-icon.selected {
+  color: var(--fgColor-accent);
+}
+
+.hdr-menu {
+  position: relative;
+}
+
+.hdr-menu-search {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.hdr-menu-search .hsearch-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  color: var(--fgColor-muted);
+  transform: translateY(-50%);
+}
+
+.hdr-menu-search input {
+  width: 100%;
+  padding-left: 32px;
+  font-size: 16px;
+}
+
+.hdr-menu-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+  margin: 0;
+  font-weight: 400;
+}
+
+.hdr-menu-row .form-select {
+  max-width: 60%;
 }

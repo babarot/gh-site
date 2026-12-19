@@ -110,7 +110,7 @@ function Shell() {
   const item = itemPage.test(location.pathname);
   return (
     <>
-      <Header viewer={viewer.data ?? null} limit={limit.data ?? null} ai={ai} onAI={() => setAI(!ai)} />
+      <Header viewer={viewer.data ?? null} limit={limit.data ?? null} views={vs} ai={ai} onAI={() => setAI(!ai)} />
       <div className={`wrap${ai ? " wrap-ai" : ""}`}>
         {/* an issue or a pull request takes the width: the views are a step back */}
         {!item && <Sidebar views={vs} login={viewer.data?.login} />}

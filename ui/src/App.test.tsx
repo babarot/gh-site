@@ -953,6 +953,21 @@ describe("a pull request", () => {
     expect(localStorage.getItem("gh-site:diff-view")).toBe("split");
   });
 
+  it("names the page in a phone's header, and keeps the scope and the search in its menu", async () => {
+    media.add("(max-width: 767.98px)");
+    serve(...base, route("/api/pull", pull()), threads, search);
+    show("/github.com/octo-org/tool/pull/7");
+    expect(await screen.findByText("octo-org/tool #7")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Scope" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.getByRole("combobox", { name: "Scope" })).toBeTruthy();
+    const field = screen.getByRole("searchbox", { name: "Search issues and pull requests" });
+    fireEvent.change(field, { target: { value: "is:open label:bug" } });
+    fireEvent.submit(field.closest("form")!);
+    expect(await screen.findByText("is:open label:bug", { selector: ".hdr-title" })).toBeTruthy();
+  });
+
   it("folds the side and keeps Comment, Review and Merge at the bottom of a phone", async () => {
     media.add("(max-width: 767.98px)");
     serve(...base, route("/api/pull", pull()), threads);

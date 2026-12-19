@@ -2,13 +2,19 @@ import { CopilotIcon, GearIcon, MarkGithubIcon, SearchIcon } from "@primer/octic
 import { useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import type { RateLimit, Viewer } from "./gen/server";
+import type { RateLimit, View, Viewer } from "./gen/server";
+import { useNarrow } from "./Narrow";
+import { NarrowHeader } from "./NarrowHeader";
 import { AboutPane } from "./About";
 import { Bell } from "./Bell";
 import { RateLimitBadge } from "./RateLimitBadge";
 import { scopeLabel, useScope } from "./scope";
 
-export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; limit: RateLimit | null; ai: boolean; onAI: () => void }) {
+export function Header(props: { viewer: Viewer | null; limit: RateLimit | null; views: View[]; ai: boolean; onAI: () => void }) {
+  return useNarrow() ? <NarrowHeader {...props} /> : <WideHeader {...props} />;
+}
+
+function WideHeader({ viewer, limit, ai, onAI }: { viewer: Viewer | null; limit: RateLimit | null; ai: boolean; onAI: () => void }) {
   const [scope, setScope] = useScope();
   const [params] = useSearchParams();
   const navigate = useNavigate();
