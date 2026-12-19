@@ -693,6 +693,9 @@ type Reviewer struct {
 	Login string `json:"login"`
 	Team  bool   `json:"team,omitempty"`
 	State string `json:"state"`
+	// AvatarURL is a team's picture, on GitHub's host for them; a person's
+	// is found by the login
+	AvatarURL string `json:"avatarUrl,omitempty"`
 }
 
 // Threads is GET /api/threads?repo=&number=: the review threads of a pull

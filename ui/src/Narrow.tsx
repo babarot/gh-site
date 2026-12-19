@@ -28,7 +28,7 @@ export function useNarrow(): boolean {
 // folded above it, saying in one line what it has.
 // A reviewer is a person by login, or a team by its full name, owner/slug:
 // a team has no avatar of its own, and its slug alone would name a user.
-export type FoldReviewer = { name: string; team?: boolean };
+export type FoldReviewer = { name: string; team?: boolean; avatarUrl?: string };
 
 export function SideFold(props: { labels: Label[]; assignees: string[]; reviewers?: FoldReviewer[]; children: React.ReactNode }) {
   const { labels, assignees, reviewers = [] } = props;
@@ -58,7 +58,11 @@ export function SideFold(props: { labels: Label[]; assignees: string[]; reviewer
           <span className="side-fold-people" aria-label={`Reviewers ${reviewers.map((r) => (r.team ? `@${r.name}` : r.name)).join(", ")}`}>
             <EyeIcon size={14} className="color-fg-muted" />
             {reviewers.map((r) =>
-              r.team ? (
+              r.team && r.avatarUrl ? (
+                <span key={`team-${r.name}`} title={`@${r.name}`}>
+                  <Avatar login={r.name} src={r.avatarUrl} size={20} />
+                </span>
+              ) : r.team ? (
                 <span key={`team-${r.name}`} className="avatar avatar-letter" style={{ width: 20, height: 20 }} title={`@${r.name}`}>
                   <PeopleIcon size={12} />
                 </span>

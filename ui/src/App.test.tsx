@@ -986,6 +986,17 @@ describe("a pull request", () => {
     expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Comment", "Review changes", "Merge"]);
   });
 
+  it("shows a team reviewer by the picture GitHub gives for it", async () => {
+    media.add("(max-width: 767.98px)");
+    const url = "https://avatars.githubusercontent.com/t/1?s=80&v=4";
+    const p = pull();
+    serve(...base, route("/api/pull", { ...p, reviewers: [{ login: "core", team: true, state: "REQUESTED", avatarUrl: url }] }), threads);
+    show("/github.com/octo-org/tool/pull/7");
+    const fold = (await screen.findByText("Reviewers", { selector: "h3 span" })).closest("details")!;
+    const team = fold.querySelector('summary [title="@octo-org/core"] img')!;
+    expect(new URLSearchParams(team.getAttribute("src")!.split("?")[1]).get("u")).toBe(url);
+  });
+
   it("marks files viewed on GitHub, folds them and counts them", async () => {
     serve(
       ...base,

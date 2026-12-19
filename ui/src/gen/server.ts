@@ -939,6 +939,11 @@ export interface Reviewer {
   login: string;
   team?: boolean;
   state: string;
+  /**
+   * AvatarURL is a team's picture, on GitHub's host for them; a person's
+   * is found by the login
+   */
+  avatarUrl?: string;
 }
 /**
  * Threads is GET /api/threads?repo=&number=: the review threads of a pull

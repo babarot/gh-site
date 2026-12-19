@@ -54,7 +54,7 @@ func (s *Server) pullOf(v syncer.PullView) Pull {
 			URL: c.URL, Description: c.Description, Required: c.Required})
 	}
 	for _, r := range p.Reviewers {
-		out.Reviewers = append(out.Reviewers, Reviewer{Login: r.Login, Team: r.Team, State: r.State})
+		out.Reviewers = append(out.Reviewers, Reviewer{Login: r.Login, Team: r.Team, State: r.State, AvatarURL: r.AvatarURL})
 	}
 	return out
 }

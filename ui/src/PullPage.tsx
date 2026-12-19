@@ -211,7 +211,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
               </a>
             </div>
             {narrow && (
-              <SideFold labels={it.labels} assignees={it.assignees} reviewers={p.reviewers.map((r) => ({ name: r.team ? `${it.repo.split("/")[0]}/${r.login}` : r.login, team: r.team }))}>
+              <SideFold labels={it.labels} assignees={it.assignees} reviewers={p.reviewers.map((r) => ({ name: r.team ? `${it.repo.split("/")[0]}/${r.login}` : r.login, team: r.team, avatarUrl: r.avatarUrl }))}>
                 <PullSide p={p} />
               </SideFold>
             )}
@@ -804,7 +804,7 @@ function PullSide({ p }: { p: Pull }) {
         ) : (
           p.reviewers.map((r) => (
             <div key={`${r.team}-${r.login}`} className="d-flex side-person">
-              {!r.team && <Avatar login={r.login} />}
+              {(!r.team || r.avatarUrl) && <Avatar login={r.login} src={r.avatarUrl} />}
               <span className="flex-auto">{r.team ? `@${it.repo.split("/")[0]}/${r.login}` : r.login}</span>
               {reviewerIcons[r.state]}
             </div>

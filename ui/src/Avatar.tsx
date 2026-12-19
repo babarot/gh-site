@@ -9,11 +9,13 @@ function avatarURL(login: string, size: number): string {
 // the page may load images only from it. When GitHub has none, and for a
 // bot, whose picture is found only by its app's ID, it is the login's first
 // letter.
-export function Avatar({ login, size = 20 }: { login?: string; size?: number }) {
+// src is a picture GitHub gave a URL for, such as a team's, which its name
+// does not find.
+export function Avatar({ login, size = 20, src }: { login?: string; size?: number; src?: string }) {
   const [failed, setFailed] = useState(false);
   const name = login || "ghost";
   const style = { width: size, height: size, fontSize: Math.round(size * 0.5) };
-  if (failed || !login || login.endsWith("[bot]"))
+  if (failed || ((!login || login.endsWith("[bot]")) && !src))
     return (
       <span className="avatar avatar-letter" style={style} aria-hidden="true">
         {name[0].toUpperCase()}
@@ -23,7 +25,7 @@ export function Avatar({ login, size = 20 }: { login?: string; size?: number }) 
     <img
       className="avatar"
       style={style}
-      src={`/proxy?${new URLSearchParams({ u: avatarURL(login, size) })}`}
+      src={`/proxy?${new URLSearchParams({ u: src || avatarURL(login!, size) })}`}
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}

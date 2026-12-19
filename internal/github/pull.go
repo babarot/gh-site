@@ -40,7 +40,7 @@ const pullTimelineTypes = `[ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COM
   CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, REVIEW_DISMISSED_EVENT,
   HEAD_REF_FORCE_PUSHED_EVENT, HEAD_REF_DELETED_EVENT, BASE_REF_CHANGED_EVENT, LOCKED_EVENT, UNLOCKED_EVENT]`
 
-const reviewerFields = `__typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug }`
+const reviewerFields = `__typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug avatarUrl(size: 80) }`
 
 const pullEventFields = `
     ... on PullRequestReview { id createdAt author { login } bodyHTML lastEditedAt authorAssociation state viewerCanUpdate viewerCanDelete comments { totalCount } ` + reactionFields + ` }
@@ -190,6 +190,9 @@ type reviewerNode struct {
 	Typename string `json:"__typename"`
 	Login    string
 	Slug     string
+	// AvatarURL is a team's picture: GitHub draws one when the team has
+	// none, and it cannot be found by the slug as a user's is by the login
+	AvatarURL string `json:"avatarUrl"`
 }
 
 func (r *reviewerNode) name() (string, bool) {
@@ -304,7 +307,11 @@ func (n *pullNode) pull() model.Pull {
 			p.Reviewers[i].State = "REQUESTED"
 			continue
 		}
-		p.Reviewers = append(p.Reviewers, model.Reviewer{Login: l, Team: team, State: "REQUESTED"})
+		rv := model.Reviewer{Login: l, Team: team, State: "REQUESTED"}
+		if team {
+			rv.AvatarURL = r.RequestedReviewer.AvatarURL
+		}
+		p.Reviewers = append(p.Reviewers, rv)
 	}
 	p.Timeline = n.TimelineItems.timeline()
 	p.Following = n.following()

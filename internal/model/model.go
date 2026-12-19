@@ -351,6 +351,8 @@ type Reviewer struct {
 	Login string
 	Team  bool
 	State string
+	// AvatarURL is a team's picture; a person's is found by the login
+	AvatarURL string
 }
 
 // Thread is a conversation on lines of a pull request's diff. Line is the

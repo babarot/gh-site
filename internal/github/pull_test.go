@@ -30,7 +30,7 @@ var pullJSON = `{"data":{"repository":{
   "statusCheckRollup":{"state":"SUCCESS","contexts":{"totalCount":2,"nodes":[
     {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/x","isRequired":true,"checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
     {"__typename":"StatusContext","context":"ci/legacy","state":"SUCCESS","targetUrl":"https://example.com","description":"ok","isRequired":false}]}},
-  "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"core"}},{"requestedReviewer":{"__typename":"User","login":"monalisa"}}]},
+  "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"core","avatarUrl":"https://avatars.githubusercontent.com/t/1?s=80&v=4"}},{"requestedReviewer":{"__typename":"User","login":"monalisa"}}]},
   "latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"hubot"}},{"state":"CHANGES_REQUESTED","author":{"login":"monalisa"}}]},
   "reactionGroups":[],
   "timelineItems":{"totalCount":3,"pageInfo":{"hasPreviousPage":false,"startCursor":"c"},"nodes":[
@@ -63,7 +63,8 @@ func TestPull(t *testing.T) {
 		t.Errorf("checks %+v", p.Checks)
 	}
 	// monalisa was asked again after reviewing
-	want := "[{hubot false APPROVED} {monalisa false REQUESTED} {core true REQUESTED}]"
+	// a team's picture comes with it: its slug would name a user
+	want := "[{hubot false APPROVED } {monalisa false REQUESTED } {core true REQUESTED https://avatars.githubusercontent.com/t/1?s=80&v=4}]"
 	if got := fmt.Sprint(p.Reviewers); got != want {
 		t.Errorf("reviewers %s", got)
 	}
