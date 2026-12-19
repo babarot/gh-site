@@ -114,9 +114,6 @@ body {
 }
 
 .side-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   padding: 4px 8px;
   font-size: 12px;
   font-weight: 600;
@@ -124,8 +121,10 @@ body {
 }
 
 .nv {
-  display: block;
-  padding: 5px 8px 5px 28px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
   border-radius: 6px;
   color: var(--fgColor-default);
   font-size: 14px;
@@ -274,12 +273,15 @@ body {
 }
 
 .nv-icon {
-  margin-left: -20px;
-  margin-right: 4px;
+  flex: none;
   color: var(--fgColor-muted);
 }
 
-.side-favs .nv {
+.nv .Counter {
+  margin-left: auto;
+}
+
+.side-favs .nv-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1633,8 +1635,9 @@ td.diff-empty {
     display: none !important;
   }
 
-  .nv-icon {
-    margin-left: 0;
+  /* a chip says its section in words */
+  .nv-view-icon {
+    display: none;
   }
 
   .cards {

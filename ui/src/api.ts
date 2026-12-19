@@ -1,7 +1,7 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type { About, AboutInfo, Agents, BulkJob, BulkJobs, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
+import type { About, AboutInfo, Agents, BulkJob, BulkJobs, BulkPlan, BulkRequest, Conversation, Conversations, Counts, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -57,6 +57,7 @@ export const api = {
     const qs = new URLSearchParams({ q: p.q, scope: p.scope, limit: String(p.limit), page: String(p.page) });
     return get<SearchResult>(`/api/search?${qs}`);
   },
+  counts: (scope: string) => get<Counts>(`/api/counts?${new URLSearchParams({ scope })}`),
   statuses: (ids: string[]) => get<Statuses>(`/api/statuses?ids=${encodeURIComponent(ids.join(","))}`),
   home: () => get<Home>("/api/home"),
   repos: (q: string) => get<Repos>(`/api/repos?${new URLSearchParams({ q })}`),

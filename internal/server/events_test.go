@@ -136,6 +136,14 @@ func (b fakeBackend) Statuses(_ context.Context, ids []string) (map[string]model
 	return out, b.err
 }
 
+func (b fakeBackend) Counts(_ context.Context, queries []string) (map[string]int, error) {
+	out := map[string]int{}
+	for _, q := range queries {
+		out[q] = len(q)
+	}
+	return out, b.err
+}
+
 func (b fakeBackend) Viewer(ctx context.Context) (model.Viewer, error) {
 	if b.prio != nil {
 		b.prio <- sched.PriorityOf(ctx)

@@ -44,7 +44,7 @@ export function textOn(hex: string): string {
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#1f2328" : "#ffffff";
 }
 
-function Checks({ status }: { status?: PRStatus }) {
+export function Checks({ status }: { status?: PRStatus }) {
   switch (status?.checks) {
     case "SUCCESS":
       return <CheckIcon className="color-fg-success" aria-label="Checks passed" />;

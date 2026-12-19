@@ -42,6 +42,7 @@ type fakeSearch struct {
 	day      map[int]int
 	searches []string
 	statuses [][]string
+	counted  [][]string
 	prio     []sched.Priority
 }
 
@@ -80,6 +81,17 @@ func (g *fakeSearch) PRStatuses(_ context.Context, ids []string) ([]model.PRStat
 	var out []model.PRStatus
 	for _, id := range ids {
 		out = append(out, model.PRStatus{ID: id, Checks: "SUCCESS"})
+	}
+	return out, nil
+}
+
+func (g *fakeSearch) Counts(_ context.Context, queries []string) ([]int, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.counted = append(g.counted, queries)
+	out := make([]int, len(queries))
+	for i, q := range queries {
+		out[i] = len(q)
 	}
 	return out, nil
 }
@@ -394,5 +406,29 @@ func TestFailedBackgroundReadDoesNotLogTheQuery(t *testing.T) {
 	waitFor(t, func() bool { return strings.Contains(logs.String(), "background read failed") })
 	if strings.Contains(logs.String(), "secret-word") {
 		t.Errorf("the query is in the log: %s", logs.String())
+	}
+}
+
+func TestCountsAreHeldForAWhile(t *testing.T) {
+	g := &fakeSearch{}
+	s, c := newListSyncer(t, g, make(pub, 8), logging.Discard())
+	ctx := context.Background()
+	qs := make([]string, github.MaxCounts+2)
+	for i := range qs {
+		qs[i] = fmt.Sprintf("is:open label:l%d", i)
+	}
+	n, err := s.Counts(ctx, qs)
+	if err != nil || len(n) != len(qs) || n[qs[0]] != len(qs[0]) {
+		t.Fatalf("counts %v, %v", n, err)
+	}
+	if len(g.counted) != 2 || len(g.counted[0]) != github.MaxCounts {
+		t.Fatalf("read in %d queries", len(g.counted))
+	}
+	if _, err := s.Counts(ctx, qs[:3]); err != nil || len(g.counted) != 2 {
+		t.Errorf("held counts read again: %d, %v", len(g.counted), err)
+	}
+	c.add(CountTTL)
+	if _, err := s.Counts(ctx, qs[:3]); err != nil || len(g.counted) != 3 || len(g.counted[2]) != 3 {
+		t.Errorf("old counts not read again: %v, %v", g.counted, err)
 	}
 }

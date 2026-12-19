@@ -19,6 +19,25 @@ func TestViews(t *testing.T) {
 	}
 }
 
+func TestCounts(t *testing.T) {
+	s := newServer(nil)
+	s.Backend = fakeBackend{}
+	s.Views = []View{
+		{ID: "review-requested", Query: "is:open is:pr review-requested:@me"},
+		{ID: "tool", Query: "is:open repo:octo-org/tool"},
+	}
+	w := s.do(t, req{target: "/api/counts?scope=me", cookie: testToken})
+	var c Counts
+	// the fake counts the letters of the query it is asked
+	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil || w.Code != 200 ||
+		c.Counts["review-requested"] != len("is:open is:pr review-requested:@me user:octocat") || c.Counts["tool"] != len("is:open repo:octo-org/tool") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if w := s.do(t, req{target: "/api/counts?scope=everyone", cookie: testToken}); w.Code != http.StatusBadRequest {
+		t.Errorf("a scope not known: %d", w.Code)
+	}
+}
+
 func TestSearch(t *testing.T) {
 	s := newServer(nil)
 	var lists []string

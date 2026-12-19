@@ -210,6 +210,12 @@ type Statuses struct {
 	Statuses map[string]PRStatus `json:"statuses"`
 }
 
+// Counts is GET /api/counts: how many items each view of the sidebar has
+// in the scope, by the view's ID.
+type Counts struct {
+	Counts map[string]int `json:"counts"`
+}
+
 // Card is a repository's card on the home page.
 type Card struct {
 	// Repo is owner/name.

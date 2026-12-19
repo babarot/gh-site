@@ -16,7 +16,7 @@ import { api } from "./api";
 import { useFavorites } from "./favorites";
 import type { Card, Item } from "./gen/server";
 import { useInbox, useMarkInbox, useUnread } from "./unread";
-import { ItemLink, StateIcon } from "./ItemRow";
+import { Checks, ItemLink, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { inScope, scopeLabel, useScope, withScope } from "./scope";
 import { ago } from "./time";
@@ -48,6 +48,10 @@ export function Home({ login }: { login?: string }) {
   });
 
   const cards = (home.data?.cards ?? []).filter((c) => inScope(c.repo, scope, login));
+  const inbox = useInbox();
+  const mark = useMarkInbox();
+  const shown = new Set(cards.map((c) => c.repo));
+  const fresh = (inbox.data?.notifications ?? []).filter((x) => x.unread && shown.has(x.repo)).map((x) => x.id);
   const hidden = (home.data?.cards.length ?? 0) - cards.length;
   const move = (repo: string, by: number) => {
     const o = [...favs.list];
@@ -61,6 +65,11 @@ export function Home({ login }: { login?: string }) {
     <div className="home">
       <div className="home-head">
         <h2 className="f3 text-normal flex-auto">Home</h2>
+        {fresh.length > 0 && !editing && (
+          <button className="btn btn-sm" type="button" disabled={mark.isPending} onClick={() => mark.mutate({ op: "read", ids: fresh.slice(0, 100) })}>
+            <CheckIcon /> Mark all as read
+          </button>
+        )}
         {cards.length > 0 && (
           <button className={editing ? "btn btn-sm btn-primary" : "btn btn-sm"} type="button" onClick={() => setEditing(!editing)}>
             {editing ? "Done" : "Edit"}
@@ -150,6 +159,14 @@ function RepoCard(props: {
   });
   const open = card.issues + card.prs;
   const items: Item[] = extra > 0 && more.data ? more.data.rows.map((r) => r.item).slice(0, n + extra) : card.items;
+  // the checks of the pull requests shown, read again as often as the card
+  const prs = items.filter((it) => it.pr).map((it) => it.id).slice(0, 100);
+  const statuses = useQuery({
+    queryKey: ["statuses", prs],
+    queryFn: () => api.statuses(prs),
+    enabled: prs.length > 0,
+    refetchInterval: refreshEvery,
+  });
   const rest = open - items.length;
   return (
     <section className="card" aria-label={card.repo}>
@@ -214,6 +231,7 @@ function RepoCard(props: {
                 {unread.items.has(`${it.repo}#${it.number}`) && <span className="unread-dot card-dot" aria-label="Unread" />}
                 <StateIcon item={it} />
                 <span className="card-title">{it.title}</span>
+                {it.pr && <Checks status={statuses.data?.statuses[it.id]} />}
                 <span className="card-meta">
                   #{it.number} · {ago(it.updatedAt)}
                 </span>

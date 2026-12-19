@@ -261,6 +261,12 @@ describe("App", () => {
     expect(await screen.findByText("Finished: 1 done, 1 failed")).toBeTruthy();
   });
 
+  it("counts each view in the sidebar, in the scope", async () => {
+    serve(...base, search, (u) => (u.pathname === "/api/counts" ? [200, { counts: { "review-requested": u.searchParams.get("scope") === "org:octo-org" ? 3 : 1234 } }] : undefined));
+    show();
+    expect((await screen.findByLabelText("1234 in Review requests")).textContent).toBe("1,234");
+  });
+
   it("says when the list cannot be read", async () => {
     serve(...base, route("/api/search", { error: "search: the query is not valid" }, 502));
     show();
@@ -397,6 +403,25 @@ describe("Home", () => {
     fireEvent.click(within(cards[0]).getByRole("button", { name: "Mark octo-org/tool read" }));
     await vi.waitFor(() => expect(within(cards[0]).queryByText("1 new")).toBeNull());
     expect(sent.at(-1)).toEqual({ method: "POST", path: "/api/inbox", body: { op: "read", ids: ["9"] } });
+  });
+
+  it("marks what is new on every card read at once, and shows the checks of the pull requests", async () => {
+    const read = new Set<string>();
+    const n = (id: string, repo: string) => ({ id, reason: "mention", unread: !read.has(id), updatedAt: "2030-01-02T00:00:00Z", repo, kind: "PullRequest", number: 1, title: "x" });
+    const inbox: Handler = (u, init) => {
+      if (u.pathname !== "/api/inbox") return undefined;
+      if (init?.method === "POST") (JSON.parse(String(init.body)) as { ids: string[] }).ids.forEach((i) => read.add(i));
+      return [200, { notifications: [n("1", "octo-org/tool"), n("2", "octocat/hello"), n("3", "octo-org/web")], more: false, fetchedAt: "2030-01-03T00:00:00Z", readOnOpen: true }];
+    };
+    const statuses = route("/api/statuses", { statuses: { "octo-org/tool#1": { checks: "SUCCESS", review: "", mergeable: "MERGEABLE", headOid: "" } } });
+    serve(...base, home(["octo-org/tool", "octocat/hello"]), favorites(["octo-org/tool", "octocat/hello"]), inbox, statuses);
+    show("/");
+    const cards = await screen.findAllByRole("region");
+    expect(await within(cards[0]).findByLabelText("Checks passed")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all as read" }));
+    // only the threads of the cards shown
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "POST", path: "/api/inbox", body: { op: "read", ids: ["1", "2"] } }));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull());
   });
 
   it("hides the cards outside the scope, and says how many", async () => {

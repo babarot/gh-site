@@ -1,4 +1,6 @@
-import { CopilotIcon, FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
+import { CopilotIcon, FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, PinIcon, RepoIcon } from "@primer/octicons-react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./api";
 import { useProposals } from "./Proposals";
 import { NavLink, useSearchParams } from "react-router";
 import { useFavorites } from "./favorites";
@@ -25,6 +27,14 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
   // the unread in the scope shown
   const inbox = [...unread.repos].reduce((n, [r, c]) => n + (inScope(r, scope, login) ? c : 0), 0);
   const proposals = useProposals().data?.proposals.length ?? 0;
+  // how many each view has, in the scope; the server reads them again
+  // every five minutes
+  const counts = useQuery({
+    queryKey: ["counts", scope],
+    queryFn: () => api.counts(scope),
+    enabled: views.length > 0,
+    refetchInterval: 60_000,
+  }).data?.counts;
   const urlScope = params.get("scope");
   const suffix = urlScope ? `?${new URLSearchParams({ scope: urlScope })}` : "";
   return (
@@ -36,7 +46,7 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
         <NavLink to={`/inbox${suffix}`} end className={cls}>
           <InboxIcon size={14} className="nv-icon" /> Inbox
           {inbox > 0 && (
-            <span className="Counter ml-1" aria-label={`${inbox} unread`}>
+            <span className="Counter" aria-label={`${inbox} unread`}>
               {inbox}
             </span>
           )}
@@ -44,7 +54,7 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
         {proposals > 0 && (
           <NavLink to={`/proposals${suffix}`} end className={cls}>
             <CopilotIcon size={14} className="nv-icon" /> Proposals
-            <span className="Counter ml-1" aria-label={`${proposals} proposals`}>
+            <span className="Counter" aria-label={`${proposals} proposals`}>
               {proposals}
             </span>
           </NavLink>
@@ -58,14 +68,18 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
         if (vs.length === 0) return null;
         return (
           <div className="side-sec" key={id}>
-            <div className="side-head">
-              <Icon size={14} /> {title}
-            </div>
+            <div className="side-head">{title}</div>
             {vs.map((v) => (
               <NavLink key={v.id} to={`/views/${v.id}${suffix}`} className={cls}>
+                <Icon size={14} className="nv-icon nv-view-icon" />
                 {/* on a phone the chips have no section heads */}
                 {short && <span className="nv-sec">{short}</span>}
                 {v.name}
+                {counts?.[v.id] !== undefined && (
+                  <span className="Counter" aria-label={`${counts[v.id]} in ${v.name}`}>
+                    {counts[v.id].toLocaleString("en-US")}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>
@@ -73,12 +87,11 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
       })}
       {favs.length > 0 && (
         <div className="side-sec side-favs">
-          <div className="side-head">
-            <RepoIcon size={14} /> Favorites
-          </div>
+          <div className="side-head">Favorites</div>
           {favs.map((r) => (
             <NavLink key={r} to={`${repoPath(r)}${suffix}`} className={cls} title={r}>
-              {r}
+              <PinIcon size={14} className="nv-icon" />
+              <span className="nv-name">{r}</span>
             </NavLink>
           ))}
         </div>

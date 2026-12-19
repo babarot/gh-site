@@ -2,7 +2,9 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/babarot/gh-site/internal/model"
@@ -170,6 +172,41 @@ func (c *Client) PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus
 			st.Checks = n.Commits.Nodes[0].Commit.StatusCheckRollup.State
 		}
 		out = append(out, st)
+	}
+	return out, nil
+}
+
+// MaxCounts is the most searches Counts makes in one query.
+const MaxCounts = 30
+
+// Counts reads how many issues and pull requests match each query, in one
+// query that asks for no items: it costs 1 point however many it counts.
+func (c *Client) Counts(ctx context.Context, queries []string) ([]int, error) {
+	if len(queries) == 0 {
+		return nil, nil
+	}
+	if len(queries) > MaxCounts {
+		return nil, fmt.Errorf("count: %d searches, more than %d", len(queries), MaxCounts)
+	}
+	var params, fields strings.Builder
+	vars := make(map[string]any, len(queries))
+	for i, q := range queries {
+		fmt.Fprintf(&params, "$q%d: String!, ", i)
+		fmt.Fprintf(&fields, "c%d: search(type: ISSUE, query: $q%d, first: 0) { issueCount }\n", i, i)
+		vars[fmt.Sprintf("q%d", i)] = q
+	}
+	q := "query(" + strings.TrimSuffix(params.String(), ", ") + ") {\n" + fields.String() + rateLimitField + "\n}"
+	var resp map[string]json.RawMessage
+	if err := c.query(ctx, q, vars, &resp); err != nil {
+		return nil, fmt.Errorf("count: %w", err)
+	}
+	out := make([]int, len(queries))
+	for i := range queries {
+		var s struct{ IssueCount int }
+		if err := json.Unmarshal(resp[fmt.Sprintf("c%d", i)], &s); err != nil {
+			return nil, fmt.Errorf("count: %w", err)
+		}
+		out[i] = s.IssueCount
 	}
 	return out, nil
 }

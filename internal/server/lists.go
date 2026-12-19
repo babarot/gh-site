@@ -74,6 +74,42 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// counts is GET /api/counts?scope=: how many items each view has, narrowed
+// to the scope, for the sidebar.
+func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
+	ctx := visible(r)
+	scope := r.URL.Query().Get("scope")
+	var v model.Viewer
+	if scope == syncer.ScopeMe {
+		var err error
+		if v, err = s.Backend.Viewer(ctx); err != nil {
+			fail(w, http.StatusBadGateway, Error{Error: err.Error()})
+			return
+		}
+	}
+	ids := map[string]string{}
+	var queries []string
+	for _, view := range s.Views {
+		q, _, err := syncer.Scoped(view.Query, scope, v)
+		if err != nil {
+			fail(w, http.StatusBadRequest, Error{Error: err.Error()})
+			return
+		}
+		ids[view.ID] = q
+		queries = append(queries, q)
+	}
+	n, err := s.Backend.Counts(ctx, queries)
+	if err != nil {
+		fail(w, http.StatusBadGateway, Error{Error: err.Error()})
+		return
+	}
+	out := Counts{Counts: map[string]int{}}
+	for id, q := range ids {
+		out.Counts[id] = n[q]
+	}
+	writeJSON(w, out)
+}
+
 func intParam(w http.ResponseWriter, r *http.Request, name string, def, lo, hi int) (int, bool) {
 	v := r.URL.Query().Get(name)
 	if v == "" {

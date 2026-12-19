@@ -90,3 +90,27 @@ null],"rateLimit":{"cost":1,"remaining":4000,"limit":5000,"resetAt":"2030-01-01T
 		t.Errorf("too many at once: %v, %d requests", err, g.count())
 	}
 }
+
+func TestCounts(t *testing.T) {
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {
+		_, _ = io.WriteString(w, `{"data":{"c0":{"issueCount":12},"c1":{"issueCount":0},"rateLimit":{"cost":1,"remaining":4000,"limit":5000,"resetAt":"2030-01-01T00:00:00Z"}}}`)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	n, err := c.Counts(context.Background(), []string{"is:open review-requested:@me", "is:open author:@me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n) != 2 || n[0] != 12 || n[1] != 0 {
+		t.Errorf("counts %v", n)
+	}
+	var req gqlRequest
+	if err := json.Unmarshal([]byte(g.bodies[0]), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Variables["q1"] != "is:open author:@me" || !strings.Contains(req.Query, "first: 0") || !strings.Contains(req.Query, "rateLimit") {
+		t.Errorf("query %s, variables %v", req.Query, req.Variables)
+	}
+	if _, err := c.Counts(context.Background(), make([]string, MaxCounts+1)); err == nil || g.count() != 1 {
+		t.Errorf("too many at once: %v, %d requests", err, g.count())
+	}
+}

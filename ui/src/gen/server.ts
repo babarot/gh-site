@@ -308,6 +308,13 @@ export interface Statuses {
   statuses: { [key: string]: PRStatus};
 }
 /**
+ * Counts is GET /api/counts: how many items each view of the sidebar has
+ * in the scope, by the view's ID.
+ */
+export interface Counts {
+  counts: { [key: string]: number /* int */};
+}
+/**
  * Card is a repository's card on the home page.
  */
 export interface Card {

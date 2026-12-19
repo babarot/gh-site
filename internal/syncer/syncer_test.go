@@ -53,6 +53,10 @@ func (g *fakeGitHub) PRStatuses(context.Context, []string) ([]model.PRStatus, er
 	return nil, errors.New("no pull requests here")
 }
 
+func (g *fakeGitHub) Counts(context.Context, []string) ([]int, error) {
+	return nil, errors.New("no counts here")
+}
+
 func (g *fakeGitHub) Cards(context.Context, []string, int) ([]github.Card, int, error) {
 	return nil, 0, errors.New("no cards here")
 }

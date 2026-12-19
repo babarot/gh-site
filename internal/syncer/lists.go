@@ -247,3 +247,42 @@ func Scoped(q, scope string, v model.Viewer) (query string, applied bool, err er
 	}
 	return strings.TrimSpace(q + " " + qualifier), true, nil
 }
+
+// CountTTL is how long a count is used before it is read again. The
+// sidebar's counts need not be exact, and each read costs a point.
+const CountTTL = 5 * time.Minute
+
+type heldCount struct {
+	n  int
+	at time.Time
+}
+
+// Counts returns how many items match each query. Those read less than
+// CountTTL ago are used; the rest are read now, with ctx's priority, in as
+// few queries as GitHub takes.
+func (s *Syncer) Counts(ctx context.Context, queries []string) (map[string]int, error) {
+	out := make(map[string]int, len(queries))
+	var stale []string
+	s.mu.Lock()
+	for _, q := range queries {
+		if c, ok := s.counts[q]; ok && s.now().Sub(c.at) < CountTTL {
+			out[q] = c.n
+		} else if !slices.Contains(stale, q) {
+			stale = append(stale, q)
+		}
+	}
+	s.mu.Unlock()
+	for chunk := range slices.Chunk(stale, github.MaxCounts) {
+		ns, err := s.gh.Counts(ctx, chunk)
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		for i, q := range chunk {
+			s.counts[q] = heldCount{n: ns[i], at: s.now()}
+			out[q] = ns[i]
+		}
+		s.mu.Unlock()
+	}
+	return out, nil
+}

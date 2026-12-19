@@ -23,6 +23,7 @@ type GitHub interface {
 	RateLimit(ctx context.Context) error
 	Search(ctx context.Context, q, after string) (github.Page, error)
 	PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus, error)
+	Counts(ctx context.Context, queries []string) ([]int, error)
 	Cards(ctx context.Context, repos []string, n int) ([]github.Card, int, error)
 	Repos(ctx context.Context, after string) (github.RepoPage, error)
 	Contributed(ctx context.Context) ([]string, error)
@@ -121,6 +122,8 @@ type Syncer struct {
 	written map[string]time.Time
 	// options are the pickers' options read, by repository, kind and q.
 	options map[string]heldOptions
+	// counts are how many items matched each query, when read.
+	counts map[string]heldCount
 }
 
 type call struct {
@@ -131,7 +134,7 @@ type call struct {
 // New returns a Syncer. Reads in the background end when base does.
 func New(base context.Context, gh GitHub, store Store, pub Publisher, s *sched.Scheduler, log *slog.Logger) *Syncer {
 	return &Syncer{gh: gh, store: store, pub: pub, sched: s, log: log, now: time.Now, base: base, flight: map[string]*call{},
-		written: map[string]time.Time{}, options: map[string]heldOptions{}}
+		written: map[string]time.Time{}, options: map[string]heldOptions{}, counts: map[string]heldCount{}}
 }
 
 // once runs f for key, unless it runs already: then it waits for that run
