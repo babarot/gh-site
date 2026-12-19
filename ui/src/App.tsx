@@ -76,6 +76,7 @@ function Shell({ version }: { version: string }) {
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
           if (e.type === "proposals" && !e.conversation) void queries.invalidateQueries({ queryKey: ["proposals"] });
+          if (e.type === "trust") void queries.invalidateQueries({ queryKey: ["trusted"] });
           if (e.type === "conversation") {
             void queries.invalidateQueries({ queryKey: ["conversations"] });
             if (e.conversation) void queries.invalidateQueries({ queryKey: ["conversation", e.conversation] });

@@ -124,6 +124,10 @@ export interface Event {
    * in or deleted, with "conversation".
    */
   conversation?: string;
+  /**
+   * Repo is the repository whose trust changed, with "trust".
+   */
+  repo?: string;
 }
 /**
  * View is a list in the sidebar, defined by a GitHub search query.
@@ -1136,6 +1140,10 @@ export interface Agent {
    */
   id: string;
   name: string;
+  /**
+   * Levels are the levels it can run at: restricted, read, terminal.
+   */
+  levels: string[];
 }
 /**
  * Agents is GET /api/agents: the AI CLIs found, the default first.
@@ -1156,6 +1164,10 @@ export interface ConversationSummary {
   title: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Level is how much the CLI may do: restricted, read or terminal.
+   */
+  level: string;
 }
 /**
  * Conversations is GET /api/conversations: the latest, the last talked in
@@ -1233,6 +1245,12 @@ export interface Part {
    */
   job?: string;
   dismissed?: boolean;
+  /**
+   * Approval is, for an approval part (kind approval), where the user's
+   * answer is: asking, allowed, denied or timedOut. ToolID is its key;
+   * Tool and Input, what the CLI asks to run, as it sent them.
+   */
+  approval?: string;
 }
 /**
  * DecideProposal is POST /api/conversations/{id}/proposals/{tool}: what
@@ -1254,6 +1272,51 @@ export interface StartConversation {
    * Repo is the repository it is about; empty for everything.
    */
   repo?: string;
+  /**
+   * Level is how much the CLI may do; empty for restricted. Past
+   * restricted, the repository must be trusted with it and cloned.
+   */
+  level?: string;
+}
+/**
+ * Trust is a repository the user trusts an AI's CLI with: up to Level
+ * (read or terminal), since CreatedAt.
+ */
+export interface Trust {
+  repo: string;
+  level: string;
+  createdAt: string;
+}
+/**
+ * TrustedRepos is GET /api/trusted.
+ */
+export interface TrustedRepos {
+  repos: Trust[];
+}
+/**
+ * SetTrust is POST /api/trusted: trusts Repo up to Level; restricted, or
+ * empty, stops trusting it.
+ */
+export interface SetTrust {
+  repo: string;
+  level: string;
+}
+/**
+ * RepoLevels is GET /api/trusted/{owner}/{name}: what a conversation about
+ * the repository can run at. Trusted is the widest level the user trusts
+ * it with, empty when none; Clone, whether it has a clone to run in.
+ */
+export interface RepoLevels {
+  repo: string;
+  trusted?: string;
+  clone: boolean;
+}
+/**
+ * AnswerToolUse is POST /api/conversations/{id}/approvals/{key}: the
+ * user's answer to a tool use the CLI asks about.
+ */
+export interface AnswerToolUse {
+  allow: boolean;
 }
 /**
  * About is what the user is looking at, told to the AI before a prompt.

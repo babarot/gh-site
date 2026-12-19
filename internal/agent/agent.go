@@ -2,24 +2,37 @@
 // a conversation at a time: what every CLI's adapter answers to, and how
 // its process is started and stopped.
 //
-// A CLI runs restricted: in an empty working directory, with none of the
-// user's settings, no built-in tool (no shell, no file reading, no web), and
-// only gh-site's MCP tools, which read GitHub and propose changes but make
-// none. The environment it gets has no GitHub token.
+// A CLI runs at a level. Restricted, the default: in an empty working
+// directory, with none of the user's settings, no built-in tool (no shell,
+// no file reading, no web), and only gh-site's MCP tools, which read GitHub
+// and propose changes but make none. Read: in the repository's clone, with
+// the file reading tools as well, confined to it. Terminal: in the clone,
+// as the user runs it in a terminal, asking the user in the browser before
+// each use of a tool their settings do not allow. Whatever the level, the
+// environment it gets has no GitHub token.
 package agent
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // Request is one turn: the prompt, and what the CLI runs with.
 type Request struct {
 	// Session is the CLI's session to go on with; empty starts one.
 	Session string
-	// Dir is the working directory: empty, made by gh-site.
+	// Level is how much the CLI may do: Restricted, Read or Terminal.
+	Level string
+	// Dir is the working directory: empty, made by gh-site, when
+	// restricted; else the repository's clone.
 	Dir string
+	// Temp is the CLI's own temporary directory, empty and gh-site's: a CLI
+	// lets its file tools read its temporary directory wherever it is
+	// confined, and the one it uses by default holds what other sessions
+	// left there.
+	Temp string
 	// Instructions are added to the CLI's system prompt.
 	Instructions string
 	// MCP starts gh-site's MCP server on stdio for the CLI.
@@ -34,6 +47,25 @@ type Command struct {
 	Path string
 	Args []string
 }
+
+// The levels a CLI runs at.
+const (
+	Restricted = "restricted"
+	Read       = "read"
+	Terminal   = "terminal"
+)
+
+// Levels are the levels, the narrowest first.
+var Levels = []string{Restricted, Read, Terminal}
+
+// Wider says whether level a lets the CLI do more than b.
+func Wider(a, b string) bool {
+	return slices.Index(Levels, a) > slices.Index(Levels, b)
+}
+
+// ApproveTool is the gh-site tool a CLI at Terminal asks whether it may
+// use a tool.
+const ApproveTool = "approve_tool_use"
 
 // MCPServer is the name gh-site's MCP server is given in a CLI's config.
 const MCPServer = "gh-site"
@@ -80,6 +112,8 @@ type Agent interface {
 	ID() string
 	// Name is what the user sees: Claude Code.
 	Name() string
+	// Levels are the levels it can run at.
+	Levels() []string
 	// Turn sends req.Prompt and calls emit with what the CLI says, in
 	// order, until the answer ends. It returns the session the turn was
 	// in. ErrNoSession means req.Session could not be gone on with.

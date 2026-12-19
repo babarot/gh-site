@@ -7,6 +7,7 @@ import { useFavorites } from "./favorites";
 import { repoPath } from "./Home";
 import { listKey, SearchList } from "./ListPage";
 import { FavoriteButton } from "./Repos";
+import { TrustSelect } from "./Trust";
 import { withScope } from "./scope";
 
 const limit = 100;
@@ -55,6 +56,7 @@ export function RepoPage({ tab, login }: { tab: "issues" | "pulls"; login?: stri
           GitHub
         </a>
         <FavoriteButton repo={repo} favs={favs} />
+        <TrustSelect repo={repo} />
         {tab === "issues" && (
           <Link className="btn btn-sm btn-primary" to={`/github.com/${repo}/issues/new`}>
             New issue

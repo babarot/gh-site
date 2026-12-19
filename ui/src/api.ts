@@ -1,43 +1,7 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type {
-  BulkJob,
-  BulkPlan,
-  BulkRequest,
-  Proposals,
-  About,
-  Agents,
-  Conversation,
-  Conversations,
-  Turn,
-  TurnDelta,
-  Error as APIError,
-  Diff,
-  DiffFile,
-  Event,
-  Favorites,
-  FoundIssues,
-  Home,
-  Inbox,
-  InboxMark,
-  Issue,
-  IssueWrite,
-  Markdown,
-  Options,
-  Pull,
-  PullWrite,
-  Repos,
-  Timeline,
-  RateLimit,
-  SearchResult,
-  Session,
-  Source,
-  Statuses,
-  Threads,
-  Viewer,
-  Views,
-} from "./gen/server";
+import type { About, Agents, BulkJob, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -122,7 +86,14 @@ export const api = {
   agents: () => get<Agents>("/api/agents"),
   conversations: () => get<Conversations>("/api/conversations"),
   conversation: (id: string) => get<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
-  startConversation: (agent: string, repo: string) => send<Conversation>("POST", "/api/conversations", { agent, repo }),
+  startConversation: (agent: string, repo: string, level?: string) =>
+    send<Conversation>("POST", "/api/conversations", level && level !== "restricted" ? { agent, repo, level } : { agent, repo }),
+  trusted: () => get<TrustedRepos>("/api/trusted"),
+  setTrust: (repo: string, level: string) => send<null>("POST", "/api/trusted", { repo, level }),
+  repoLevels: (repo: string) => get<RepoLevels>(`/api/trusted/${repo.split("/").map(encodeURIComponent).join("/")}`),
+  // answerToolUse is the user's answer to a tool use the AI asks about
+  answerToolUse: (id: string, key: string, allow: boolean) =>
+    send<null>("POST", `/api/conversations/${encodeURIComponent(id)}/approvals/${encodeURIComponent(key)}`, { allow }),
   deleteConversation: (id: string) => send<null>("DELETE", `/api/conversations/${encodeURIComponent(id)}`),
   sendPrompt: (id: string, prompt: string, about: About) =>
     send<Turn>("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, { prompt, about }),

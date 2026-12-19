@@ -47,6 +47,12 @@ var migrations = []string{
 	  body         TEXT NOT NULL,
 	  PRIMARY KEY (conversation, seq)
 	);`,
+	`ALTER TABLE conversations ADD COLUMN level TEXT NOT NULL DEFAULT 'restricted';
+	CREATE TABLE trusted_repos (
+	  repo       TEXT PRIMARY KEY COLLATE NOCASE,
+	  level      TEXT NOT NULL,
+	  created_at INTEGER NOT NULL
+	);`,
 }
 
 // ErrNewer is returned by Open for a state.db of a newer gh-site, which
@@ -220,18 +226,25 @@ type Conversation struct {
 	// Session is the CLI's session it goes on in.
 	Session string
 	// Repo is the repository it is about; empty for one about everything.
-	Repo             string
-	Title            string
+	Repo  string
+	Title string
+	// Level is how much the CLI may do: restricted, read or terminal.
+	Level            string
 	Created, Updated time.Time
 }
 
 // PutConversation keeps c, in place of the one of its ID.
 func (s *State) PutConversation(c Conversation) error {
-	_, err := s.db.Exec(`INSERT INTO conversations (id, agent, session, repo, title, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+	level := c.Level
+	if level == "" {
+		level = "restricted"
+	}
+	// a conversation's level is what it was started with, and stays
+	_, err := s.db.Exec(`INSERT INTO conversations (id, agent, session, repo, title, level, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET agent = excluded.agent, session = excluded.session, repo = excluded.repo,
 		  title = excluded.title, updated_at = excluded.updated_at`,
-		c.ID, c.Agent, c.Session, c.Repo, c.Title, c.Created.UnixMilli(), c.Updated.UnixMilli())
+		c.ID, c.Agent, c.Session, c.Repo, c.Title, level, c.Created.UnixMilli(), c.Updated.UnixMilli())
 	return err
 }
 
@@ -256,7 +269,7 @@ func (s *State) Conversations(n int) ([]Conversation, error) {
 }
 
 func (s *State) conversations(where string, args ...any) ([]Conversation, error) {
-	rows, err := s.db.Query(`SELECT id, agent, session, repo, title, created_at, updated_at FROM conversations `+where, args...)
+	rows, err := s.db.Query(`SELECT id, agent, session, repo, title, level, created_at, updated_at FROM conversations `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -265,13 +278,65 @@ func (s *State) conversations(where string, args ...any) ([]Conversation, error)
 	for rows.Next() {
 		var c Conversation
 		var created, updated int64
-		if err := rows.Scan(&c.ID, &c.Agent, &c.Session, &c.Repo, &c.Title, &created, &updated); err != nil {
+		if err := rows.Scan(&c.ID, &c.Agent, &c.Session, &c.Repo, &c.Title, &c.Level, &created, &updated); err != nil {
 			return nil, err
 		}
 		c.Created, c.Updated = time.UnixMilli(created), time.UnixMilli(updated)
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Trust is a repository the user trusts an AI's CLI with, up to a level.
+type Trust struct {
+	Repo    string
+	Level   string
+	Created time.Time
+}
+
+// PutTrust trusts repo up to level, in place of what it was trusted with.
+func (s *State) PutTrust(t Trust) error {
+	_, err := s.db.Exec(`INSERT INTO trusted_repos (repo, level, created_at) VALUES (?, ?, ?)
+		ON CONFLICT (repo) DO UPDATE SET level = excluded.level, created_at = excluded.created_at`, t.Repo, t.Level, t.Created.UnixMilli())
+	return err
+}
+
+// DeleteTrust stops trusting repo.
+func (s *State) DeleteTrust(repo string) error {
+	_, err := s.db.Exec(`DELETE FROM trusted_repos WHERE repo = ?`, repo)
+	return err
+}
+
+// Trusted are the repositories trusted, by name.
+func (s *State) Trusted() ([]Trust, error) {
+	rows, err := s.db.Query(`SELECT repo, level, created_at FROM trusted_repos ORDER BY repo`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Trust{}
+	for rows.Next() {
+		var t Trust
+		var created int64
+		if err := rows.Scan(&t.Repo, &t.Level, &created); err != nil {
+			return nil, err
+		}
+		t.Created = time.UnixMilli(created)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// TrustOf is what repo is trusted with; empty Level when it is not.
+func (s *State) TrustOf(repo string) (Trust, error) {
+	var t Trust
+	var created int64
+	err := s.db.QueryRow(`SELECT repo, level, created_at FROM trusted_repos WHERE repo = ?`, repo).Scan(&t.Repo, &t.Level, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Trust{Repo: repo}, nil
+	}
+	t.Created = time.UnixMilli(created)
+	return t, err
 }
 
 // DeleteConversation forgets the conversation id and its turns.

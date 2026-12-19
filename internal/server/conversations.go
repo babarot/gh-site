@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,11 @@ import (
 // ConversationBackend runs the conversations with an AI.
 type ConversationBackend interface {
 	Agents() []conversation.Agent
-	Start(agent, repo string) (conversation.Conversation, error)
+	Start(agent, repo, level string) (conversation.Conversation, error)
+	Levels(repo string) (trusted string, clone bool, err error)
+	Trusted() ([]state.Trust, error)
+	Trust(repo, level string) error
+	Answer(id, key string, allow bool) error
 	List(n int) ([]state.Conversation, error)
 	Get(id string) (conversation.Conversation, error)
 	Delete(id string) error
@@ -41,12 +46,13 @@ func stamp(t time.Time) string {
 }
 
 func summaryOf(c state.Conversation) ConversationSummary {
-	return ConversationSummary{ID: c.ID, Agent: c.Agent, Repo: c.Repo, Title: c.Title, CreatedAt: stamp(c.Created), UpdatedAt: stamp(c.Updated)}
+	return ConversationSummary{ID: c.ID, Agent: c.Agent, Repo: c.Repo, Title: c.Title, CreatedAt: stamp(c.Created), UpdatedAt: stamp(c.Updated),
+		Level: cmp.Or(c.Level, "restricted")}
 }
 
 func partOf(p conversation.Part, at time.Time) Part {
 	return Part{Kind: p.Kind, Text: p.Text, HTML: p.HTML, ToolID: p.ToolID, Tool: p.Tool, Input: string(p.Input), Result: p.Result, Done: p.Done,
-		IsError: p.IsError, Proposal: proposalIn(p, at), Job: p.Job, Dismissed: p.Dismissed}
+		IsError: p.IsError, Proposal: proposalIn(p, at), Job: p.Job, Dismissed: p.Dismissed, Approval: p.Approval}
 }
 
 // proposalIn is the proposal the part made, if it is a call of
@@ -99,8 +105,10 @@ func conversationFailed(w http.ResponseWriter, err error) {
 		fail(w, http.StatusNotFound, Error{Error: err.Error()})
 	case errors.Is(err, conversation.ErrBusy):
 		fail(w, http.StatusConflict, Error{Error: err.Error()})
-	case errors.Is(err, conversation.ErrNoAgent):
+	case errors.Is(err, conversation.ErrNoAgent), errors.Is(err, conversation.ErrLevel):
 		fail(w, http.StatusBadRequest, Error{Error: err.Error()})
+	case errors.Is(err, conversation.ErrNoAsk):
+		fail(w, http.StatusNotFound, Error{Error: err.Error()})
 	default:
 		fail(w, http.StatusInternalServerError, Error{Error: err.Error()})
 	}
@@ -111,7 +119,7 @@ func (s *Server) agents(w http.ResponseWriter, _ *http.Request) {
 	out := Agents{Agents: []Agent{}}
 	if s.Conversations != nil {
 		for _, a := range s.Conversations.Agents() {
-			out.Agents = append(out.Agents, Agent{ID: a.ID, Name: a.Name})
+			out.Agents = append(out.Agents, Agent{ID: a.ID, Name: a.Name, Levels: a.Levels})
 		}
 	}
 	writeJSON(w, out)
@@ -147,7 +155,7 @@ func (s *Server) startConversation(w http.ResponseWriter, r *http.Request) {
 			in.Agent = as[0].ID
 		}
 	}
-	c, err := s.Conversations.Start(in.Agent, in.Repo)
+	c, err := s.Conversations.Start(in.Agent, in.Repo, in.Level)
 	if err != nil {
 		conversationFailed(w, err)
 		return
@@ -219,6 +227,75 @@ func (s *Server) decideProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// answerToolUse is POST /api/conversations/{id}/approvals/{key}: the
+// user's answer to a tool use the CLI asks about. Like every route, it
+// takes only the page's session cookie and Origin; an AI's CLI, with its
+// MCP token, cannot answer itself.
+func (s *Server) answerToolUse(w http.ResponseWriter, r *http.Request) {
+	if s.noConversations(w) {
+		return
+	}
+	var in AnswerToolUse
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := s.Conversations.Answer(r.PathValue("id"), r.PathValue("key"), in.Allow); err != nil {
+		conversationFailed(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// trusted is GET /api/trusted.
+func (s *Server) trusted(w http.ResponseWriter, _ *http.Request) {
+	out := TrustedRepos{Repos: []Trust{}}
+	if s.Conversations != nil {
+		ts, err := s.Conversations.Trusted()
+		if err != nil {
+			fail(w, http.StatusInternalServerError, Error{Error: err.Error()})
+			return
+		}
+		for _, t := range ts {
+			out.Repos = append(out.Repos, Trust{Repo: t.Repo, Level: t.Level, CreatedAt: stamp(t.Created)})
+		}
+	}
+	writeJSON(w, out)
+}
+
+// setTrust is POST /api/trusted: only the user, on the page, trusts a
+// repository.
+func (s *Server) setTrust(w http.ResponseWriter, r *http.Request) {
+	if s.noConversations(w) {
+		return
+	}
+	var in SetTrust
+	if !readJSON(w, r, &in) || !validRepo(w, in.Repo) {
+		return
+	}
+	if err := s.Conversations.Trust(in.Repo, in.Level); err != nil {
+		conversationFailed(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// repoLevels is GET /api/trusted/{owner}/{name}.
+func (s *Server) repoLevels(w http.ResponseWriter, r *http.Request) {
+	repo := r.PathValue("owner") + "/" + r.PathValue("name")
+	if !validRepo(w, repo) {
+		return
+	}
+	out := RepoLevels{Repo: repo}
+	if s.Conversations != nil {
+		var err error
+		if out.Trusted, out.Clone, err = s.Conversations.Levels(repo); err != nil {
+			fail(w, http.StatusInternalServerError, Error{Error: err.Error()})
+			return
+		}
+	}
+	writeJSON(w, out)
 }
 
 // told is what the AI is told the user is looking at, and how the page

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/babarot/gh-site/internal/agent"
@@ -25,7 +26,10 @@ type Agent struct {
 
 func (a *Agent) ID() string   { return "claude" }
 func (a *Agent) Name() string { return "Claude Code" }
-func (a *Agent) Close() error { return nil }
+
+// Levels are every level.
+func (a *Agent) Levels() []string { return agent.Levels }
+func (a *Agent) Close() error     { return nil }
 
 // Args are the command line of a turn, the prompt aside, which is sent on
 // stdin. Each flag keeps the user's own setup out: their settings and
@@ -43,13 +47,35 @@ func Args(req agent.Request) ([]string, error) {
 	for i, t := range req.Tools {
 		allowed[i] = "mcp__" + agent.MCPServer + "__" + t
 	}
-	args := []string{
-		"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--setting-sources=", "--settings", `{"autoMemoryEnabled":false}`,
-		"--tools=", "--strict-mcp-config", "--mcp-config", string(mcp),
-		"--permission-mode", "dontAsk", "--allowedTools", strings.Join(allowed, ","),
-		"--disable-slash-commands",
+	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	switch req.Level {
+	case agent.Restricted, "":
+		args = append(args,
+			"--setting-sources=", "--settings", `{"autoMemoryEnabled":false}`,
+			"--tools=", "--strict-mcp-config", "--mcp-config", string(mcp),
+			"--permission-mode", "dontAsk", "--allowedTools", strings.Join(allowed, ","))
+	case agent.Read:
+		// --restricted confines the file tools to the working directory,
+		// the clone; dontAsk refuses anything not allowed
+		if !filepath.IsAbs(req.Dir) {
+			return nil, fmt.Errorf("no clone to read: %q", req.Dir)
+		}
+		args = append(args,
+			"--restricted", "--setting-sources=", "--settings", `{"autoMemoryEnabled":false}`,
+			"--tools=Read,Grep,Glob", "--strict-mcp-config", "--mcp-config", string(mcp),
+			"--permission-mode", "dontAsk", "--allowedTools", strings.Join(append(allowed, "Read(/"+filepath.ToSlash(req.Dir)+"/**)"), ","))
+	case agent.Terminal:
+		// the user's settings, tools and MCP servers, with gh-site's added;
+		// manual, whatever the user's default mode is, so that what their
+		// settings do not allow is asked in the browser
+		args = append(args,
+			"--mcp-config", string(mcp),
+			"--permission-mode", "manual", "--permission-prompt-tool", "mcp__"+agent.MCPServer+"__"+agent.ApproveTool,
+			"--allowedTools", strings.Join(allowed, ","))
+	default:
+		return nil, fmt.Errorf("no such level %q", req.Level)
 	}
+	args = append(args, "--disable-slash-commands")
 	if req.Instructions != "" {
 		args = append(args, "--append-system-prompt", req.Instructions)
 	}
@@ -67,7 +93,11 @@ func (a *Agent) Turn(ctx context.Context, req agent.Request, emit func(agent.Eve
 	}
 	cmd := exec.CommandContext(ctx, a.Path, args...)
 	cmd.Dir = req.Dir
-	agent.Prepare(cmd)
+	var env []string
+	if req.Temp != "" {
+		env = append(env, "CLAUDE_CODE_TMPDIR="+req.Temp)
+	}
+	agent.Prepare(cmd, env...)
 	cmd.Stdin = strings.NewReader(req.Prompt)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limited{w: &stderr, n: 8 << 10}

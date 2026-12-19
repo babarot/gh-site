@@ -47,6 +47,10 @@ const (
 	// with (claude, copilot).
 	KeyConversation = "conversation"
 	KeyAgent        = "agent"
+	// KeyLevel is how much an AI's CLI may do; KeyTool, the name of a tool
+	// it asks to use (never its input).
+	KeyLevel = "level"
+	KeyTool  = "tool"
 )
 
 // Rotation defaults: the file is moved aside when it is over MaxSize at

@@ -88,6 +88,8 @@ type Event struct {
 	// (empty for those of an AI outside gh-site), or that was made, talked
 	// in or deleted, with "conversation".
 	Conversation string `json:"conversation,omitempty"`
+	// Repo is the repository whose trust changed, with "trust".
+	Repo string `json:"repo,omitempty"`
 }
 
 // View is a list in the sidebar, defined by a GitHub search query.
@@ -867,6 +869,8 @@ type Agent struct {
 	// ID is claude or copilot.
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Levels are the levels it can run at: restricted, read, terminal.
+	Levels []string `json:"levels"`
 }
 
 // Agents is GET /api/agents: the AI CLIs found, the default first.
@@ -883,6 +887,8 @@ type ConversationSummary struct {
 	Title     string `json:"title"`
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
+	// Level is how much the CLI may do: restricted, read or terminal.
+	Level string `json:"level"`
 }
 
 // Conversations is GET /api/conversations: the latest, the last talked in
@@ -939,6 +945,10 @@ type Part struct {
 	// user dismissed it.
 	Job       string `json:"job,omitempty"`
 	Dismissed bool   `json:"dismissed,omitempty"`
+	// Approval is, for an approval part (kind approval), where the user's
+	// answer is: asking, allowed, denied or timedOut. ToolID is its key;
+	// Tool and Input, what the CLI asks to run, as it sent them.
+	Approval string `json:"approval,omitempty"`
 }
 
 // DecideProposal is POST /api/conversations/{id}/proposals/{tool}: what
@@ -954,6 +964,44 @@ type StartConversation struct {
 	Agent string `json:"agent,omitempty"`
 	// Repo is the repository it is about; empty for everything.
 	Repo string `json:"repo,omitempty"`
+	// Level is how much the CLI may do; empty for restricted. Past
+	// restricted, the repository must be trusted with it and cloned.
+	Level string `json:"level,omitempty"`
+}
+
+// Trust is a repository the user trusts an AI's CLI with: up to Level
+// (read or terminal), since CreatedAt.
+type Trust struct {
+	Repo      string `json:"repo"`
+	Level     string `json:"level"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// TrustedRepos is GET /api/trusted.
+type TrustedRepos struct {
+	Repos []Trust `json:"repos"`
+}
+
+// SetTrust is POST /api/trusted: trusts Repo up to Level; restricted, or
+// empty, stops trusting it.
+type SetTrust struct {
+	Repo  string `json:"repo"`
+	Level string `json:"level"`
+}
+
+// RepoLevels is GET /api/trusted/{owner}/{name}: what a conversation about
+// the repository can run at. Trusted is the widest level the user trusts
+// it with, empty when none; Clone, whether it has a clone to run in.
+type RepoLevels struct {
+	Repo    string `json:"repo"`
+	Trusted string `json:"trusted,omitempty"`
+	Clone   bool   `json:"clone"`
+}
+
+// AnswerToolUse is POST /api/conversations/{id}/approvals/{key}: the
+// user's answer to a tool use the CLI asks about.
+type AnswerToolUse struct {
+	Allow bool `json:"allow"`
 }
 
 // About is what the user is looking at, told to the AI before a prompt.

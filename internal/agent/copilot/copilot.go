@@ -44,6 +44,12 @@ type Agent struct {
 func (a *Agent) ID() string   { return "copilot" }
 func (a *Agent) Name() string { return "Copilot CLI" }
 
+// Levels: Copilot CLI runs only restricted. Its process is shared by every
+// conversation and is started with the tools it may show, and its home is
+// gh-site's, so it has none of the user's settings to run as in a
+// terminal.
+func (a *Agent) Levels() []string { return []string{agent.Restricted} }
+
 // Close stops the process.
 func (a *Agent) Close() error {
 	a.mu.Lock()

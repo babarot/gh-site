@@ -18,6 +18,7 @@ import (
 	"github.com/babarot/gh-site/internal/conversation"
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/mcpserver"
 	"github.com/babarot/gh-site/internal/sanitize"
 	"github.com/babarot/gh-site/internal/workspace"
 )
@@ -90,4 +91,11 @@ func conversations(cfg config.Config, gh *github.Client, tokens conversation.Tok
 		Dir:      filepath.Join(logging.StateDir(), "conversations"),
 		Markdown: sanitize.Options{Host: gh.Host()},
 	}), nil
+}
+
+// approver asks the user of a conversation, for approve_tool_use.
+type approver struct{ m *conversation.Manager }
+
+func (a approver) Approve(ctx context.Context, id string, use mcpserver.ToolUse) (bool, string, error) {
+	return a.m.Approve(ctx, id, use.Tool, use.Input)
 }

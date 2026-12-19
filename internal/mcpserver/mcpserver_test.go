@@ -288,6 +288,24 @@ func TestProposalsGoToTheirConversation(t *testing.T) {
 	}
 }
 
+// answered is what approve_tool_use answered: one text block of JSON, and
+// nothing else, which is all Claude Code takes.
+func answered(t *testing.T, cs *mcp.ClientSession, args map[string]any, out *map[string]any) {
+	t.Helper()
+	res := call(t, cs, "approve_tool_use", args, nil)
+	if res.IsError || len(res.Content) != 1 || res.StructuredContent != nil {
+		t.Fatalf("answered %+v", res)
+	}
+	tc, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("not text: %+v", res.Content[0])
+	}
+	*out = nil
+	if err := json.Unmarshal([]byte(tc.Text), out); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestApproveToolUseOnlyForAConversation(t *testing.T) {
 	s, srv, _ := newTest(t)
 	conv, _ := s.Open("c1")
@@ -296,17 +314,17 @@ func TestApproveToolUseOnlyForAConversation(t *testing.T) {
 		t.Errorf("the outside AI was answered: %+v", res)
 	}
 	var d map[string]any
-	call(t, inside, "approve_tool_use", map[string]any{"tool_name": "Read", "input": map[string]any{"file_path": "x"}}, &d)
+	answered(t, inside, map[string]any{"tool_name": "Read", "input": map[string]any{"file_path": "x"}}, &d)
 	if d["behavior"] != "deny" {
 		t.Errorf("with no one to ask: %v", d)
 	}
 	a := &approver{}
 	s.SetApprover(a)
-	call(t, inside, "approve_tool_use", map[string]any{"tool_name": "Read", "input": map[string]any{"file_path": "x"}}, &d)
+	answered(t, inside, map[string]any{"tool_name": "Read", "input": map[string]any{"file_path": "x"}}, &d)
 	if in, ok := d["updatedInput"].(map[string]any); d["behavior"] != "allow" || !ok || in["file_path"] != "x" {
 		t.Errorf("allowed: %v", d)
 	}
-	call(t, inside, "approve_tool_use", map[string]any{"tool_name": "Bash"}, &d)
+	answered(t, inside, map[string]any{"tool_name": "Bash"}, &d)
 	if d["behavior"] != "deny" || !slices.Equal(a.asked, []string{"c1 Read", "c1 Bash"}) {
 		t.Errorf("denied: %v, asked %v", d, a.asked)
 	}

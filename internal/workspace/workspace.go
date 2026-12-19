@@ -126,7 +126,7 @@ func (w *Workspace) Read(ctx context.Context, agent, repo string) Found {
 	if repo == "" {
 		return f
 	}
-	if clone := w.clone(repo); clone != "" {
+	if clone := w.Clone(repo); clone != "" {
 		for _, name := range RepoFiles {
 			b, err := ReadInClone(clone, name)
 			switch {
@@ -160,9 +160,9 @@ func (w *Workspace) Read(ctx context.Context, agent, repo string) Found {
 	return f
 }
 
-// clone is the directory of repo's clone, if there is one whose origin is
+// Clone is the directory of repo's clone, if there is one whose origin is
 // repo.
-func (w *Workspace) clone(repo string) string {
+func (w *Workspace) Clone(repo string) string {
 	for _, root := range w.Clones {
 		if root == "" {
 			continue

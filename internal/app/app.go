@@ -309,6 +309,7 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 	}
 	defer cm.Close()
 	s.Conversations = cm
+	ms.SetApprover(approver{cm})
 	sy.SearchOnly = cfg.SearchOnly
 	s.Backend = sy
 	for _, v := range cfg.Views {

@@ -44,7 +44,7 @@ func TestATurn(t *testing.T) {
 	work := t.TempDir()
 	var got []agent.Event
 	s, err := (&Agent{Path: path}).Turn(context.Background(), agent.Request{
-		Dir: work, Instructions: "Be brief.", Prompt: "-Is #2 safe?", Session: "s-0",
+		Dir: work, Temp: "/state/c-1/tmp", Instructions: "Be brief.", Prompt: "-Is #2 safe?", Session: "s-0",
 		MCP: agent.Command{Path: "/bin/gh-site", Args: []string{"mcp", "--token-file", "/x/token"}}, Tools: []string{"viewer", "get_item"},
 	}, func(e agent.Event) { got = append(got, e) })
 	if err != nil || s != "s-1" {
@@ -68,6 +68,9 @@ func TestATurn(t *testing.T) {
 	// the prompt goes on stdin, so one starting with - is no flag
 	if read("stdin") != "-Is #2 safe?" || slices.Contains(args, "-Is #2 safe?") {
 		t.Errorf("stdin %q", read("stdin"))
+	}
+	if !strings.Contains(read("env"), "CLAUDE_CODE_TMPDIR=/state/c-1/tmp\n") {
+		t.Error("claude was not given its own temporary directory")
 	}
 	if strings.Contains(read("env"), "secret-token") {
 		t.Error("claude was given the token")
@@ -103,5 +106,37 @@ func TestAFailure(t *testing.T) {
 	path, _ = script(t, "", 2)
 	if _, err := (&Agent{Path: path}).Turn(context.Background(), agent.Request{Dir: t.TempDir(), Prompt: "hi"}, func(agent.Event) {}); err == nil || !strings.Contains(err.Error(), "no answer") {
 		t.Errorf("with no output: %v", err)
+	}
+}
+
+func TestLevels(t *testing.T) {
+	req := agent.Request{Dir: "/src/github.com/octo-org/tool", MCP: agent.Command{Path: "/bin/gh-site"}, Tools: []string{"viewer"}}
+	has := func(args []string, want ...string) bool {
+		for _, w := range want {
+			if !slices.Contains(args, w) {
+				return false
+			}
+		}
+		return true
+	}
+	req.Level = agent.Read
+	args, err := Args(req)
+	if err != nil || !has(args, "--restricted", "--setting-sources=", "--tools=Read,Grep,Glob", "--strict-mcp-config", "dontAsk",
+		"mcp__gh-site__viewer,Read(//src/github.com/octo-org/tool/**)") {
+		t.Errorf("read: %q %v", args, err)
+	}
+	req.Level = agent.Terminal
+	args, _ = Args(req)
+	if !has(args, "manual", "--permission-prompt-tool", "mcp__gh-site__approve_tool_use", "mcp__gh-site__viewer") ||
+		has(args, "--setting-sources=") || has(args, "--strict-mcp-config") || has(args, "dontAsk") || has(args, "--tools=") {
+		t.Errorf("terminal: %q", args)
+	}
+	req.Level, req.Dir = agent.Read, "relative"
+	if _, err := Args(req); err == nil {
+		t.Error("read with no clone")
+	}
+	req.Level = "root"
+	if _, err := Args(req); err == nil {
+		t.Error("no such level")
 	}
 }

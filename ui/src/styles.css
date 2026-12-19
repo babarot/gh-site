@@ -2233,3 +2233,52 @@ td.diff-empty {
   gap: 8px;
   margin-top: 6px;
 }
+
+/* a tool use the AI asks about */
+.ai-approval {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--borderColor-attention-emphasis, var(--borderColor-default));
+  border-radius: 6px;
+}
+
+.ai-approval-allowed,
+.ai-approval-denied,
+.ai-approval-timedOut {
+  border-color: var(--borderColor-default);
+}
+
+.ai-approval-input {
+  margin: 6px 0;
+  padding: 8px;
+  max-height: 16em;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+  background: var(--bgColor-muted);
+  border-radius: 6px;
+}
+
+.ai-approval-acts {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-level-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-weight: normal;
+}
+
+.trust-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: normal;
+  color: var(--fgColor-muted);
+}

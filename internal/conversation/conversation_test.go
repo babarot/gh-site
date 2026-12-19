@@ -35,6 +35,8 @@ func (f *fake) ID() string   { return "claude" }
 func (f *fake) Name() string { return "Claude Code" }
 func (f *fake) Close() error { return nil }
 
+func (f *fake) Levels() []string { return agent.Levels }
+
 func (f *fake) Turn(ctx context.Context, req agent.Request, emit func(agent.Event)) (string, error) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
@@ -111,7 +113,7 @@ func newTest(t *testing.T) (*Manager, *fake, *tokens, string) {
 	}
 	f, tk := &fake{known: map[string]bool{}}, &tokens{}
 	m := New(Options{Agents: []agent.Agent{f}, Store: st, Tokens: tk, Pub: pub{}, Log: logging.Discard(),
-		Work: &workspace.Workspace{Dir: filepath.Join(dir, "workspaces"), Home: home, Log: logging.Discard()},
+		Work: &workspace.Workspace{Dir: filepath.Join(dir, "workspaces"), Home: home, Clones: []string{filepath.Join(dir, "src")}, Host: "github.com", Log: logging.Discard()},
 		MCP:  agent.Command{Path: "/bin/gh-site", Args: []string{"mcp", "--port", "7744"}}, Dir: filepath.Join(dir, "conversations")})
 	t.Cleanup(m.Close)
 	return m, f, tk, dir
@@ -129,7 +131,7 @@ func wait(t *testing.T, m *Manager, id string) Conversation {
 
 func TestATurn(t *testing.T) {
 	m, f, tk, dir := newTest(t)
-	c, err := m.Start("claude", "octo-org/tool")
+	c, err := m.Start("claude", "octo-org/tool", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +192,7 @@ func TestATurn(t *testing.T) {
 // When the CLI has lost the session, the turn starts a new one and says so.
 func TestALostSession(t *testing.T) {
 	m, f, _, _ := newTest(t)
-	c, _ := m.Start("claude", "")
+	c, _ := m.Start("claude", "", "")
 	if _, err := m.Send(c.ID, "Hi", nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +215,7 @@ func TestALostSession(t *testing.T) {
 func TestWatchAndStop(t *testing.T) {
 	m, f, _, _ := newTest(t)
 	f.block = make(chan struct{})
-	c, _ := m.Start("claude", "")
+	c, _ := m.Start("claude", "", "")
 	if _, err := m.Send(c.ID, "Hi", nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +259,7 @@ func TestWatchAndStop(t *testing.T) {
 func TestDeleteWhileAnswering(t *testing.T) {
 	m, f, _, _ := newTest(t)
 	f.block = make(chan struct{})
-	c, _ := m.Start("claude", "")
+	c, _ := m.Start("claude", "", "")
 	if _, err := m.Send(c.ID, "Hi", nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +294,7 @@ func TestDecide(t *testing.T) {
 		{Kind: agent.ToolUse, Tool: agent.Tool{ID: "t2", Name: "get_item", Input: json.RawMessage(`{}`)}},
 		{Kind: agent.ToolResult, Tool: agent.Tool{ID: "t2", Result: `{}`}},
 	}
-	c, _ := m.Start("claude", "")
+	c, _ := m.Start("claude", "", "")
 	if _, err := m.Send(c.ID, "Merge what is ready", nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -319,11 +321,11 @@ func TestDecide(t *testing.T) {
 }
 
 func TestInstructions(t *testing.T) {
-	got := Instructions("octo-org/tool", workspace.Found{Repo: []workspace.Part{{Name: "CLAUDE.md", Text: "Use make test.\n"}}})
-	if !strings.HasPrefix(got, guide) || !strings.Contains(got, "# Instructions from the repository octo-org/tool, from its CLAUDE.md") || !strings.HasSuffix(got, "Use make test.") {
+	got := Instructions("octo-org/tool", agent.Restricted, workspace.Found{Repo: []workspace.Part{{Name: "CLAUDE.md", Text: "Use make test.\n"}}})
+	if !strings.HasPrefix(got, guides[agent.Restricted]) || !strings.Contains(got, "# Instructions from the repository octo-org/tool, from its CLAUDE.md") || !strings.HasSuffix(got, "Use make test.") {
 		t.Errorf("%s", got)
 	}
-	if got := Instructions("", workspace.Found{}); got != guide {
+	if got := Instructions("", agent.Restricted, workspace.Found{}); got != guides[agent.Restricted] {
 		t.Errorf("about everything: %s", got)
 	}
 }
@@ -345,5 +347,154 @@ func TestToolsAreGhSites(t *testing.T) {
 	want := slices.Sorted(slices.Values(Tools))
 	if !slices.Equal(names, want) {
 		t.Errorf("gh-site's %v, a conversation's %v", names, want)
+	}
+}
+
+// makeClone makes a clone of repo under dir's src, as ghq would.
+func makeClone(t *testing.T, dir, repo string) string {
+	t.Helper()
+	c := filepath.Join(dir, "src", "github.com", repo)
+	if err := os.MkdirAll(filepath.Join(c, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "[remote \"origin\"]\n\turl = https://github.com/" + repo + ".git\n"
+	if err := os.WriteFile(filepath.Join(c, ".git", "config"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := filepath.EvalSymlinks(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// A level past restricted is only for a repository the user trusts with
+// it, and has a clone of; it is asked again at each turn.
+func TestLevels(t *testing.T) {
+	m, f, _, dir := newTest(t)
+	for _, c := range []struct{ repo, level string }{{"", agent.Read}, {"octo-org/tool", agent.Read}, {"octo-org/tool", "root"}} {
+		if _, err := m.Start("claude", c.repo, c.level); !errors.Is(err, ErrLevel) {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	if err := m.Trust("octo-org/tool", agent.Read); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Start("claude", "octo-org/tool", agent.Read); !errors.Is(err, ErrLevel) {
+		t.Errorf("with no clone: %v", err)
+	}
+	dirOf := makeClone(t, dir, "octo-org/tool")
+	if _, err := m.Start("claude", "octo-org/tool", agent.Terminal); !errors.Is(err, ErrLevel) {
+		t.Errorf("wider than trusted: %v", err)
+	}
+	if lv, cl, _ := m.Levels("octo-org/tool"); lv != agent.Read || !cl {
+		t.Errorf("levels %q %v", lv, cl)
+	}
+	c, err := m.Start("claude", "octo-org/tool", agent.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Send(c.ID, "Hi", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	f.mu.Lock()
+	req := f.reqs[len(f.reqs)-1]
+	f.mu.Unlock()
+	if req.Level != agent.Read || req.Dir != dirOf {
+		t.Errorf("ran %q in %s", req.Level, req.Dir)
+	}
+	if req.Temp != filepath.Join(dir, "conversations", c.ID, "tmp") {
+		t.Errorf("temp %s", req.Temp)
+	}
+	// trust taken back: the conversation no longer runs
+	if err := m.Trust("octo-org/tool", agent.Restricted); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Send(c.ID, "Again", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	got := wait(t, m, c.ID)
+	if last := got.Turns[len(got.Turns)-1]; last.State != Failed || !strings.Contains(last.Error, "not trusted") {
+		t.Errorf("%+v", last)
+	}
+}
+
+// At terminal, a tool use the CLI asks about waits for the user's answer
+// on the page; none in time is a no.
+func TestApprove(t *testing.T) {
+	m, f, _, dir := newTest(t)
+	makeClone(t, dir, "octo-org/tool")
+	_ = m.Trust("octo-org/tool", agent.Terminal)
+	c, err := m.Start("claude", "octo-org/tool", agent.Terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := m.Start("claude", "octo-org/tool", agent.Restricted)
+	f.block = make(chan struct{})
+	if _, err := m.Send(c.ID, "Run the tests", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		if _, _, stop, ok := m.Watch(c.ID); ok {
+			stop()
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if ok, _, _ := m.Approve(context.Background(), r.ID, "Bash", nil); ok {
+		t.Error("a restricted conversation approved a tool")
+	}
+	type result struct {
+		ok  bool
+		why string
+	}
+	res := make(chan result, 1)
+	go func() {
+		ok, why, _ := m.Approve(context.Background(), c.ID, "Bash", map[string]any{"command": "make test"})
+		res <- result{ok, why}
+	}()
+	var key string
+	for range 200 {
+		got, _ := m.Get(c.ID)
+		for _, p := range got.Turns[len(got.Turns)-1].Parts {
+			if p.Kind == "approval" && p.Approval == Asking {
+				key = p.ToolID
+				if string(p.Input) != `{"command":"make test"}` || p.Tool != "Bash" {
+					t.Errorf("shown %+v", p)
+				}
+			}
+		}
+		if key != "" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := m.Answer(r.ID, key, true); !errors.Is(err, ErrNoAsk) {
+		t.Errorf("answered from another conversation: %v", err)
+	}
+	if err := m.Answer(c.ID, key, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-res; !got.ok {
+		t.Errorf("not allowed: %+v", got)
+	}
+	if err := m.Answer(c.ID, key, false); !errors.Is(err, ErrNoAsk) {
+		t.Errorf("answered twice: %v", err)
+	}
+	m.o.Ask = 20 * time.Millisecond
+	if ok, why, _ := m.Approve(context.Background(), c.ID, "Write", map[string]any{"file_path": "/tmp/x"}); ok || !strings.Contains(why, "did not answer") {
+		t.Errorf("no answer: %v %q", ok, why)
+	}
+	close(f.block)
+	got := wait(t, m, c.ID)
+	var states []string
+	for _, p := range got.Turns[0].Parts {
+		if p.Kind == "approval" {
+			states = append(states, p.Approval)
+		}
+	}
+	if strings.Join(states, ",") != "allowed,timedOut" {
+		t.Errorf("approvals %q", states)
 	}
 }

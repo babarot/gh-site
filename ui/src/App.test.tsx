@@ -1343,6 +1343,59 @@ describe("Ask AI", () => {
     return h;
   }
 
+  it("trusts a repository on its page, and starts a conversation about it at a wider level", async () => {
+    let trusted = "";
+    serve(...base, search, favorites([]), (u, init) => {
+      if (u.pathname === "/api/agents") return [200, { agents: [{ id: "claude", name: "Claude Code", levels: ["restricted", "read", "terminal"] }] }];
+      if (u.pathname === "/api/trusted/octo-org/tool") return [200, { repo: "octo-org/tool", trusted: trusted || undefined, clone: true }];
+      if (u.pathname === "/api/trusted" && init?.method === "POST") {
+        trusted = JSON.parse(String(init.body)).level;
+        return [204, null];
+      }
+      if (u.pathname === "/api/conversations" && init?.method === "POST")
+        return [200, { id: "c-2", agent: "claude", repo: "octo-org/tool", level: "terminal", title: "New conversation", createdAt: "2030-01-02T00:00:00Z", updatedAt: "2030-01-02T00:00:00Z", turns: [] }];
+      if (u.pathname === "/api/conversations/c-2/messages") return [202, { seq: 0, prompt: "Run the tests", parts: [], state: "running", startedAt: "2030-01-02T00:00:00Z" }];
+      if (u.pathname === "/api/conversations/c-2/stream") return [200, sse({ type: "idle", index: 0 })];
+      return undefined;
+    });
+    show("/github.com/octo-org/tool");
+    const pick = await screen.findByRole("combobox", { name: "What the AI may do with octo-org/tool" });
+    expect((pick as HTMLSelectElement).value).toBe("restricted");
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI/ }));
+    const panel = await screen.findByRole("complementary", { name: "Ask AI" });
+    // not trusted yet: no wider level to choose
+    expect(within(panel).queryByRole("combobox", { name: "Level" })).toBeNull();
+    fireEvent.change(pick, { target: { value: "terminal" } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ method: "POST", path: "/api/trusted", body: { repo: "octo-org/tool", level: "terminal" } }));
+    const level = await within(panel).findByRole("combobox", { name: "Level" });
+    fireEvent.change(level, { target: { value: "terminal" } });
+    fireEvent.change(within(panel).getByRole("textbox", { name: "Prompt" }), { target: { value: "Run the tests" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Send" }));
+    await vi.waitFor(() => expect(sent.find((x) => x.path === "/api/conversations")?.body).toEqual({ agent: "claude", repo: "octo-org/tool", level: "terminal" }));
+  });
+
+  it("shows a tool use the AI asks about with what it would run, and sends the answer", async () => {
+    const asking = { kind: "approval", toolId: "k1", tool: "Bash", input: '{"command":"make test","description":"Run the tests"}', approval: "asking" };
+    localStorage.setItem("gh-site:ai-conversation", "c-3");
+    localStorage.setItem("gh-site:ai", "open");
+    serve(...base, (u) => {
+      if (u.pathname === "/api/agents") return [200, { agents: [{ id: "claude", name: "Claude Code", levels: ["restricted", "read", "terminal"] }] }];
+      if (u.pathname === "/api/conversations/c-3/stream") return [200, sse({ type: "idle", index: 0 })];
+      if (u.pathname === "/api/conversations/c-3")
+        return [200, { id: "c-3", agent: "claude", repo: "octo-org/tool", level: "terminal", title: "Run", createdAt: "2030-01-02T00:00:00Z", updatedAt: "2030-01-02T00:00:00Z",
+          turns: [{ seq: 0, prompt: "Run the tests", parts: [asking], state: "done", startedAt: "2030-01-02T00:00:00Z" }] }];
+      if (u.pathname === "/api/conversations/c-3/approvals/k1") return [204, null];
+      return undefined;
+    });
+    show("/");
+    const ask = await screen.findByRole("region", { name: "The AI asks to use Bash" });
+    expect(within(ask).getByText("make test")).toBeTruthy();
+    expect(screen.getByText(/The AI may do what it does in a terminal/)).toBeTruthy();
+    fireEvent.click(within(ask).getByRole("button", { name: "Allow once" }));
+    await vi.waitFor(() => expect(sent).toContainEqual({ method: "POST", path: "/api/conversations/c-3/approvals/k1", body: { allow: true } }));
+    expect(await within(ask).findByText("Allowed")).toBeTruthy();
+  });
+
   it("shows a proposal as a card to run as a bulk job, and keeps what was done", async () => {
     const proposal = {
       op: "addLabel",

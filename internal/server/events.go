@@ -98,6 +98,8 @@ func (s *Server) Publish(kind, key string) {
 		e.Conversation = key
 	case conversation.Changed:
 		e.Conversation = key
+	case conversation.ChangedTrust:
+		e.Repo = key
 	}
 	s.events().send(e)
 }

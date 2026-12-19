@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { matchPath, useLocation, useSearchParams } from "react-router";
 import { api, followTurn } from "./api";
-import type { About, Conversation, Part, Proposal, Turn, TurnDelta, View } from "./gen/server";
+import type { About, Conversation, Part, Proposal, RepoLevels, Turn, TurnDelta, View } from "./gen/server";
 import { BulkDialog, opLabels } from "./Bulk";
 import { ItemLink } from "./ItemRow";
 import { Markdown } from "./Markdown";
@@ -108,6 +108,7 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
     if (conv.isError) setID(null);
   }, [conv.isError]);
   const [agent, setAgent] = useState("");
+  const [level, setLevel] = useState("restricted");
   const [history, setHistory] = useState(false);
   const [prompt, setPrompt] = useState("");
   const chips = usePageContext(views);
@@ -136,7 +137,9 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
   }, [id, running, queries]);
 
   const end = useRef<HTMLDivElement>(null);
-  const lastText = turns.at(-1)?.parts.reduce((n, p) => n + (p.text?.length ?? 0) + (p.done ? 1 : 0), 0);
+  // what grows the last turn: its text, a tool's answer, a tool use asked
+  // about or answered
+  const lastText = turns.at(-1)?.parts.reduce((n, p) => n + 1 + (p.text?.length ?? 0) + (p.done ? 1 : 0) + (p.approval === "asking" ? 0 : p.approval ? 1 : 0), 0);
   useEffect(() => {
     // in a block: scrollIntoView answers with a promise in newer browsers
     void end.current?.scrollIntoView?.({ block: "end" });
@@ -146,7 +149,7 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
     mutationFn: async (text: string) => {
       let cid = id;
       if (!cid) {
-        const c = await api.startConversation(agent || agents.data?.agents[0]?.id || "", about.repo ?? "");
+        const c = await api.startConversation(agent || agents.data?.agents[0]?.id || "", about.repo ?? "", at);
         queries.setQueryData(["conversation", c.id], c);
         cid = c.id;
         setID(cid);
@@ -175,6 +178,16 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
   };
   const list = agents.data?.agents ?? [];
   const named = (a: string) => list.find((x) => x.id === a)?.name ?? a;
+  const started = !!conv.data && turns.length > 0;
+  const chosen = list.find((a) => a.id === (agent || list[0]?.id));
+  const levels = useQuery({
+    queryKey: ["trusted", about.repo],
+    queryFn: () => api.repoLevels(about.repo!),
+    enabled: !started && !!about.repo,
+  });
+  // the levels a new conversation can have, and why not, for the others
+  const offered = levelNames.map(([l, name]) => ({ l, name, why: notAt(l, chosen?.levels ?? ["restricted"], about.repo, levels.data) }));
+  const at = started ? conv.data!.level : offered.find((o) => o.l === level && !o.why) ? level : "restricted";
 
   return (
     <aside className="ai" aria-label="Ask AI">
@@ -222,7 +235,26 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
               No AI CLI was found on PATH. Install and log in to Claude Code (<code>claude</code>) or Copilot CLI (<code>copilot</code>), then start gh-site again.
             </div>
           )}
-          {conv.data?.repo && <p className="f6 color-fg-muted mt-0">About {conv.data.repo}</p>}
+          {started ? (
+            <p className="f6 color-fg-muted mt-0 ai-about">
+              {conv.data!.repo && <>About {conv.data!.repo} · </>}
+              <LevelBadge level={at} />
+            </p>
+          ) : (
+            list.length > 0 &&
+            offered.some((o) => o.l !== "restricted" && !o.why) && (
+              <label className="f6 ai-level-pick">
+                The AI may{" "}
+                <select className="form-select select-sm" aria-label="Level" value={at} onChange={(e) => setLevel(e.target.value)}>
+                  {offered.map((o) => (
+                    <option key={o.l} value={o.l} disabled={!!o.why} title={o.why}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          )}
           {turns.map((t) => (
             <TurnView key={t.seq} turn={t} conversation={id ?? ""} />
           ))}
@@ -278,7 +310,7 @@ export function AskAI({ views, onClose }: { views: View[]; onClose: () => void }
           disabled={list.length === 0}
         />
         <div className="ai-acts">
-          <span className="f6 color-fg-muted mr-auto">Reads GitHub; changes nothing</span>
+          <span className="f6 color-fg-muted mr-auto">{levelNotes[at] ?? levelNotes.restricted}</span>
           {running ? (
             <button className="btn btn-sm" type="button" onClick={() => stop.mutate()} disabled={stop.isPending}>
               Stop
@@ -341,7 +373,9 @@ function TurnView({ turn, conversation }: { turn: Turn; conversation: string }) 
         </div>
       ))}
       {turn.parts.map((p, i) =>
-        p.kind === "tool" ? (
+        p.kind === "approval" ? (
+          <ApprovalView key={i} part={p} conversation={conversation} />
+        ) : p.kind === "tool" ? (
           <ToolView key={i} part={p} conversation={conversation} />
         ) : p.html && !running ? (
           <Markdown key={i} html={p.html} />
@@ -493,6 +527,76 @@ function ProposalCard({ part, proposal: p, conversation }: { part: Part; proposa
           onClose={() => setOpen(false)}
         />
       )}
+    </section>
+  );
+}
+
+// levelNames are the levels, the narrowest first, as the page names what
+// the AI may do at each.
+const levelNames: [string, string][] = [
+  ["restricted", "read GitHub only"],
+  ["read", "also read the clone"],
+  ["terminal", "do what it does in a terminal, asking you"],
+];
+
+const levelNotes: Record<string, string> = {
+  restricted: "Reads GitHub; changes nothing",
+  read: "Reads GitHub and the clone; changes nothing",
+  terminal: "Runs in the clone; asks you before each tool",
+};
+
+const order = levelNames.map(([l]) => l);
+
+// notAt is why a new conversation about repo cannot run at level, or "".
+function notAt(level: string, agentLevels: string[], repo: string | undefined, r: RepoLevels | undefined): string {
+  if (!agentLevels.includes(level)) return "This AI runs only restricted";
+  if (level === "restricted") return "";
+  if (!repo) return "Only a conversation about a repository";
+  if (!r?.trusted || order.indexOf(level) > order.indexOf(r.trusted)) return `Trust ${repo} with it on its page first`;
+  if (!r.clone) return `There is no clone of ${repo}`;
+  return "";
+}
+
+// LevelBadge says how much the AI of a conversation may do.
+function LevelBadge({ level }: { level: string }) {
+  const name = levelNames.find(([l]) => l === level)?.[1] ?? level;
+  return <span className={`Label ${level === "terminal" ? "Label--attention" : level === "read" ? "Label--accent" : "Label--secondary"}`}>The AI may {name}</span>;
+}
+
+// ApprovalView is a tool use the AI asks about, with what it would run as
+// the CLI sent it, not as the AI tells it.
+function ApprovalView({ part, conversation }: { part: Part; conversation: string }) {
+  const answer = useMutation({ mutationFn: (allow: boolean) => api.answerToolUse(conversation, part.toolId!, allow) });
+  let input: Record<string, unknown> = {};
+  try {
+    input = JSON.parse(part.input || "{}") as Record<string, unknown>;
+  } catch {
+    // shown as it is below
+  }
+  const command = typeof input.command === "string" ? input.command : null;
+  const state = answer.isSuccess ? (answer.variables ? "allowed" : "denied") : part.approval;
+  return (
+    <section className={`ai-approval ai-approval-${state}`} aria-label={`The AI asks to use ${part.tool}`}>
+      <div className="ai-approval-head f6">
+        <strong>The AI asks to use</strong> <code>{part.tool}</code>
+      </div>
+      {command !== null ? <pre className="ai-approval-input">{command}</pre> : null}
+      <pre className="ai-approval-input">{JSON.stringify(input, null, 2)}</pre>
+      {answer.isError && <div className="flash flash-error f6">{answer.error.message}</div>}
+      <div className="ai-approval-acts">
+        {state === "asking" ? (
+          <>
+            <button className="btn btn-sm" type="button" disabled={answer.isPending} onClick={() => answer.mutate(false)}>
+              Deny
+            </button>
+            <button className="btn btn-sm btn-danger" type="button" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
+              Allow once
+            </button>
+          </>
+        ) : (
+          <span className="f6 color-fg-muted">{{ allowed: "Allowed", denied: "Denied", timedOut: "Not answered in time: denied" }[state ?? ""] ?? state}</span>
+        )}
+      </div>
     </section>
   );
 }

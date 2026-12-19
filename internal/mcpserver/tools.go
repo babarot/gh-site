@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -290,8 +291,23 @@ func (s *Server) addTools(srv *mcp.Server, c caller) {
 		func(ctx context.Context, c caller, in proposeIn) (ProposeResult, error) {
 			return s.proposeTool(ctx, c, in)
 		})
-	add(s, srv, c, &mcp.Tool{Name: "approve_tool_use",
-		Description: "Asks the user whether a tool may be used. Only for a CLI gh-site started; it answers others with an error."}, s.approve)
+	approve := &mcp.Tool{Name: "approve_tool_use",
+		Description: "Asks the user whether a tool may be used. Only for a CLI gh-site started; it answers others with an error."}
+	// Claude Code takes the answer of its permission prompt tool only as a
+	// single text block holding the JSON: no structured content
+	mcp.AddTool(srv, approve, func(ctx context.Context, _ *mcp.CallToolRequest, in approveIn) (*mcp.CallToolResult, any, error) {
+		start := time.Now()
+		out, err := s.approve(ctx, c, in)
+		s.logCall(approve.Name, c, start, err)
+		if err != nil {
+			return nil, nil, err
+		}
+		b, err := json.Marshal(out)
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
+	})
 }
 
 // add adds a tool whose handler is given its caller, with the reads

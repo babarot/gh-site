@@ -131,3 +131,37 @@ func TestConversations(t *testing.T) {
 		t.Errorf("its turns are left: %q", turns)
 	}
 }
+
+func TestTrust(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "state.db"))
+	at := time.UnixMilli(1_900_000_000_000)
+	if tr, err := s.TrustOf("octo-org/tool"); err != nil || tr.Level != "" {
+		t.Fatalf("%+v %v", tr, err)
+	}
+	if err := s.PutTrust(Trust{Repo: "octo-org/tool", Level: "read", Created: at}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutTrust(Trust{Repo: "Octo-Org/Tool", Level: "terminal", Created: at}); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ := s.TrustOf("OCTO-ORG/tool"); tr.Level != "terminal" || !tr.Created.Equal(at) {
+		t.Errorf("%+v", tr)
+	}
+	if all, _ := s.Trusted(); len(all) != 1 {
+		t.Errorf("%+v", all)
+	}
+	if err := s.DeleteTrust("octo-org/TOOL"); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := s.Trusted(); len(all) != 0 {
+		t.Errorf("still %+v", all)
+	}
+	// a conversation keeps the level it was started with
+	c := Conversation{ID: "c", Agent: "claude", Repo: "octo-org/tool", Title: "t", Level: "read", Created: at, Updated: at}
+	_ = s.PutConversation(c)
+	c.Level = "terminal"
+	_ = s.PutConversation(c)
+	if got, _ := s.GetConversation("c"); got.Level != "read" {
+		t.Errorf("level %q", got.Level)
+	}
+}
