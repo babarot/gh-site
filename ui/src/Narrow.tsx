@@ -1,4 +1,4 @@
-import { ChevronDownIcon, EyeIcon, PersonIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, EyeIcon, PeopleIcon, PersonIcon } from "@primer/octicons-react";
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import type { Label } from "./gen/server";
@@ -26,7 +26,11 @@ export function useNarrow(): boolean {
 
 // SideFold is the side of an issue or a pull request on a narrow screen:
 // folded above it, saying in one line what it has.
-export function SideFold(props: { labels: Label[]; assignees: string[]; reviewers?: string[]; children: React.ReactNode }) {
+// A reviewer is a person by login, or a team by its full name, owner/slug:
+// a team has no avatar of its own, and its slug alone would name a user.
+export type FoldReviewer = { name: string; team?: boolean };
+
+export function SideFold(props: { labels: Label[]; assignees: string[]; reviewers?: FoldReviewer[]; children: React.ReactNode }) {
   const { labels, assignees, reviewers = [] } = props;
   const none = labels.length + assignees.length + reviewers.length === 0;
   return (
@@ -51,11 +55,17 @@ export function SideFold(props: { labels: Label[]; assignees: string[]; reviewer
           </span>
         )}
         {reviewers.length > 0 && (
-          <span className="side-fold-people" aria-label={`Reviewers ${reviewers.join(", ")}`}>
+          <span className="side-fold-people" aria-label={`Reviewers ${reviewers.map((r) => (r.team ? `@${r.name}` : r.name)).join(", ")}`}>
             <EyeIcon size={14} className="color-fg-muted" />
-            {reviewers.map((r) => (
-              <Avatar key={r} login={r} size={20} />
-            ))}
+            {reviewers.map((r) =>
+              r.team ? (
+                <span key={`team-${r.name}`} className="avatar avatar-letter" style={{ width: 20, height: 20 }} title={`@${r.name}`}>
+                  <PeopleIcon size={12} />
+                </span>
+              ) : (
+                <Avatar key={r.name} login={r.name} size={20} />
+              ),
+            )}
           </span>
         )}
         <ChevronDownIcon className="side-fold-chev" />

@@ -974,6 +974,12 @@ describe("a pull request", () => {
     show("/github.com/octo-org/tool/pull/7");
     const fold = (await screen.findByText("Reviewers", { selector: "h3 span" })).closest("details")!;
     expect(fold.open).toBe(false);
+    // a team reviewer is named in full, with no avatar: its slug alone
+    // would fetch the avatar of the user of that name
+    const people = fold.querySelector('summary [aria-label^="Reviewers"]')!;
+    expect(people.getAttribute("aria-label")).toBe("Reviewers hubot, @octo-org/core");
+    expect([...people.querySelectorAll("img")].map((i) => decodeURIComponent(i.getAttribute("src")!))).not.toContainEqual(expect.stringContaining("/core"));
+    expect(people.querySelector('[title="@octo-org/core"]')).toBeTruthy();
     // the side is only in the fold
     expect(screen.getAllByRole("heading", { name: /Reviewers/ })).toHaveLength(1);
     const bar = document.querySelector(".detail-bar") as HTMLElement;

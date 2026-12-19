@@ -211,7 +211,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
               </a>
             </div>
             {narrow && (
-              <SideFold labels={it.labels} assignees={it.assignees} reviewers={p.reviewers.map((r) => r.login)}>
+              <SideFold labels={it.labels} assignees={it.assignees} reviewers={p.reviewers.map((r) => ({ name: r.team ? `${it.repo.split("/")[0]}/${r.login}` : r.login, team: r.team }))}>
                 <PullSide p={p} />
               </SideFold>
             )}
