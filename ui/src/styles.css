@@ -3450,6 +3450,7 @@ td.diff-empty {
 
 .side-fold-chev {
   flex: none;
+  margin-left: auto;
   color: var(--fgColor-muted);
 }
 
