@@ -46,7 +46,8 @@ import { useReadOnOpen } from "../unread";
 import { githubURL, LabelChip } from "../ItemRow";
 import { Blank } from "../Blank";
 import { Markdown } from "../Markdown";
-import { Picker, Popover } from "../Picker";
+import { Picker } from "../Picker";
+import { Popover } from "../Popover";
 import { ago } from "../time";
 
 // refreshEvery is how often an open pull request is read again: its checks

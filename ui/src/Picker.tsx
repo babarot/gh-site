@@ -1,9 +1,10 @@
-import { CheckIcon, XIcon } from "@primer/octicons-react";
+import { CheckIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type OptionKind } from "./api";
 import type { IssueRef, Option } from "./gen/server";
 import { LabelChip, StateIcon } from "./ItemRow";
+import { Popover } from "./Popover";
 
 // useDebounced is v once it has stayed the same for ms.
 function useDebounced<T>(v: T, ms = 250): T {
@@ -13,39 +14,6 @@ function useDebounced<T>(v: T, ms = 250): T {
     return () => clearTimeout(t);
   }, [v, ms]);
   return d;
-}
-
-// Popover is a box over the page, below what opened it; on a phone, a
-// sheet at the bottom. Escape, or a click outside, closes it.
-export function Popover({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const down = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      // the button that opened it closes it by its own click
-      if (ref.current && !ref.current.contains(t) && !t.closest?.('[aria-expanded="true"]')) onClose();
-    };
-    document.addEventListener("keydown", key);
-    // after the click that opened it
-    const t = setTimeout(() => document.addEventListener("pointerdown", down));
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("keydown", key);
-      document.removeEventListener("pointerdown", down);
-    };
-  }, [onClose]);
-  return (
-    <div className="popover-box" role="dialog" aria-label={title} ref={ref}>
-      <div className="popover-head">
-        <b>{title}</b>
-        <button type="button" className="btn-octicon" aria-label="Close" onClick={onClose}>
-          <XIcon />
-        </button>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 // remote kinds are narrowed by GitHub as the filter is typed; the others

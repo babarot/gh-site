@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, ClockIcon, DotFillIcon, SkipIcon, XIcon } from "@primer/octicons-react";
 import { useEffect, useRef, useState } from "react";
+import { Dialog } from "./Dialog";
 import { api } from "./api";
 import type { BulkItem, BulkJob, BulkRequest, Option } from "./gen/server";
 
@@ -279,64 +280,60 @@ export function BulkDialog(props: {
   const runnable = plan?.filter((p, i) => p.state !== "skipped" && p.steps.length > 0 && !left.has(i)).length ?? 0;
   const label = opLabels[op] ?? op;
   return (
-    <div className="bulk-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="bulk-dialog" role="dialog" aria-label={label || "Bulk change"}>
-        <div className="bulk-dialog-head">
-          <h2 className="f4">{props.job ? <JobTitle id={props.job} /> : `${label} · ${items.length + (props.skipped?.length ?? 0)}`}</h2>
-          <button className="btn-octicon" type="button" aria-label="Close" onClick={onClose}>
-            <XIcon />
-          </button>
-        </div>
-        {props.job ? (
-          <JobView id={props.job} titles={titles} />
-        ) : (
-          <>
-            <div className="bulk-dialog-body">
-              {props.notice}
-              {needsArgs && <ArgsForm op={op} repo={items[0]?.repo ?? ""} args={args} onArgs={(a) => (setArgs(a), setPlan(null))} />}
-              {error && (
-                <div className="flash flash-error" role="alert">
-                  {error}
-                </div>
-              )}
-              {busy && !plan && <p className="color-fg-muted">Reading each one as it is now…</p>}
-              {plan && (
-                <Items
-                  items={plan}
-                  op={op}
-                  titles={titles}
-                  showState={false}
-                  left={left}
-                  onLeave={(i, out) =>
-                    setLeft((s) => {
-                      const next = new Set(s);
-                      if (out) next.add(i);
-                      else next.delete(i);
-                      return next;
-                    })
-                  }
-                />
-              )}
-            </div>
-            <div className="bulk-dialog-foot">
-              {plan && runnable < plan.length && <span className="f6 color-fg-muted mr-auto">{plan.length - runnable} not run</span>}
-              <button className="btn" type="button" onClick={onClose}>
-                Cancel
+    <Dialog
+      label={label || "Bulk change"}
+      title={props.job ? <JobTitle id={props.job} /> : `${label} · ${items.length + (props.skipped?.length ?? 0)}`}
+      onClose={onClose}
+    >
+      {props.job ? (
+        <JobView id={props.job} titles={titles} />
+      ) : (
+        <>
+          <div className="dialog-body">
+            {props.notice}
+            {needsArgs && <ArgsForm op={op} repo={items[0]?.repo ?? ""} args={args} onArgs={(a) => (setArgs(a), setPlan(null))} />}
+            {error && (
+              <div className="flash flash-error" role="alert">
+                {error}
+              </div>
+            )}
+            {busy && !plan && <p className="color-fg-muted">Reading each one as it is now…</p>}
+            {plan && (
+              <Items
+                items={plan}
+                op={op}
+                titles={titles}
+                showState={false}
+                left={left}
+                onLeave={(i, out) =>
+                  setLeft((s) => {
+                    const next = new Set(s);
+                    if (out) next.add(i);
+                    else next.delete(i);
+                    return next;
+                  })
+                }
+              />
+            )}
+          </div>
+          <div className="dialog-foot">
+            {plan && runnable < plan.length && <span className="f6 color-fg-muted mr-auto">{plan.length - runnable} not run</span>}
+            <button className="btn" type="button" onClick={onClose}>
+              Cancel
+            </button>
+            {needsArgs && !plan ? (
+              <button className="btn btn-primary" type="button" disabled={busy || !ready(op, args)} onClick={doPlan}>
+                Review
               </button>
-              {needsArgs && !plan ? (
-                <button className="btn btn-primary" type="button" disabled={busy || !ready(op, args)} onClick={doPlan}>
-                  Review
-                </button>
-              ) : (
-                <button className="btn btn-primary" type="button" disabled={busy || runnable === 0} onClick={run}>
-                  {label} {runnable}
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+            ) : (
+              <button className="btn btn-primary" type="button" disabled={busy || runnable === 0} onClick={run}>
+                {label} {runnable}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }
 
@@ -371,13 +368,13 @@ function JobView({ id, titles }: { id: string; titles: Map<string, string> }) {
   if (!j) return <p className="color-fg-muted p-3">Loading…</p>;
   return (
     <>
-      <div className="bulk-dialog-body">
+      <div className="dialog-body">
         <p className="f6 color-fg-muted" role="status">
           {summary(j)}
         </p>
         <Items items={j.items} op={j.op} titles={titles} showState />
       </div>
-      <div className="bulk-dialog-foot">
+      <div className="dialog-foot">
         {j.state === "running" && (
           <button
             className="btn btn-danger"

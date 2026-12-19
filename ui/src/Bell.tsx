@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { api } from "./api";
 import { BulkDialog, opLabels } from "./Bulk";
 import type { BulkJob } from "./gen/server";
-import { Popover } from "./Picker";
+import { Popover } from "./Popover";
 import { ago } from "./time";
 
 // jobsKey is the list of the jobs gh-site keeps, for the bell.

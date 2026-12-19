@@ -92,4 +92,5 @@
   --gs-z-sheet: 35; /* a popover as a sheet on a phone, over the bottom bar */
   --gs-z-header-open: 40; /* the header while its menu or bell is open */
   --gs-z-dialog: 100;
+  --gs-z-dialog-surface: 0; /* a dialog, in its backdrop: makes its blur a layer of its own */
 }

@@ -952,7 +952,6 @@ body {
   z-index: var(--gs-z-popover);
   width: 300px;
   max-width: calc(100vw - 32px);
-  padding: 8px;
   font-size: var(--gs-text-sm);
   background: var(--gs-popover-bg);
   border: var(--borderWidth-thin) solid var(--gs-popover-border);
@@ -962,6 +961,10 @@ body {
 
 .side-box > .popover-box {
   top: 28px;
+}
+
+.popover-in {
+  padding: 8px;
 }
 
 .popover-head {
@@ -1826,10 +1829,16 @@ td.diff-empty {
     z-index: var(--gs-z-sheet);
     width: auto;
     max-width: none;
+    display: flex;
+    flex-direction: column;
     max-height: 70vh;
+    border-radius: var(--gs-popover-radius) var(--gs-popover-radius) 0 0;
+  }
+
+  .popover-in {
+    min-height: 0;
     padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
     overflow-y: auto;
-    border-radius: var(--gs-popover-radius) var(--gs-popover-radius) 0 0;
   }
 
   .picker-item {
@@ -2107,7 +2116,6 @@ td.diff-empty {
   margin-left: auto;
 }
 
-.bulk-back,
 .dialog-back {
   position: fixed;
   inset: 0;
@@ -2119,8 +2127,9 @@ td.diff-empty {
   background: var(--gs-backdrop-bg);
 }
 
-.bulk-dialog,
 .dialog {
+  position: relative;
+  z-index: var(--gs-z-dialog-surface);
   display: flex;
   flex-direction: column;
   width: min(640px, 100%);
@@ -2131,20 +2140,17 @@ td.diff-empty {
 }
 
 @media (max-width: 543px) {
-  .bulk-back,
   .dialog-back {
     align-items: flex-end;
     padding: 0;
   }
 
-  .bulk-dialog,
   .dialog {
     max-height: 90vh;
     border-radius: var(--gs-dialog-radius) var(--gs-dialog-radius) 0 0;
   }
 }
 
-.bulk-dialog-head,
 .dialog-head {
   display: flex;
   align-items: center;
@@ -2153,14 +2159,13 @@ td.diff-empty {
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.bulk-dialog-body,
 .dialog-body {
   flex: 1;
   overflow: auto;
   padding: 12px 16px;
 }
 
-.bulk-dialog-foot {
+.dialog-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -2169,7 +2174,7 @@ td.diff-empty {
   border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.bulk-dialog-foot .mr-auto {
+.dialog-foot .mr-auto {
   margin-right: auto;
 }
 
@@ -3180,7 +3185,7 @@ td.diff-empty {
   white-space: nowrap;
 }
 
-.bulk-dialog-body > .step-cont {
+.dialog-body > .step-cont {
   margin: 0 0 12px;
 }
 
@@ -3548,4 +3553,63 @@ td.diff-empty {
 
 .irow-meta .octicon {
   vertical-align: text-bottom;
+}
+
+/* The blur behind what stays over the page as it scrolls, or floats over
+   it: what each surface's -filter token says, none until a look blurs
+   them. It is a layer under the surface's content, not the surface: a
+   surface with a backdrop-filter of its own would hold what is fixed in it
+   (About in the header, the merge sheet in its bar) inside itself rather
+   than on the screen. The surface keeps its background, which the layer
+   blurs along with the page.
+
+   The layer is drawn under the content and over the page only in a surface
+   that makes a stacking context, so only those have one: one made for the
+   layer would shut in the sheets of the popovers inside the surface. A
+   dialog makes one of its own, over the backdrop that is over everything. */
+.hdr::before,
+.bulk-bar::before,
+.step-top::before,
+.step-foot::before,
+.popover-box::before,
+.dialog::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.hdr::before {
+  backdrop-filter: var(--gs-header-filter);
+}
+
+.bulk-bar::before {
+  backdrop-filter: var(--gs-toolbar-filter);
+}
+
+.step-top::before,
+.step-foot::before {
+  backdrop-filter: var(--gs-bar-filter);
+}
+
+.popover-box::before {
+  backdrop-filter: var(--gs-popover-filter);
+}
+
+.dialog::before {
+  backdrop-filter: var(--gs-dialog-filter);
+}
+
+/* the AI's panel makes a stacking context only on a phone, over the page */
+@media (max-width: 767px) {
+  .ai::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    backdrop-filter: var(--gs-panel-filter);
+  }
 }

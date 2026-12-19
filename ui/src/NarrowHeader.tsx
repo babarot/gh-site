@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { AboutPane } from "./About";
 import { Bell } from "./Bell";
 import type { RateLimit, View, Viewer } from "./gen/server";
-import { Popover } from "./Picker";
+import { Popover } from "./Popover";
 import { RateLimitBadge } from "./RateLimitBadge";
 import { scopeLabel, useScope } from "./scope";
 

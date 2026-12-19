@@ -7,7 +7,7 @@ import { addToDraft, dropDraft, readDraft, useDraft } from "../drafts";
 import { Editor } from "../Editor";
 import type { Reaction } from "../gen/server";
 import { Markdown } from "../Markdown";
-import { Popover } from "../Picker";
+import { Popover } from "../Popover";
 import { ago } from "../time";
 import { useSending } from "../useSending";
 import { useWrites } from "./writes";

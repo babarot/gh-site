@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CheckCircleIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, GitMergeIcon, KebabHorizontalIcon, SkipIcon, SyncIcon, XIcon } from "@primer/octicons-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Popover } from "./Picker";
+import { Popover } from "./Popover";
 import { opLabels, opsFor, type Chosen } from "./Bulk";
 import type { Row } from "./gen/server";
 import { ItemLink, StateIcon } from "./ItemRow";

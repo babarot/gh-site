@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useDraft } from "../drafts";
 import { Editor } from "../Editor";
 import type { Issue } from "../gen/server";
-import { IssueFinder, Popover } from "../Picker";
+import { IssueFinder } from "../Picker";
+import { Popover } from "../Popover";
 import { useSending } from "../useSending";
 import { type Change, useWrites } from "./writes";
 
