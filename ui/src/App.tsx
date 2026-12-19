@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { api, APIFailure, subscribe } from "./api";
 import { AskAI, useAIPanel } from "./AskAI";
-import type { SearchResult } from "./gen/server";
+import { onConnect, onEvent } from "./events";
 import { Header } from "./Header";
 import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
@@ -66,45 +66,7 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setAI]);
 
-  useEffect(
-    () =>
-      subscribe(
-        (e) => {
-          if (e.type === "ratelimit" && e.rateLimit) queries.setQueryData(["ratelimit"], e.rateLimit);
-          if (e.type === "viewer") void queries.invalidateQueries({ queryKey: ["viewer"] });
-          if (e.type === "issue" && e.issue) {
-            void queries.invalidateQueries({ queryKey: ["issue", e.issue] });
-            void queries.invalidateQueries({ queryKey: ["pull", e.issue] });
-          }
-          if (e.type === "threads" && e.issue) void queries.invalidateQueries({ queryKey: ["threads", e.issue] });
-          if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
-          if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
-          if (e.type === "proposals" && !e.conversation) void queries.invalidateQueries({ queryKey: ["proposals"] });
-          if (e.type === "trust") void queries.invalidateQueries({ queryKey: ["trusted"] });
-          if (e.type === "conversation") {
-            void queries.invalidateQueries({ queryKey: ["conversations"] });
-            if (e.conversation) void queries.invalidateQueries({ queryKey: ["conversation", e.conversation] });
-          }
-          if (e.type === "bulk") {
-            if (e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
-            void queries.invalidateQueries({ queryKey: ["bulk"], exact: true });
-          }
-          if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
-          if (e.type === "favorites")
-            void queries.invalidateQueries({ predicate: (q) => ["favorites", "home", "repos"].includes(q.queryKey[0] as string) });
-          if (e.type === "list")
-            void queries.invalidateQueries({
-              predicate: (q) => q.queryKey[0] === "list" && (q.state.data as SearchResult | undefined)?.query === e.list,
-            });
-        },
-        // what changed while the stream was down is read again
-        () =>
-          void queries.invalidateQueries({
-            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue", "pull", "threads", "inbox", "bulk", "proposals"].includes(q.queryKey[0] as string),
-          }),
-      ),
-    [queries],
-  );
+  useEffect(() => subscribe((e) => onEvent(queries, e), () => onConnect(queries)), [queries]);
 
   const vs = views.data?.views ?? [];
   const item = itemPage.test(location.pathname);
