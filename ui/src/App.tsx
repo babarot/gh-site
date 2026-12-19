@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
+import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { api, APIFailure, subscribe } from "./api";
 import { AskAI, useAIPanel } from "./AskAI";
 import type { SearchResult } from "./gen/server";
@@ -43,7 +43,11 @@ export function App() {
   return <Shell />;
 }
 
+// an issue's or pull request's page, wider than a list's
+const itemPage = /^\/github\.com\/[^/]+\/[^/]+\/(pull|issues)\/\d+/;
+
 function Shell() {
+  const location = useLocation();
   const queries = useQueryClient();
   const viewer = useQuery({ queryKey: ["viewer"], queryFn: api.viewer });
   const limit = useQuery({ queryKey: ["ratelimit"], queryFn: api.rateLimit });
@@ -105,7 +109,7 @@ function Shell() {
       <Header viewer={viewer.data ?? null} limit={limit.data ?? null} ai={ai} onAI={() => setAI(!ai)} />
       <div className={`wrap${ai ? " wrap-ai" : ""}`}>
         <Sidebar views={vs} login={viewer.data?.login} />
-        <main className="content">
+        <main className={`content${itemPage.test(location.pathname) ? " content-item" : ""}`}>
           <RateLimitNotice limit={limit.data ?? null} />
           {viewer.isError && (
             <div className="flash flash-error mb-3" role="alert">

@@ -145,10 +145,29 @@ body {
   font-weight: 600;
 }
 
+/* a page reads best at a width a line can be followed across: lists up
+   to 1016px, an issue or pull request up to 1280px, centered. A list
+   with its preview beside it takes all there is */
 .content {
   flex: 1;
   min-width: 0;
+  max-width: 1016px;
   padding: 16px 24px 32px;
+}
+
+.content-item {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.content:has(.list-split, .step:not(.step-touch)) {
+  max-width: none;
+}
+
+/* one by one is read item by item, centered */
+.step:not(.step-touch) {
+  max-width: 880px;
+  margin: 0 auto;
 }
 
 .list-head h2 {
