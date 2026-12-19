@@ -41,6 +41,12 @@ const (
 	// KeyItem names an issue or pull request as owner/name#number, never by
 	// its title.
 	KeyItem = "item"
+	// KeyRepo names a repository as owner/name.
+	KeyRepo = "repo"
+	// KeyConversation is a conversation's ID, and KeyAgent the CLI it is
+	// with (claude, copilot).
+	KeyConversation = "conversation"
+	KeyAgent        = "agent"
 )
 
 // Rotation defaults: the file is moved aside when it is over MaxSize at

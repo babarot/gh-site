@@ -93,3 +93,17 @@ func TestAttachments(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestMarkdown(t *testing.T) {
+	got := Markdown("**Merge** [#2](https://github.com/octo-org/tool/issues/2) <script>alert(1)</script>\n\n| a |\n|---|\n| b |\n\n[x](javascript:alert(1))", Options{Host: "github.com"})
+	for _, want := range []string{"<strong>Merge</strong>", `href="/github.com/octo-org/tool/issues/2"`, "<table>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	for _, bad := range []string{"<script", "javascript:", "alert(1)</script>"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%s in %s", bad, got)
+		}
+	}
+}

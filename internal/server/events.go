@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/babarot/gh-site/internal/bulk"
+	"github.com/babarot/gh-site/internal/conversation"
 	"github.com/babarot/gh-site/internal/mcpserver"
 	"github.com/babarot/gh-site/internal/sched"
 )
@@ -94,6 +95,8 @@ func (s *Server) Publish(kind, key string) {
 	case bulk.Changed:
 		e.Job = key
 	case mcpserver.ChangedProposals:
+		e.Conversation = key
+	case conversation.Changed:
 		e.Conversation = key
 	}
 	s.events().send(e)

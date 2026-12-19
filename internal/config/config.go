@@ -47,6 +47,16 @@ type Config struct {
 	// ReadOnOpen is whether opening an issue or pull request marks its
 	// notifications read.
 	ReadOnOpen bool
+	// Agent is the AI's CLI a new conversation is with, when the user does
+	// not choose: claude or copilot.
+	Agent string
+	// Clones are the directories the user keeps clones under, as
+	// <dir>/<host>/<owner>/<repo>, where a repository's instruction files
+	// are read from; empty asks ghq.
+	Clones []string
+	// HomeInstructions is whether the user's own instruction files
+	// (~/.claude/CLAUDE.md) go into a conversation's instructions.
+	HomeInstructions bool
 	// Path is the file read, or would have been when it does not exist.
 	Path string
 }
@@ -133,7 +143,15 @@ type file struct {
 	Inbox struct {
 		ReadOnOpen *bool `toml:"read_on_open"`
 	} `toml:"inbox"`
+	AI struct {
+		Agent            string   `toml:"agent"`
+		Clones           []string `toml:"clones"`
+		HomeInstructions *bool    `toml:"home_instructions"`
+	} `toml:"ai"`
 }
+
+// Agents are the AI CLIs a conversation can be with.
+var Agents = []string{"claude", "copilot"}
 
 type fileView struct {
 	Name  string `toml:"name"`
@@ -146,7 +164,7 @@ type fileView struct {
 // Load reads the config file at path. A missing file is no error: it gives
 // the defaults. A mistake in the file is, with where it is.
 func Load(path string) (Config, error) {
-	c := Config{Port: DefaultPort, Views: Defaults(), HomeItems: DefaultHomeItems, ReadOnOpen: true, Path: path}
+	c := Config{Port: DefaultPort, Views: Defaults(), HomeItems: DefaultHomeItems, ReadOnOpen: true, Agent: Agents[0], HomeInstructions: true, Path: path}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return c, nil
@@ -180,6 +198,24 @@ func Load(path string) (Config, error) {
 	}
 	if f.Inbox.ReadOnOpen != nil {
 		c.ReadOnOpen = *f.Inbox.ReadOnOpen
+	}
+	if a := f.AI.Agent; a != "" {
+		if !slices.Contains(Agents, a) {
+			return c, fmt.Errorf("%s: ai.agent %q is not one of %s", path, a, strings.Join(Agents, ", "))
+		}
+		c.Agent = a
+	}
+	for _, d := range f.AI.Clones {
+		if home, err := os.UserHomeDir(); err == nil && (d == "~" || strings.HasPrefix(d, "~/")) {
+			d = filepath.Join(home, strings.TrimPrefix(d, "~"))
+		}
+		if !filepath.IsAbs(d) {
+			return c, fmt.Errorf("%s: ai.clones: %q is not an absolute path", path, d)
+		}
+		c.Clones = append(c.Clones, filepath.Clean(d))
+	}
+	if f.AI.HomeInstructions != nil {
+		c.HomeInstructions = *f.AI.HomeInstructions
 	}
 	if f.DefaultViews != nil && !*f.DefaultViews {
 		c.Views = nil

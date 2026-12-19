@@ -303,6 +303,12 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 	s.Bulk = bulk.New(ctx, sy, in, s, log)
 	ms := mcpserver.New(sy, local, in, s, log, mcpToken, version.String())
 	s.MCP, s.Proposals = ms.Handler(), ms
+	cm, err := conversations(cfg, gh, ms, local, s, port, log)
+	if err != nil {
+		return err
+	}
+	defer cm.Close()
+	s.Conversations = cm
 	sy.SearchOnly = cfg.SearchOnly
 	s.Backend = sy
 	for _, v := range cfg.Views {

@@ -1,11 +1,11 @@
-import { MarkGithubIcon, SearchIcon } from "@primer/octicons-react";
+import { CopilotIcon, MarkGithubIcon, SearchIcon } from "@primer/octicons-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { RateLimit, Viewer } from "./gen/server";
 import { RateLimitBadge } from "./RateLimitBadge";
 import { scopeLabel, useScope } from "./scope";
 
-export function Header({ viewer, limit }: { viewer: Viewer | null; limit: RateLimit | null }) {
+export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; limit: RateLimit | null; ai: boolean; onAI: () => void }) {
   const [scope, setScope] = useScope();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -51,6 +51,9 @@ export function Header({ viewer, limit }: { viewer: Viewer | null; limit: RateLi
         />
       </form>
       <span className="flex-auto" />
+      <button className={`btn btn-sm hdr-ai${ai ? " selected" : ""}`} type="button" onClick={onAI} aria-pressed={ai} aria-keyshortcuts="a">
+        <CopilotIcon /> Ask AI
+      </button>
       {viewer && <span className="login color-fg-muted">@{viewer.login}</span>}
       <RateLimitBadge limit={limit} />
     </header>

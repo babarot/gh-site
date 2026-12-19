@@ -1,0 +1,114 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/babarot/gh-site/internal/conversation"
+	"github.com/babarot/gh-site/internal/state"
+)
+
+type fakeConversations struct {
+	sent  []string
+	about []string
+	live  chan conversation.Delta
+}
+
+var at = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func (f *fakeConversations) Agents() []conversation.Agent {
+	return []conversation.Agent{{ID: "claude", Name: "Claude Code"}}
+}
+
+func (f *fakeConversations) Start(agent, repo string) (conversation.Conversation, error) {
+	return conversation.Conversation{Conversation: state.Conversation{ID: "c-1", Agent: agent, Repo: repo, Title: "New conversation", Created: at, Updated: at}}, nil
+}
+
+func (f *fakeConversations) List(int) ([]state.Conversation, error) {
+	return []state.Conversation{{ID: "c-1", Agent: "claude", Title: "Is #2 safe?", Created: at, Updated: at}}, nil
+}
+
+func (f *fakeConversations) Get(id string) (conversation.Conversation, error) {
+	if id != "c-1" {
+		return conversation.Conversation{}, conversation.ErrNotFound
+	}
+	c, _ := f.Start("claude", "")
+	c.Turns = []conversation.Turn{{Prompt: "Is #2 safe?", State: conversation.Done, Started: at, Ended: at,
+		Parts: []conversation.Part{{Kind: "tool", Tool: "get_item", Input: json.RawMessage(`{"number":2}`), Done: true}}}}
+	return c, nil
+}
+
+func (f *fakeConversations) Delete(string) error { return nil }
+func (f *fakeConversations) Stop(string) bool    { return true }
+
+func (f *fakeConversations) Send(id, prompt string, about []string, told string) (conversation.Turn, error) {
+	if id != "c-1" {
+		return conversation.Turn{}, conversation.ErrNotFound
+	}
+	f.sent = append(f.sent, told+prompt)
+	f.about = about
+	return conversation.Turn{Prompt: prompt, Context: about, State: conversation.Running, Started: at}, nil
+}
+
+func (f *fakeConversations) Watch(string) (conversation.Turn, <-chan conversation.Delta, func(), bool) {
+	if f.live == nil {
+		return conversation.Turn{}, nil, func() {}, false
+	}
+	return conversation.Turn{Prompt: "Is #2 safe?", State: conversation.Running, Started: at}, f.live, func() {}, true
+}
+
+func TestConversationAPI(t *testing.T) {
+	s, _ := newRepoServer()
+	f := &fakeConversations{}
+	s.Conversations = f
+	if w := s.do(t, req{target: "/api/agents", cookie: testToken}); !strings.Contains(w.Body.String(), `"id":"claude"`) {
+		t.Errorf("agents %s", w.Body)
+	}
+	w := s.do(t, req{method: http.MethodPost, target: "/api/conversations", origin: origin, cookie: testToken, body: `{"repo":"octo-org/tool"}`})
+	var c Conversation
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &c) != nil || c.ID != "c-1" || c.Agent != "claude" || c.Repo != "octo-org/tool" {
+		t.Fatalf("start %d %s", w.Code, w.Body)
+	}
+	if w := s.do(t, req{method: http.MethodPost, target: "/api/conversations", origin: origin, cookie: testToken, body: `{"repo":"../etc"}`}); w.Code != http.StatusBadRequest {
+		t.Errorf("a bad repository: %d", w.Code)
+	}
+	if w := s.do(t, req{target: "/api/conversations/c-1", cookie: testToken}); !strings.Contains(w.Body.String(), `"input":"{\"number\":2}"`) {
+		t.Errorf("get %s", w.Body)
+	}
+	if w := s.do(t, req{target: "/api/conversations/c-2", cookie: testToken}); w.Code != http.StatusNotFound {
+		t.Errorf("none: %d", w.Code)
+	}
+
+	w = s.do(t, req{method: http.MethodPost, target: "/api/conversations/c-1/messages", origin: origin, cookie: testToken,
+		body: `{"prompt":"Is it safe?","about":{"items":["octo-org/tool#2"],"repo":"octo-org/tool"}}`})
+	if w.Code != http.StatusAccepted || len(f.sent) != 1 ||
+		f.sent[0] != "The user is looking at the repository octo-org/tool.\nThe user is looking at octo-org/tool#2.\n\nIs it safe?" ||
+		strings.Join(f.about, ",") != "octo-org/tool,octo-org/tool#2" {
+		t.Errorf("send %d %q %q", w.Code, f.sent, f.about)
+	}
+	for _, bad := range []string{`{"prompt":" "}`, `{"prompt":"x","about":{"items":["octo-org/tool"]}}`, `{"prompt":"x","about":{"query":"a\nb"}}`} {
+		if w := s.do(t, req{method: http.MethodPost, target: "/api/conversations/c-1/messages", origin: origin, cookie: testToken, body: bad}); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	// no Origin: a page of another site
+	if w := s.do(t, req{method: http.MethodPost, target: "/api/conversations/c-1/messages", cookie: testToken, body: `{"prompt":"x"}`}); w.Code != http.StatusForbidden {
+		t.Errorf("with no origin: %d", w.Code)
+	}
+
+	if w := s.do(t, req{target: "/api/conversations/c-1/stream", cookie: testToken}); strings.TrimSpace(w.Body.String()) != `data: {"type":"idle","index":0}` {
+		t.Errorf("idle %q", w.Body)
+	}
+	f.live = make(chan conversation.Delta, 3)
+	f.live <- conversation.Delta{Type: "text", Index: 0, Text: "Yes"}
+	f.live <- conversation.Delta{Type: "turn", Turn: &conversation.Turn{State: conversation.Done, Started: at}}
+	close(f.live)
+	w = s.do(t, req{target: "/api/conversations/c-1/stream", cookie: testToken})
+	frames := strings.Split(strings.TrimSpace(w.Body.String()), "\n\n")
+	if len(frames) != 3 || !strings.Contains(frames[0], `"state":"running"`) || !strings.Contains(frames[1], `"text":"Yes"`) || !strings.Contains(frames[2], `"state":"done"`) {
+		t.Errorf("stream %q", frames)
+	}
+}

@@ -1,5 +1,6 @@
 // Package state keeps what only this machine knows, in state.db: the
-// favorite repositories and what was opened lately. Unlike cache.db it
+// favorite repositories, what was opened lately, and the conversations
+// with an AI. Unlike cache.db it
 // cannot be read from GitHub again, so its schema is migrated, never made
 // anew.
 package state
@@ -29,6 +30,22 @@ var migrations = []string{
 	  key       TEXT NOT NULL COLLATE NOCASE,
 	  opened_at INTEGER NOT NULL,
 	  PRIMARY KEY (kind, key)
+	);`,
+	`CREATE TABLE conversations (
+	  id         TEXT PRIMARY KEY,
+	  agent      TEXT NOT NULL,
+	  session    TEXT NOT NULL DEFAULT '',
+	  repo       TEXT NOT NULL DEFAULT '',
+	  title      TEXT NOT NULL,
+	  created_at INTEGER NOT NULL,
+	  updated_at INTEGER NOT NULL
+	);
+	CREATE INDEX conversations_updated ON conversations (updated_at);
+	CREATE TABLE turns (
+	  conversation TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+	  seq          INTEGER NOT NULL,
+	  body         TEXT NOT NULL,
+	  PRIMARY KEY (conversation, seq)
 	);`,
 }
 
@@ -193,6 +210,98 @@ func (s *State) Recent(kind string, n int) ([]string, error) {
 			return nil, err
 		}
 		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// Conversation is a conversation with an AI, without its turns.
+type Conversation struct {
+	ID, Agent string
+	// Session is the CLI's session it goes on in.
+	Session string
+	// Repo is the repository it is about; empty for one about everything.
+	Repo             string
+	Title            string
+	Created, Updated time.Time
+}
+
+// PutConversation keeps c, in place of the one of its ID.
+func (s *State) PutConversation(c Conversation) error {
+	_, err := s.db.Exec(`INSERT INTO conversations (id, agent, session, repo, title, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET agent = excluded.agent, session = excluded.session, repo = excluded.repo,
+		  title = excluded.title, updated_at = excluded.updated_at`,
+		c.ID, c.Agent, c.Session, c.Repo, c.Title, c.Created.UnixMilli(), c.Updated.UnixMilli())
+	return err
+}
+
+// ErrNoConversation is returned for a conversation that is not kept.
+var ErrNoConversation = errors.New("no such conversation")
+
+// GetConversation is the conversation id.
+func (s *State) GetConversation(id string) (Conversation, error) {
+	cs, err := s.conversations(`WHERE id = ?`, id)
+	if err != nil {
+		return Conversation{}, err
+	}
+	if len(cs) == 0 {
+		return Conversation{}, ErrNoConversation
+	}
+	return cs[0], nil
+}
+
+// Conversations are the latest n conversations, the last talked in first.
+func (s *State) Conversations(n int) ([]Conversation, error) {
+	return s.conversations(`ORDER BY updated_at DESC LIMIT ?`, n)
+}
+
+func (s *State) conversations(where string, args ...any) ([]Conversation, error) {
+	rows, err := s.db.Query(`SELECT id, agent, session, repo, title, created_at, updated_at FROM conversations `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Conversation{}
+	for rows.Next() {
+		var c Conversation
+		var created, updated int64
+		if err := rows.Scan(&c.ID, &c.Agent, &c.Session, &c.Repo, &c.Title, &created, &updated); err != nil {
+			return nil, err
+		}
+		c.Created, c.Updated = time.UnixMilli(created), time.UnixMilli(updated)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// DeleteConversation forgets the conversation id and its turns.
+func (s *State) DeleteConversation(id string) error {
+	_, err := s.db.Exec(`DELETE FROM conversations WHERE id = ?`, id)
+	return err
+}
+
+// PutTurn keeps the turn seq of the conversation, body as its caller made
+// it, in place of the one there.
+func (s *State) PutTurn(conversation string, seq int, body []byte) error {
+	_, err := s.db.Exec(`INSERT INTO turns (conversation, seq, body) VALUES (?, ?, ?)
+		ON CONFLICT (conversation, seq) DO UPDATE SET body = excluded.body`, conversation, seq, string(body))
+	return err
+}
+
+// Turns are the bodies of the conversation's turns, in order.
+func (s *State) Turns(conversation string) ([][]byte, error) {
+	rows, err := s.db.Query(`SELECT body FROM turns WHERE conversation = ? ORDER BY seq`, conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][]byte
+	for rows.Next() {
+		var b string
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		out = append(out, []byte(b))
 	}
 	return out, rows.Err()
 }

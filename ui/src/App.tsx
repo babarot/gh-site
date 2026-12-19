@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
 import { api, APIFailure, subscribe } from "./api";
+import { AskAI, useAIPanel } from "./AskAI";
 import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
 import { Home } from "./Home";
@@ -47,6 +48,19 @@ function Shell({ version }: { version: string }) {
   const viewer = useQuery({ queryKey: ["viewer"], queryFn: api.viewer });
   const limit = useQuery({ queryKey: ["ratelimit"], queryFn: api.rateLimit });
   const views = useQuery({ queryKey: ["views"], queryFn: api.views });
+  const [ai, setAI] = useAIPanel();
+
+  // a opens the AI's panel, unless something is being typed
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "a" || e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      setAI(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setAI]);
 
   useEffect(
     () =>
@@ -62,6 +76,7 @@ function Shell({ version }: { version: string }) {
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
           if (e.type === "proposals" && !e.conversation) void queries.invalidateQueries({ queryKey: ["proposals"] });
+          if (e.type === "conversation") void queries.invalidateQueries({ queryKey: ["conversations"] });
           if (e.type === "bulk" && e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")
@@ -83,8 +98,8 @@ function Shell({ version }: { version: string }) {
   const vs = views.data?.views ?? [];
   return (
     <>
-      <Header viewer={viewer.data ?? null} limit={limit.data ?? null} />
-      <div className="wrap">
+      <Header viewer={viewer.data ?? null} limit={limit.data ?? null} ai={ai} onAI={() => setAI(!ai)} />
+      <div className={`wrap${ai ? " wrap-ai" : ""}`}>
         <Sidebar views={vs} login={viewer.data?.login} />
         <main className="content">
           <RateLimitNotice limit={limit.data ?? null} />
@@ -115,6 +130,7 @@ function Shell({ version }: { version: string }) {
           )}
           <footer className="foot color-fg-muted f6">gh-site {version}</footer>
         </main>
+        {ai && <AskAI views={vs} onClose={() => setAI(false)} />}
       </div>
     </>
   );

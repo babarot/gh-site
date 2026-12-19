@@ -84,8 +84,9 @@ type Event struct {
 	Issue string `json:"issue,omitempty"`
 	// Job is the ID of a bulk job that moved on, with "bulk".
 	Job string `json:"job,omitempty"`
-	// Conversation is the one whose proposals changed, with "proposals";
-	// empty for those of an AI outside gh-site.
+	// Conversation is the one whose proposals changed, with "proposals"
+	// (empty for those of an AI outside gh-site), or that was made, talked
+	// in or deleted, with "conversation".
 	Conversation string `json:"conversation,omitempty"`
 }
 
@@ -859,4 +860,111 @@ type Proposal struct {
 // newest first.
 type Proposals struct {
 	Proposals []Proposal `json:"proposals"`
+}
+
+// Agent is an AI's CLI gh-site found.
+type Agent struct {
+	// ID is claude or copilot.
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Agents is GET /api/agents: the AI CLIs found, the default first.
+type Agents struct {
+	Agents []Agent `json:"agents"`
+}
+
+// ConversationSummary is a conversation, without its turns.
+type ConversationSummary struct {
+	ID    string `json:"id"`
+	Agent string `json:"agent"`
+	// Repo is the repository it is about; empty for everything.
+	Repo      string `json:"repo,omitempty"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// Conversations is GET /api/conversations: the latest, the last talked in
+// first.
+type Conversations struct {
+	Conversations []ConversationSummary `json:"conversations"`
+}
+
+// Conversation is GET /api/conversations/{id}.
+type Conversation struct {
+	ConversationSummary `tstype:",extends"`
+	Turns               []Turn `json:"turns"`
+}
+
+// Turn is a prompt and the answer to it.
+type Turn struct {
+	Seq    int    `json:"seq"`
+	Prompt string `json:"prompt"`
+	// Context is what the page told the AI the user was looking at, as
+	// the user saw it.
+	Context []string `json:"context,omitempty"`
+	Parts   []Part   `json:"parts"`
+	// State is running, done, failed or stopped.
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+	// Notes say how the turn ran: an instruction file left out, a session
+	// started anew.
+	Notes     []string `json:"notes,omitempty"`
+	StartedAt string   `json:"startedAt"`
+	EndedAt   string   `json:"endedAt,omitempty"`
+}
+
+// Part is a piece of an answer: text (kind text), or a tool the AI called
+// (kind tool).
+type Part struct {
+	Kind string `json:"kind"`
+	Text string `json:"text,omitempty"`
+	// HTML is Text drawn and made safe, once the turn has ended.
+	HTML   string `json:"html,omitempty"`
+	ToolID string `json:"toolId,omitempty"`
+	// Tool is gh-site's name of the tool (search_items).
+	Tool string `json:"tool,omitempty"`
+	// Input is what the tool was called with, as JSON.
+	Input string `json:"input,omitempty"`
+	// Result is what it answered, as the CLI passed it on: JSON for
+	// gh-site's tools; cut at 64 KiB.
+	Result  string `json:"result,omitempty"`
+	Done    bool   `json:"done,omitempty"`
+	IsError bool   `json:"isError,omitempty"`
+}
+
+// StartConversation is POST /api/conversations.
+type StartConversation struct {
+	// Agent is the CLI's ID; empty for the default.
+	Agent string `json:"agent,omitempty"`
+	// Repo is the repository it is about; empty for everything.
+	Repo string `json:"repo,omitempty"`
+}
+
+// About is what the user is looking at, told to the AI before a prompt.
+type About struct {
+	// Items are issues and pull requests, as owner/repo#number.
+	Items []string `json:"items,omitempty"`
+	// Query is the search of the list on the page.
+	Query string `json:"query,omitempty"`
+	Repo  string `json:"repo,omitempty"`
+}
+
+// SendPrompt is POST /api/conversations/{id}/messages.
+type SendPrompt struct {
+	Prompt string `json:"prompt"`
+	About  About  `json:"about"`
+}
+
+// TurnDelta is an event of GET /api/conversations/{id}/stream: the turn
+// running as it is (type turn, first and last), text added to a part
+// (text), a part new or changed (part), or the turn's notes (notes).
+type TurnDelta struct {
+	Type  string   `json:"type"`
+	Turn  *Turn    `json:"turn,omitempty"`
+	Index int      `json:"index"`
+	Text  string   `json:"text,omitempty"`
+	Part  *Part    `json:"part,omitempty"`
+	Notes []string `json:"notes,omitempty"`
 }

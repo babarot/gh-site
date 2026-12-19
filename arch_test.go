@@ -29,17 +29,23 @@ var layers = []layer{
 	{"internal/diff", 1, []string{"internal/model"}, nil, "Reads git's unified diff: splits it by file, and a file into hunks and lines"},
 	{"internal/config", 1, nil, []string{"github.com/pelletier/go-toml/v2"}, "The user's config file, which gh-site reads and never writes"},
 	{"internal/sched", 1, nil, nil, "When each request to GitHub may go: priorities, how many at once, the gap between writes, and GitHub's rate limits"},
+	{"internal/agent", 1, nil, nil, "What an AI CLI's adapter answers to, and how its process is started and stopped: its own process group, no GitHub token"},
+	{"internal/agent/claude", 2, []string{"internal/agent"}, nil, "Claude Code for a turn: a process each, going on with the session by --resume, with none of the user's settings or tools"},
+	{"internal/agent/copilot", 2, []string{"internal/agent"}, nil, "Copilot CLI over the Agent Client Protocol: one process holds every conversation's session, shown only gh-site's tools"},
 	{"internal/github", 2, []string{"internal/model", "internal/logging", "internal/sched", "internal/diff"}, []string{"github.com/cli/go-gh/v2"}, "The only way to GitHub: GraphQL and REST, every request through the scheduler"},
 	{"internal/store", 2, []string{"internal/model"}, []string{"modernc.org/sqlite"}, "cache.db: what was read from GitHub, made anew when its schema changes"},
-	{"internal/sanitize", 2, nil, []string{"github.com/microcosm-cc/bluemonday", "golang.org/x/net/html"}, "Makes the HTML GitHub draws safe to show: an allow list, images through the proxy, issue links kept in gh-site"},
+	{"internal/sanitize", 2, nil, []string{"github.com/microcosm-cc/bluemonday", "golang.org/x/net/html", "github.com/yuin/goldmark"}, "Makes the HTML GitHub draws safe to show: an allow list, images through the proxy, issue links kept in gh-site"},
 	{"internal/state", 2, nil, []string{"modernc.org/sqlite"}, "state.db: what only this machine knows, the favorites and what was opened, migrated and never made anew"},
 	{"internal/inbox", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/store"}, nil, "The user's GitHub notifications: read them every so often, and mark them read or done"},
 	{"internal/syncer", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/diff", "internal/github", "internal/store", "internal/sanitize"}, nil, "What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages"},
+	{"internal/workspace", 3, []string{"internal/logging", "internal/github"}, nil, "The empty working directory an AI CLI runs in, and the instruction files read for it: the user's, and a repository's from its clone (following no link) or from GitHub"},
+	{"internal/conversation", 4, []string{"internal/logging", "internal/sched", "internal/agent", "internal/sanitize", "internal/state", "internal/workspace"}, nil, "Runs the conversations with an AI CLI: what a turn runs with, its answer to the pages as it comes, and each turn kept in state.db"},
 	{"internal/bulk", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/syncer"}, nil, "Runs one change on many issues and pull requests in the background: the plan of each item, its steps, and stopping it"},
 	{"internal/mcpserver", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/inbox", "internal/syncer"}, []string{"github.com/modelcontextprotocol/go-sdk", "golang.org/x/net/html"}, "The MCP tools an AI's CLI calls to read what gh-site reads and to propose changes, served at /mcp behind a token, and the stdio relay of gh site mcp"},
 	{"internal/webui", 5, nil, nil, "The built web UI, embedded into the binary (its source is ui/)"},
-	{"internal/server", 5, []string{"internal/logging", "internal/model", "internal/sched", "internal/github", "internal/sanitize", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver"}, nil, "The web server: the UI, the API, the events, and the checks that keep other sites out"},
-	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/config", "internal/sched", "internal/github", "internal/store", "internal/state", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver", "internal/webui", "internal/server"},
+	{"internal/server", 5, []string{"internal/logging", "internal/model", "internal/sched", "internal/github", "internal/sanitize", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver", "internal/conversation", "internal/state"}, nil, "The web server: the UI, the API, the events, and the checks that keep other sites out"},
+	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/config", "internal/sched", "internal/github", "internal/store", "internal/state", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver", "internal/webui", "internal/server",
+		"internal/agent", "internal/agent/claude", "internal/agent/copilot", "internal/workspace", "internal/conversation", "internal/sanitize"},
 		[]string{"github.com/spf13/cobra", "github.com/cli/go-gh/v2"}, "Putting it together: commands and flags, the log, the token, and running the server in the background"},
 	{"", 7, []string{"internal/app"}, nil, "Calls app.Run"},
 }
@@ -60,8 +66,8 @@ type layer struct {
 var reach = map[string][]string{
 	"net":      {"internal/app", "internal/server"},
 	"net/http": {"internal/app", "internal/github", "internal/mcpserver", "internal/server"},
-	"os/exec":  {"internal/app"},
-	"syscall":  {"internal/app", "internal/server"},
+	"os/exec":  {"internal/app", "internal/agent", "internal/agent/claude", "internal/agent/copilot"},
+	"syscall":  {"internal/app", "internal/server", "internal/agent", "internal/workspace"},
 }
 
 const module = "github.com/babarot/gh-site"

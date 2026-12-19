@@ -122,6 +122,8 @@ type Server struct {
 	MCP http.Handler
 	// Proposals are the changes an AI proposed through MCP.
 	Proposals ProposalBackend
+	// Conversations are the conversations with an AI's CLI.
+	Conversations ConversationBackend
 	// ReadOnOpen is whether opening an issue or pull request marks its
 	// notifications read.
 	ReadOnOpen bool
@@ -166,6 +168,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/bulk/{id}", s.cancelBulk)
 	mux.HandleFunc("GET /api/proposals", s.proposals)
 	mux.HandleFunc("DELETE /api/proposals/{id}", s.dismissProposal)
+	mux.HandleFunc("GET /api/agents", s.agents)
+	mux.HandleFunc("GET /api/conversations", s.conversations)
+	mux.HandleFunc("POST /api/conversations", s.startConversation)
+	mux.HandleFunc("GET /api/conversations/{id}", s.conversationView)
+	mux.HandleFunc("DELETE /api/conversations/{id}", s.deleteConversation)
+	mux.HandleFunc("POST /api/conversations/{id}/messages", s.sendPrompt)
+	mux.HandleFunc("POST /api/conversations/{id}/stop", s.stopConversation)
+	mux.HandleFunc("GET /api/conversations/{id}/stream", s.turnStream)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
 	mux.HandleFunc("GET /api/pull", s.pull)

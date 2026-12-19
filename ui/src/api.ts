@@ -6,6 +6,12 @@ import type {
   BulkPlan,
   BulkRequest,
   Proposals,
+  About,
+  Agents,
+  Conversation,
+  Conversations,
+  Turn,
+  TurnDelta,
   Error as APIError,
   Diff,
   DiffFile,
@@ -113,6 +119,14 @@ export const api = {
   bulkJob: (id: string) => get<BulkJob>(`/api/bulk/${encodeURIComponent(id)}`),
   cancelBulk: (id: string) => send<BulkJob>("DELETE", `/api/bulk/${encodeURIComponent(id)}`),
   proposals: () => get<Proposals>("/api/proposals"),
+  agents: () => get<Agents>("/api/agents"),
+  conversations: () => get<Conversations>("/api/conversations"),
+  conversation: (id: string) => get<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),
+  startConversation: (agent: string, repo: string) => send<Conversation>("POST", "/api/conversations", { agent, repo }),
+  deleteConversation: (id: string) => send<null>("DELETE", `/api/conversations/${encodeURIComponent(id)}`),
+  sendPrompt: (id: string, prompt: string, about: About) =>
+    send<Turn>("POST", `/api/conversations/${encodeURIComponent(id)}/messages`, { prompt, about }),
+  stopConversation: (id: string) => send<null>("POST", `/api/conversations/${encodeURIComponent(id)}/stop`),
   dismissProposal: (id: string) => send<null>("DELETE", `/api/proposals/${encodeURIComponent(id)}`),
   diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
     get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),
@@ -136,4 +150,32 @@ export function subscribe(onEvent: (e: Event) => void, onOpen?: () => void): () 
   };
   if (onOpen) es.onopen = onOpen;
   return () => es.close();
+}
+
+// followTurn calls onDelta with the running turn of the conversation, then
+// its changes, until it ends or signal aborts. It resolves when the stream
+// ends; with no turn running, at once.
+export async function followTurn(id: string, onDelta: (d: TurnDelta) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`/api/conversations/${encodeURIComponent(id)}/stream`, { signal, headers: { Accept: "text/event-stream" } });
+  if (!res.ok || !res.body) return;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const frame = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      for (const line of frame.split("\n")) {
+        if (!line.startsWith("data: ")) continue;
+        try {
+          onDelta(JSON.parse(line.slice(6)) as TurnDelta);
+        } catch {
+          // a frame this version does not know
+        }
+      }
+    }
+  }
 }

@@ -119,8 +119,9 @@ export interface Event {
    */
   job?: string;
   /**
-   * Conversation is the one whose proposals changed, with "proposals";
-   * empty for those of an AI outside gh-site.
+   * Conversation is the one whose proposals changed, with "proposals"
+   * (empty for those of an AI outside gh-site), or that was made, talked
+   * in or deleted, with "conversation".
    */
   conversation?: string;
 }
@@ -1125,4 +1126,147 @@ export interface Proposal {
  */
 export interface Proposals {
   proposals: Proposal[];
+}
+/**
+ * Agent is an AI's CLI gh-site found.
+ */
+export interface Agent {
+  /**
+   * ID is claude or copilot.
+   */
+  id: string;
+  name: string;
+}
+/**
+ * Agents is GET /api/agents: the AI CLIs found, the default first.
+ */
+export interface Agents {
+  agents: Agent[];
+}
+/**
+ * ConversationSummary is a conversation, without its turns.
+ */
+export interface ConversationSummary {
+  id: string;
+  agent: string;
+  /**
+   * Repo is the repository it is about; empty for everything.
+   */
+  repo?: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+/**
+ * Conversations is GET /api/conversations: the latest, the last talked in
+ * first.
+ */
+export interface Conversations {
+  conversations: ConversationSummary[];
+}
+/**
+ * Conversation is GET /api/conversations/{id}.
+ */
+export interface Conversation extends ConversationSummary {
+  turns: Turn[];
+}
+/**
+ * Turn is a prompt and the answer to it.
+ */
+export interface Turn {
+  seq: number /* int */;
+  prompt: string;
+  /**
+   * Context is what the page told the AI the user was looking at, as
+   * the user saw it.
+   */
+  context?: string[];
+  parts: Part[];
+  /**
+   * State is running, done, failed or stopped.
+   */
+  state: string;
+  error?: string;
+  /**
+   * Notes say how the turn ran: an instruction file left out, a session
+   * started anew.
+   */
+  notes?: string[];
+  startedAt: string;
+  endedAt?: string;
+}
+/**
+ * Part is a piece of an answer: text (kind text), or a tool the AI called
+ * (kind tool).
+ */
+export interface Part {
+  kind: string;
+  text?: string;
+  /**
+   * HTML is Text drawn and made safe, once the turn has ended.
+   */
+  html?: string;
+  toolId?: string;
+  /**
+   * Tool is gh-site's name of the tool (search_items).
+   */
+  tool?: string;
+  /**
+   * Input is what the tool was called with, as JSON.
+   */
+  input?: string;
+  /**
+   * Result is what it answered, as the CLI passed it on: JSON for
+   * gh-site's tools; cut at 64 KiB.
+   */
+  result?: string;
+  done?: boolean;
+  isError?: boolean;
+}
+/**
+ * StartConversation is POST /api/conversations.
+ */
+export interface StartConversation {
+  /**
+   * Agent is the CLI's ID; empty for the default.
+   */
+  agent?: string;
+  /**
+   * Repo is the repository it is about; empty for everything.
+   */
+  repo?: string;
+}
+/**
+ * About is what the user is looking at, told to the AI before a prompt.
+ */
+export interface About {
+  /**
+   * Items are issues and pull requests, as owner/repo#number.
+   */
+  items?: string[];
+  /**
+   * Query is the search of the list on the page.
+   */
+  query?: string;
+  repo?: string;
+}
+/**
+ * SendPrompt is POST /api/conversations/{id}/messages.
+ */
+export interface SendPrompt {
+  prompt: string;
+  about: About;
+}
+/**
+ * TurnDelta is an event of GET /api/conversations/{id}/stream: the turn
+ * running as it is (type turn, first and last), text added to a part
+ * (text), a part new or changed (part), or the turn's notes (notes).
+ */
+export interface TurnDelta {
+  type: string;
+  turn?: Turn;
+  index: number /* int */;
+  text?: string;
+  part?: Part;
+  notes?: string[];
 }

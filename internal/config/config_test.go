@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -122,5 +123,28 @@ func TestReadOnOpenCanBeTurnedOff(t *testing.T) {
 	c, err = Load(write(t, "[inbox]\nread_on_open = false\n"))
 	if err != nil || c.ReadOnOpen {
 		t.Errorf("off %v %v", c.ReadOnOpen, err)
+	}
+}
+
+func TestAI(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[ai]\nagent = \"copilot\"\nclones = [\"~/src\", \"/work/src/\"]\nhome_instructions = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil || c.Agent != "copilot" || !slices.Equal(c.Clones, []string{filepath.Join(home, "src"), "/work/src"}) || c.HomeInstructions {
+		t.Errorf("%+v %v", c, err)
+	}
+	if c, _ := Load(filepath.Join(t.TempDir(), "none.toml")); c.Agent != "claude" || !c.HomeInstructions || c.Clones != nil {
+		t.Errorf("defaults %+v", c)
+	}
+	for _, bad := range []string{"[ai]\nagent = \"gemini\"\n", "[ai]\nclones = [\"src\"]\n"} {
+		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
 	}
 }

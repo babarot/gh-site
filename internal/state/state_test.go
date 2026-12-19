@@ -86,3 +86,48 @@ func TestNewerSchemaIsLeftAlone(t *testing.T) {
 		t.Errorf("the file: %v", err)
 	}
 }
+
+func TestConversations(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i, id := range []string{"a", "b"} {
+		if err := s.PutConversation(Conversation{ID: id, Agent: "claude", Repo: "octo-org/tool", Title: "Is #1 safe?", Created: at, Updated: at.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PutTurn("a", 0, []byte(`{"prompt":"x"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutTurn("a", 0, []byte(`{"prompt":"y"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutTurn("a", 1, []byte(`{"prompt":"z"}`)); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.GetConversation("a")
+	c.Session, c.Updated = "s-1", at.Add(time.Hour)
+	if err := s.PutConversation(c); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := s.Conversations(10)
+	if err != nil || len(cs) != 2 || cs[0].ID != "a" || cs[0].Session != "s-1" || !cs[0].Created.Equal(at) {
+		t.Fatalf("%+v %v", cs, err)
+	}
+	turns, _ := s.Turns("a")
+	if len(turns) != 2 || string(turns[0]) != `{"prompt":"y"}` {
+		t.Errorf("turns %q", turns)
+	}
+	if err := s.DeleteConversation("a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetConversation("a"); !errors.Is(err, ErrNoConversation) {
+		t.Errorf("deleted: %v", err)
+	}
+	if turns, _ := s.Turns("a"); len(turns) != 0 {
+		t.Errorf("its turns are left: %q", turns)
+	}
+}
