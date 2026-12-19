@@ -3,62 +3,39 @@ import {
   ArrowUpIcon,
   CommentIcon,
   CopyIcon,
-  CrossReferenceIcon,
-  EyeIcon,
-  GearIcon,
-  GitBranchIcon,
-  GitCommitIcon,
-  GitMergeIcon,
-  GitPullRequestClosedIcon,
-  GitPullRequestDraftIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
   IssueReopenedIcon,
-  IssueTrackedByIcon,
-  IssueTracksIcon,
-  KebabHorizontalIcon,
   LinkExternalIcon,
-  LinkIcon,
-  LockIcon,
-  MilestoneIcon,
   PencilIcon,
-  PersonIcon,
-  PinIcon,
   PlusIcon,
-  QuoteIcon,
-  RepoPushIcon,
   SkipIcon,
-  SmileyIcon,
-  TagIcon,
-  TrashIcon,
-  TriangleDownIcon,
-  UnlockIcon,
   XIcon,
 } from "@primer/octicons-react";
 import { FollowSections } from "./Following";
 import { DetailBar, SideFold, toComment, useNarrow } from "./Narrow";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { api } from "./api";
-import { addToDraft, dropDraft, readDraft, useDraft } from "./drafts";
-import { Editor } from "./Editor";
-import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, PullWrite, Reaction } from "./gen/server";
+import type { Issue, IssueEvent, Option, ProjectItem } from "./gen/server";
 import { useReadOnOpen } from "./unread";
-import { githubURL, ItemLink, LabelChip, StateIcon } from "./ItemRow";
-import { Blank } from "./ListPage";
-import { Markdown } from "./Markdown";
-import { IssueFinder, Picker, Popover } from "./Picker";
+import { githubURL, LabelChip } from "./ItemRow";
+import { Blank } from "./Blank";
+import { Comment } from "./item/Comment";
+import { CommentBox } from "./item/CommentBox";
+import { SideSection } from "./item/SideSection";
+import { EventRow, RefLink } from "./item/Timeline";
+import { Title } from "./item/Title";
+import { type Change, useWrites, WritesContext } from "./item/writes";
+import { issueKey } from "./queries";
+import { IssueFinder, Picker } from "./Picker";
 import { ago } from "./time";
 
 // refreshEvery is how often an issue on screen asks the server again: as
 // often as the server reads it from GitHub again.
 const refreshEvery = 60_000;
-
-export function issueKey(repo: string, number: number) {
-  return ["issue", `${repo}#${number}`] as const;
-}
 
 // IssuePage is an issue: its body and timeline, and beside them its
 // labels, assignees, type, Projects, milestone, parent and sub-issues.
@@ -89,26 +66,6 @@ export function IssuePage() {
   const is = issue.data;
   if (is.item.pr) return <Navigate to={`/github.com/${repo}/pull/${n}`} replace />;
   return <IssueView key={`${repo}#${n}`} is={is} />;
-}
-
-// A change asked of the issue or pull request: what IssueWrite holds
-// besides the issue, and what only a pull request's write has.
-export type Change = Omit<IssueWrite, "repo" | "number" | "id"> & Omit<Partial<PullWrite>, "repo" | "number" | "id">;
-
-// Written is what a write answers with: what of it was not made.
-export type Written = { warning?: string; unmade?: string[] };
-
-export type Writes = {
-  // run makes a change, draws the issue as GitHub answered, and gives it
-  // back; null when nothing of it was made.
-  run: (c: Change) => Promise<Written | null>;
-  busy: boolean;
-};
-
-export const WritesContext = createContext<Writes>({ run: async () => null, busy: false });
-
-export function useWrites() {
-  return useContext(WritesContext);
 }
 
 function stateLabel(is: Issue): [string, string, React.ReactNode] {
@@ -238,305 +195,6 @@ function IssueView({ is }: { is: Issue }) {
   );
 }
 
-// Title is the issue's title, edited in place.
-export function Title({ item: it, canUpdate }: { item: Issue["item"]; canUpdate: boolean }) {
-  const { run } = useWrites();
-  const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(it.title);
-  const save = async () => {
-    const t = title.trim();
-    if (!t || t === it.title) return setEditing(false);
-    if (await run({ op: "title", title: t })) setEditing(false);
-  };
-  if (editing)
-    return (
-      <form
-        className="issue-title-edit"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <input className="form-control flex-auto" aria-label="Title" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
-        <button className="btn btn-sm btn-primary" type="submit" disabled={!title.trim()}>
-          Save
-        </button>
-        <button className="btn btn-sm" type="button" onClick={() => setEditing(false)}>
-          Cancel
-        </button>
-      </form>
-    );
-  return (
-    <h1 className="issue-title">
-      {it.title} <span className="color-fg-muted text-normal">#{it.number}</span>
-      {canUpdate && (
-        <button
-          type="button"
-          className="btn-octicon ml-1 v-align-middle"
-          aria-label="Edit title"
-          onClick={() => {
-            setTitle(it.title);
-            setEditing(true);
-          }}
-        >
-          <PencilIcon />
-        </button>
-      )}
-    </h1>
-  );
-}
-
-// Comment is the issue's body, or a comment: edited in place, deleted with
-// a second click, and reacted to.
-export function Comment(props: {
-  repo: string;
-  id: string;
-  body?: boolean;
-  actor: string;
-  at: string;
-  html: string;
-  association?: string;
-  // author is the issue's or pull request's: a comment by them says so
-  author?: string;
-  // quoteTo is the draft a quote of the comment goes to
-  quoteTo?: string;
-  edited?: boolean;
-  canEdit?: boolean;
-  canDelete?: boolean;
-  reactions?: Reaction[];
-  canReact?: boolean;
-}) {
-  const { repo, id, body, actor, at, html, association, author, quoteTo, edited, canEdit, canDelete, reactions = [], canReact } = props;
-  const { run } = useWrites();
-  const draftKey = `edit:${id}`;
-  const [editing, setEditing] = useState(() => readDraft(draftKey) !== null);
-  const [deleting, setDeleting] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const role = roleOf(actor, author, association);
-  const pick = (f: () => void) => () => {
-    setMenu(false);
-    f();
-  };
-  const copy = () =>
-    void navigator.clipboard?.writeText(location.origin + location.pathname + (body ? "" : `#${id}`)).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  const quote = async () => {
-    if (!quoteTo) return;
-    let text: string;
-    try {
-      text = (await api.source(id)).body;
-    } catch {
-      // what GitHub drew, when the Markdown cannot be read
-      text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
-    }
-    addToDraft(quoteTo, text.trim().replace(/^/gm, "> ") + "\n\n");
-    const box = document.querySelector<HTMLTextAreaElement>(".comment-box textarea");
-    box?.scrollIntoView({ block: "center" });
-    box?.focus();
-  };
-  return (
-    <div className="tl-comment" id={body ? undefined : id}>
-      <div className="tl-comment-head">
-        <Avatar login={actor} />
-        <b>{actor || "ghost"}</b>
-        {actor.endsWith("[bot]") && <span className="lbl">Bot</span>}
-        <span className="color-fg-muted">commented {ago(at)}</span>
-        {edited && <span className="color-fg-muted">· edited</span>}
-        <span className="flex-auto" />
-        {copied && <span className="color-fg-muted f6">Copied</span>}
-        {role && <span className="lbl">{role}</span>}
-        <span className="side-anchor">
-          <button type="button" className="btn-octicon" aria-label="Comment actions" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-            <KebabHorizontalIcon size={16} />
-          </button>
-          {menu && (
-            <Popover title="Comment" onClose={() => setMenu(false)}>
-              <button type="button" className="picker-item" onClick={pick(copy)}>
-                <LinkIcon size={14} /> Copy link
-              </button>
-              {quoteTo && (
-                <button type="button" className="picker-item" onClick={pick(() => void quote())}>
-                  <QuoteIcon size={14} /> Quote reply
-                </button>
-              )}
-              {canEdit && !editing && (
-                <button type="button" className="picker-item" onClick={pick(() => setEditing(true))}>
-                  <PencilIcon size={14} /> {body ? "Edit the description" : "Edit comment"}
-                </button>
-              )}
-              {canDelete && !body && (
-                <button type="button" className="picker-item color-fg-danger" onClick={pick(() => setDeleting(true))}>
-                  <TrashIcon size={14} /> Delete comment
-                </button>
-              )}
-            </Popover>
-          )}
-        </span>
-      </div>
-      {deleting && (
-        <div className="flash flash-warn tl-confirm">
-          <span className="flex-auto">Delete this comment?</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            onClick={() => void run({ op: "deleteComment", target: id }).then((ok) => ok || setDeleting(false))}
-          >
-            Delete
-          </button>
-          <button type="button" className="btn btn-sm" onClick={() => setDeleting(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
-      <div className="tl-comment-body">
-        {editing ? (
-          <EditBody repo={repo} id={id} draftKey={draftKey} body={body} onDone={() => setEditing(false)} />
-        ) : (
-          <Markdown html={html} />
-        )}
-        {(reactions.length > 0 || canReact) && !editing && <Reactions subject={id} reactions={reactions} canReact={!!canReact} />}
-      </div>
-    </div>
-  );
-}
-
-// roleOf is what a comment's author is to the thread: its author, or what
-// GitHub says they are to the repository.
-function roleOf(actor: string, author?: string, association?: string): string {
-  if (author && actor === author) return "Author";
-  switch (association) {
-    case "OWNER":
-      return "Owner";
-    case "MEMBER":
-      return "Member";
-    case "COLLABORATOR":
-      return "Collaborator";
-    case "CONTRIBUTOR":
-    case "FIRST_TIME_CONTRIBUTOR":
-      return "Contributor";
-  }
-  return "";
-}
-
-// EditBody edits the Markdown of the issue's body or a comment, read from
-// GitHub when no draft is kept.
-function EditBody(props: { repo: string; id: string; draftKey: string; body?: boolean; onDone: () => void }) {
-  const { repo, id, draftKey, body, onDone } = props;
-  const { run, busy } = useWrites();
-  const kept = readDraft(draftKey);
-  const source = useQuery({ queryKey: ["source", id], queryFn: () => api.source(id), enabled: kept === null, staleTime: 0, gcTime: 0 });
-  if (kept === null && source.isPending) return <p className="color-fg-muted f6">Loading…</p>;
-  if (kept === null && source.isError) return <p className="color-fg-danger f6">Could not read it: {source.error.message}</p>;
-  return <EditForm repo={repo} draftKey={draftKey} initial={source.data?.body ?? ""} busy={busy} onCancel={() => (dropDraft(draftKey), onDone())}
-    onSave={async (text) => (await run(body ? { op: "body", body: text } : { op: "editComment", target: id, body: text })) && (dropDraft(draftKey), onDone())} />;
-}
-
-function EditForm(props: { repo: string; draftKey: string; initial: string; busy: boolean; onCancel: () => void; onSave: (text: string) => Promise<unknown> }) {
-  const { repo, draftKey, initial, busy, onCancel, onSave } = props;
-  const [text, setText] = useDraft(draftKey, initial);
-  const sending = useSending();
-  const save = () => void sending.run(() => onSave(text));
-  return (
-    <div>
-      <Editor repo={repo} value={text} onChange={setText} onSubmit={save} label="Edit" autoFocus rows={10} readOnly={sending.on} />
-      <div className="editor-foot">
-        <button type="button" className="btn btn-sm" disabled={sending.on} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on} onClick={save}>
-          Update
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// useSending is whether something is being sent: run sends once, and
-// does nothing while it is sending.
-export function useSending() {
-  const busy = useRef(false);
-  const [on, setOn] = useState(false);
-  const run = async (f: () => Promise<unknown>) => {
-    if (busy.current) return;
-    busy.current = true;
-    setOn(true);
-    try {
-      await f();
-    } finally {
-      busy.current = false;
-      setOn(false);
-    }
-  };
-  return { on, run };
-}
-
-// emoji are the reactions GitHub has, in its order.
-const emoji: [string, string][] = [
-  ["THUMBS_UP", "👍"],
-  ["THUMBS_DOWN", "👎"],
-  ["LAUGH", "😄"],
-  ["HOORAY", "🎉"],
-  ["CONFUSED", "😕"],
-  ["HEART", "❤️"],
-  ["ROCKET", "🚀"],
-  ["EYES", "👀"],
-];
-
-function Reactions({ subject, reactions, canReact }: { subject: string; reactions: Reaction[]; canReact: boolean }) {
-  const { run } = useWrites();
-  const [open, setOpen] = useState(false);
-  const mine = (c: string) => reactions.some((r) => r.content === c && r.mine);
-  const toggle = (content: string) => void run({ op: "react", target: subject, content, undo: mine(content) });
-  return (
-    <div className="reactions">
-      {reactions.map((r) => (
-        <button
-          key={r.content}
-          type="button"
-          className={`reaction${r.mine ? " reaction-mine" : ""}`}
-          aria-pressed={r.mine}
-          aria-label={`${r.content.toLowerCase().replace("_", " ")}: ${r.count}`}
-          disabled={!canReact}
-          onClick={() => toggle(r.content)}
-        >
-          {emoji.find(([c]) => c === r.content)?.[1] ?? r.content} {r.count}
-        </button>
-      ))}
-      {canReact && (
-        <span className="reaction-add">
-          <button type="button" className="reaction" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <SmileyIcon size={14} />
-          </button>
-          {open && (
-            <Popover title="Reactions" onClose={() => setOpen(false)}>
-              <div className="reaction-palette">
-                {emoji.map(([c, e]) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`reaction${mine(c) ? " reaction-mine" : ""}`}
-                    aria-label={c.toLowerCase().replace("_", " ")}
-                    aria-pressed={mine(c)}
-                    onClick={() => {
-                      setOpen(false);
-                      toggle(c);
-                    }}
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </Popover>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
 // Events are the issue's timeline, with the older events read when asked.
 function Events({ is }: { is: Issue }) {
   const it = is.item;
@@ -600,243 +258,6 @@ function Events({ is }: { is: Issue }) {
   );
 }
 
-// CommentBox is where a comment is written, and the issue or pull request
-// closed or opened again, with the comment or without.
-export function CommentBox({ item: it, canClose, canReopen }: { item: Issue["item"]; canClose: boolean; canReopen: boolean }) {
-  const pr = it.pr;
-  const { run, busy } = useWrites();
-  const key = `comment:${it.repo}#${it.number}`;
-  const [text, setText, drop] = useDraft(key);
-  const [menu, setMenu] = useState(false);
-  const [dup, setDup] = useState(false);
-  const sending = useSending();
-  // the text is held as it is while it is sent, so what is dropped after is
-  // what was sent
-  const send = (c: Change) =>
-    sending.run(async () => {
-      const next = await run(text.trim() ? { ...c, body: text } : c);
-      // a comment refused while the issue was closed is kept to send again
-      if (next && !next.unmade?.includes("comment")) drop();
-    });
-  const open = it.state === "OPEN";
-  const closeAs = (reason: string, label: string, sub: string, Icon: typeof SkipIcon) => (
-    <button
-      type="button"
-      className="picker-item"
-      onClick={() => {
-        setMenu(false);
-        if (reason === "DUPLICATE") setDup(true);
-        else void send({ op: "close", reason });
-      }}
-    >
-      <span className="picker-check">
-        <Icon size={16} />
-      </span>
-      <span className="picker-text">
-        <span className="text-bold">{label}</span>
-        <span className="picker-desc">{sub}</span>
-      </span>
-    </button>
-  );
-  return (
-    <div className="comment-box">
-      <Editor
-        repo={it.repo}
-        value={text}
-        onChange={setText}
-        label="Comment"
-        readOnly={sending.on}
-        onSubmit={() => text.trim() && void send({ op: "comment" })}
-      />
-      <div className="editor-foot">
-        {open && canClose && pr && (
-          <button type="button" className="btn btn-sm" disabled={busy || sending.on} onClick={() => void send({ op: "close" })}>
-            <GitPullRequestClosedIcon className="color-fg-closed" /> {text.trim() ? "Close with comment" : "Close pull request"}
-          </button>
-        )}
-        {open && canClose && !pr && (
-          <span className="close-menu">
-            <span className="BtnGroup">
-              <button type="button" className="btn btn-sm BtnGroup-item" disabled={busy || sending.on} onClick={() => void send({ op: "close", reason: "COMPLETED" })}>
-                <IssueClosedIcon className="color-fg-done" /> {text.trim() ? "Close with comment" : "Close issue"}
-              </button>
-              <button type="button" className="btn btn-sm BtnGroup-item" aria-label="More ways to close" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-                <TriangleDownIcon />
-              </button>
-            </span>
-            {menu && (
-              <Popover title="Close as" onClose={() => setMenu(false)}>
-                {closeAs("COMPLETED", "Completed", "Done, closed, fixed, resolved", IssueClosedIcon)}
-                {closeAs("NOT_PLANNED", "Not planned", "Won't fix, can't repro, stale", SkipIcon)}
-                {closeAs("DUPLICATE", "Duplicate of…", "Choose the issue it duplicates", SkipIcon)}
-              </Popover>
-            )}
-            {dup && (
-              <IssueFinder
-                repo={it.repo}
-                title="Duplicate of"
-                not={[it.id]}
-                onPick={(r) => void send({ op: "close", reason: "DUPLICATE", duplicate: r.id })}
-                onClose={() => setDup(false)}
-              />
-            )}
-          </span>
-        )}
-        {!open && canReopen && (
-          <button type="button" className="btn btn-sm" disabled={busy || sending.on} onClick={() => void send({ op: "reopen" })}>
-            <IssueReopenedIcon className="color-fg-open" /> {text.trim() ? "Reopen with comment" : pr ? "Reopen pull request" : "Reopen issue"}
-          </button>
-        )}
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on || !text.trim()} onClick={() => void send({ op: "comment" })}>
-          Comment
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function RefLink({ r }: { r: IssueRef }) {
-  return (
-    <ItemLink item={r} className="tl-ref">
-      <StateIcon item={r} /> <span className="Link--primary">{r.title}</span>{" "}
-      <span className="color-fg-muted">
-        {r.repo}#{r.number}
-      </span>
-    </ItemLink>
-  );
-}
-
-const reasons: Record<string, string> = { COMPLETED: "as completed", NOT_PLANNED: "as not planned", DUPLICATE: "as a duplicate" };
-
-// what says what an event did, after who did it; Icon is drawn beside it.
-export function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
-  const ref = e.ref ? <RefLink r={e.ref} /> : null;
-  switch (e.kind) {
-    case "LabeledEvent":
-    case "UnlabeledEvent":
-      return [
-        TagIcon,
-        <>
-          {e.kind === "LabeledEvent" ? "added" : "removed"} {e.label && <LabelChip name={e.label.name} color={e.label.color} />}
-        </>,
-      ];
-    case "AssignedEvent":
-      return [PersonIcon, e.subject === e.actor ? "self-assigned this" : <>assigned <b>{e.subject}</b></>];
-    case "UnassignedEvent":
-      return [PersonIcon, e.subject === e.actor ? "removed their assignment" : <>unassigned <b>{e.subject}</b></>];
-    case "ClosedEvent":
-      return [
-        e.reason === "NOT_PLANNED" || e.reason === "DUPLICATE" ? SkipIcon : IssueClosedIcon,
-        <>
-          closed this {reasons[e.reason ?? ""] ?? ""}
-          {ref && <> in {ref}</>}
-          {e.commit && (
-            <>
-              {" "}
-              in <code>{e.commit}</code>
-            </>
-          )}
-        </>,
-      ];
-    case "ReopenedEvent":
-      return [IssueReopenedIcon, "reopened this"];
-    case "RenamedTitleEvent":
-      return [
-        PencilIcon,
-        <>
-          changed the title <del>{e.from}</del> {e.to}
-        </>,
-      ];
-    case "MilestonedEvent":
-      return [MilestoneIcon, <>added this to the <b>{e.subject}</b> milestone</>];
-    case "DemilestonedEvent":
-      return [MilestoneIcon, <>removed this from the <b>{e.subject}</b> milestone</>];
-    case "CrossReferencedEvent":
-      return [CrossReferenceIcon, <>{e.willClose ? "linked a pull request that will close this issue" : "mentioned this"} {ref}</>];
-    case "ReferencedEvent":
-      return [
-        GitCommitIcon,
-        <>
-          added a commit that references this issue <code>{e.commit}</code> <span className="color-fg-muted">{e.commitTitle}</span>
-        </>,
-      ];
-    case "SubIssueAddedEvent":
-      return [IssueTracksIcon, <>added a sub-issue {ref}</>];
-    case "SubIssueRemovedEvent":
-      return [IssueTracksIcon, <>removed a sub-issue {ref}</>];
-    case "ParentIssueAddedEvent":
-      return [IssueTrackedByIcon, <>added a parent issue {ref}</>];
-    case "ParentIssueRemovedEvent":
-      return [IssueTrackedByIcon, <>removed the parent issue {ref}</>];
-    case "IssueTypeAddedEvent":
-      return [IssueOpenedIcon, <>added the <b>{e.subject}</b> issue type</>];
-    case "IssueTypeChangedEvent":
-      return [IssueOpenedIcon, <>changed the issue type from <b>{e.from}</b> to <b>{e.to}</b></>];
-    case "IssueTypeRemovedEvent":
-      return [IssueOpenedIcon, <>removed the <b>{e.subject}</b> issue type</>];
-    case "LockedEvent":
-      return [LockIcon, <>locked{e.subject ? ` as ${e.subject.toLowerCase().replace("_", " ")}` : ""} and limited conversation to collaborators</>];
-    case "UnlockedEvent":
-      return [UnlockIcon, "unlocked this conversation"];
-    case "PinnedEvent":
-      return [PinIcon, "pinned this issue"];
-    case "MarkedAsDuplicateEvent":
-      return [SkipIcon, <>marked this as a duplicate of {ref}</>];
-    case "TransferredEvent":
-      return [RepoPushIcon, <>transferred this issue from <b>{e.subject}</b></>];
-    case "MergedEvent":
-      return [
-        GitMergeIcon,
-        <>
-          merged commit <code>{e.commit}</code> into <code className="branch">{e.subject}</code>
-        </>,
-      ];
-    case "ReadyForReviewEvent":
-      return [EyeIcon, "marked this pull request as ready for review"];
-    case "ConvertToDraftEvent":
-      return [GitPullRequestDraftIcon, "marked this pull request as draft"];
-    case "ReviewRequestedEvent":
-      return [EyeIcon, e.subject ? <>requested a review from <b>{e.subject}</b></> : "requested a review"];
-    case "ReviewRequestRemovedEvent":
-      return [EyeIcon, e.subject ? <>removed the request for review from <b>{e.subject}</b></> : "removed a request for review"];
-    case "ReviewDismissedEvent":
-      return [XIcon, <>dismissed <b>{e.subject}</b>'s review</>];
-    case "HeadRefForcePushedEvent":
-      return [
-        RepoPushIcon,
-        <>
-          force-pushed the branch from <code>{e.from}</code> to <code>{e.to}</code>
-        </>,
-      ];
-    case "HeadRefDeletedEvent":
-      return [GitBranchIcon, <>deleted the <code className="branch">{e.subject}</code> branch</>];
-    case "BaseRefChangedEvent":
-      return [
-        GitBranchIcon,
-        <>
-          changed the base branch from <code className="branch">{e.from}</code> to <code className="branch">{e.to}</code>
-        </>,
-      ];
-  }
-  return null;
-}
-
-export function EventRow({ e }: { e: IssueEvent }) {
-  const w = what(e);
-  if (!w) return null;
-  const [Icon, text] = w;
-  return (
-    <div className="tl-event">
-      <span className="tl-badge">
-        <Icon size={16} />
-      </span>
-      <div className="tl-event-text">
-        <Avatar login={e.actor} size={16} /> <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
-      </div>
-    </div>
-  );
-}
-
 // colors are the names GitHub gives a Project option's or an issue type's
 // color, as Primer's.
 const colors: Record<string, string> = {
@@ -853,23 +274,6 @@ const colors: Record<string, string> = {
 export function Pill({ value, color }: { value: string; color?: string }) {
   const c = colors[color ?? ""] ?? "neutral";
   return <span className={`pill pill-${c}`}>{value}</span>;
-}
-
-export function SideSection(props: { title: string; onEdit?: () => void; editing?: boolean; children: React.ReactNode }) {
-  const { title, onEdit, editing, children } = props;
-  return (
-    <section className="side-box">
-      <h3 className="side-box-title">
-        <span className="flex-auto">{title}</span>
-        {onEdit && (
-          <button type="button" className="btn-octicon" aria-label={`Edit ${title.toLowerCase()}`} aria-expanded={editing} onClick={onEdit}>
-            <GearIcon size={14} />
-          </button>
-        )}
-      </h3>
-      {children}
-    </section>
-  );
 }
 
 const ids = (os: Option[]) => os.map((o) => o.id);

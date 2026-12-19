@@ -17,7 +17,8 @@ import { useFavorites } from "./favorites";
 import type { Card, Item } from "./gen/server";
 import { useInbox, useMarkInbox, useUnread } from "./unread";
 import { Checks, ItemLink, StateIcon } from "./ItemRow";
-import { Blank } from "./ListPage";
+import { Blank } from "./Blank";
+import { repoPath } from "./paths";
 import { inScope, scopeLabel, useScope, withScope } from "./scope";
 import { ago } from "./time";
 
@@ -26,10 +27,6 @@ import { ago } from "./time";
 const refreshEvery = 60_000;
 // moreBy is how many more items Show more puts in a card.
 const moreBy = 5;
-
-export function repoPath(repo: string, tab?: "issues" | "pulls"): string {
-  return `/github.com/${repo}${tab ? `/${tab}` : ""}`;
-}
 
 // Home is a card for each favorite repository in the scope, in the user's
 // order, with its newest open issues and pull requests.

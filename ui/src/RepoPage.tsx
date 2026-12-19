@@ -4,9 +4,10 @@ import { useEffect } from "react";
 import { Link, NavLink, useParams, useSearchParams } from "react-router";
 import { api } from "./api";
 import { useFavorites } from "./favorites";
-import { repoPath } from "./Home";
-import { listKey, SearchList } from "./ListPage";
-import { FavoriteButton } from "./Repos";
+import { repoPath } from "./paths";
+import { listKey } from "./queries";
+import { SearchList } from "./SearchList";
+import { FavoriteButton } from "./FavoriteButton";
 import { TrustSelect } from "./Trust";
 import { withScope } from "./scope";
 

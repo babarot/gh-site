@@ -4,11 +4,10 @@ import { forwardRef, useLayoutEffect, useState } from "react";
 import { api } from "./api";
 import { DiffView } from "./Diff";
 import type { Item, Pull } from "./gen/server";
-import { issueKey } from "./IssuePage";
+import { issueKey, pullKey } from "./queries";
 import { ItemLink, itemPath, StateIcon } from "./ItemRow";
 import { Link } from "react-router";
 import { Markdown } from "./Markdown";
-import { pullKey } from "./PullPage";
 import { ago } from "./time";
 
 // ItemPreview is what a list shows of the item chosen in it, to look over

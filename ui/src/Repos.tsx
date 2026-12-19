@@ -1,11 +1,12 @@
-import { LockIcon, PinIcon, PlusIcon, RepoIcon, SearchIcon } from "@primer/octicons-react";
+import { LockIcon, RepoIcon, SearchIcon } from "@primer/octicons-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "./api";
 import { useFavorites } from "./favorites";
 import type { Repo } from "./gen/server";
-import { repoPath } from "./Home";
+import { FavoriteButton } from "./FavoriteButton";
+import { repoPath } from "./paths";
 import { inScope, scopeLabel, useScope, withScope } from "./scope";
 import { ago } from "./time";
 
@@ -125,22 +126,5 @@ export function Repos({ login }: { login?: string }) {
         ),
       )}
     </div>
-  );
-}
-
-export function FavoriteButton({ repo, favs }: { repo: string; favs: ReturnType<typeof useFavorites> }) {
-  const on = favs.has(repo);
-  return (
-    <button className="btn btn-sm" type="button" disabled={!favs.loaded || favs.busy} onClick={() => favs.toggle(repo)} aria-pressed={on}>
-      {on ? (
-        <>
-          <PinIcon size={14} /> On Home
-        </>
-      ) : (
-        <>
-          <PlusIcon size={14} /> Add to Home
-        </>
-      )}
-    </button>
   );
 }

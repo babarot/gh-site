@@ -7,7 +7,8 @@ import { useDraft } from "./drafts";
 import { Editor } from "./Editor";
 import type { IssueRef, Option } from "./gen/server";
 import { LabelChip, StateIcon } from "./ItemRow";
-import { issueKey, useSending } from "./IssuePage";
+import { issueKey } from "./queries";
+import { useSending } from "./useSending";
 import { IssueFinder, Picker } from "./Picker";
 
 // NewIssue writes an issue of a repository: its title, body, and what is

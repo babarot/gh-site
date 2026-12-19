@@ -1,11 +1,11 @@
 import { CopilotIcon, FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, PinIcon, RepoIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
-import { useProposals } from "./Proposals";
+import { useProposals } from "./useProposals";
 import { NavLink, useSearchParams } from "react-router";
 import { useFavorites } from "./favorites";
 import type { View } from "./gen/server";
-import { repoPath } from "./Home";
+import { repoPath } from "./paths";
 import { useUnread } from "./unread";
 import { inScope, useScope } from "./scope";
 
