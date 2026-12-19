@@ -1288,7 +1288,8 @@ describe("the inbox", () => {
   });
 
   it("marks a list's rows unread, and an issue read when it is opened", async () => {
-    serve(...base, search, inbox, route("/api/issue", { item: { ...row(1).item, pr: false }, timeline: { events: [], total: 0 } }));
+    const issue = { item: { ...row(1).item, pr: false }, bodyHTML: "", subIssues: [], projects: [], reactions: [], can: {}, timeline: { events: [], total: 0 } };
+    serve(...base, search, inbox, route("/api/issue", issue));
     show();
     await screen.findByText("Change 1");
     await vi.waitFor(() => expect(screen.getAllByLabelText("Unread")).toHaveLength(1));

@@ -107,12 +107,14 @@ function Shell() {
   );
 
   const vs = views.data?.views ?? [];
+  const item = itemPage.test(location.pathname);
   return (
     <>
       <Header viewer={viewer.data ?? null} limit={limit.data ?? null} ai={ai} onAI={() => setAI(!ai)} />
       <div className={`wrap${ai ? " wrap-ai" : ""}`}>
-        <Sidebar views={vs} login={viewer.data?.login} />
-        <main className={`content${itemPage.test(location.pathname) ? " content-item" : ""}`}>
+        {/* an issue or a pull request takes the width: the views are a step back */}
+        {!item && <Sidebar views={vs} login={viewer.data?.login} />}
+        <main className={`content${item ? " content-item" : ""}`}>
           <RateLimitNotice limit={limit.data ?? null} />
           {viewer.isError && (
             <div className="flash flash-error mb-3" role="alert">
