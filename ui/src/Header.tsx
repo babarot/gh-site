@@ -29,7 +29,7 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
     <header className="hdr">
       <Link to="/" className="logo" aria-label="gh-site home">
         <MarkGithubIcon size={24} />
-        <span>gh-site</span>
+        <span className="logo-name">gh-site</span>
       </Link>
       <label className="scope">
         <span className="sr-only">Scope</span>
@@ -53,8 +53,8 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
         />
       </form>
       <span className="flex-auto" />
-      <button className={`btn btn-sm hdr-ai${ai ? " selected" : ""}`} type="button" onClick={onAI} aria-pressed={ai} aria-keyshortcuts="a">
-        <CopilotIcon /> Ask AI
+      <button className={`btn btn-sm hdr-ai${ai ? " selected" : ""}`} type="button" onClick={onAI} aria-pressed={ai} aria-keyshortcuts="a" aria-label="Ask AI">
+        <CopilotIcon /> <span className="hdr-ai-label">Ask AI</span>
       </button>
       {viewer && <span className="login color-fg-muted">@{viewer.login}</span>}
       <RateLimitBadge limit={limit} />

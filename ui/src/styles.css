@@ -1499,6 +1499,7 @@ td.diff-empty {
 @media (max-width: 767px) {
   .hdr {
     flex-wrap: wrap;
+    gap: 10px 8px;
   }
 
   .hsearch {
@@ -1507,6 +1508,12 @@ td.diff-empty {
   }
 
   .hdr .login {
+    display: none;
+  }
+
+  /* one row above the search: the mark and the AI's icon say enough */
+  .logo-name,
+  .hdr-ai-label {
     display: none;
   }
 
