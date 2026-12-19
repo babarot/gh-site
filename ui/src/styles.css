@@ -783,6 +783,9 @@ body {
   display: inline-flex;
   gap: 4px;
   align-items: center;
+  /* a height of its own: the button with only the smiley has no line of
+     text for the line height to give it */
+  height: 26px;
   padding: 0 8px;
   font-size: 12px;
   line-height: 24px;
@@ -809,6 +812,7 @@ body {
 }
 
 .reaction-palette .reaction {
+  height: 32px;
   font-size: 16px;
   line-height: 30px;
 }
@@ -1714,6 +1718,10 @@ td.diff-empty {
 }
 
 .inbox-row {
+  /* where the middle of the title's line is, under the repository's line:
+     the checkbox, the marks and the buttons are centered on it, so they
+     stay next to the title however many lines it wraps to */
+  --title-mid: 28.5px;
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -1731,11 +1739,13 @@ td.diff-empty {
 
 .inbox-row .unread-dot,
 .inbox-row .read-dot {
-  margin-top: 8px;
+  margin-top: calc(var(--title-mid) - 4px);
 }
 
 .inbox-icon {
-  padding-top: 18px;
+  display: flex;
+  flex: none;
+  margin-top: calc(var(--title-mid) - 8px);
 }
 
 .inbox-main {
@@ -1748,14 +1758,19 @@ td.diff-empty {
   display: flex;
   flex: none;
   gap: 2px;
+  margin-top: calc(var(--title-mid) - 13px);
 }
 
 /* Choosing many items, and the bulk job that changes them */
 
-.irow-check,
-.inbox-check {
+.irow-check {
   flex: none;
   margin-top: 4px;
+}
+
+.inbox-check {
+  flex: none;
+  margin-top: calc(var(--title-mid) - 6.5px);
 }
 
 .bulk-bar {
