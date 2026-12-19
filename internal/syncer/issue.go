@@ -24,8 +24,10 @@ type IssueView struct {
 	// Refreshing is true while it is read again; an issue event tells when
 	// it was.
 	Refreshing bool
-	// Warning says what of a write was not made, when some of it was.
+	// Warning says what of a write was not made, when some of it was;
+	// Unmade names those parts (github.PartComment, github.PartChange).
 	Warning string
+	Unmade  []string
 }
 
 // Issue returns the issue repo#number. One held is returned at once, and
@@ -137,12 +139,13 @@ func (s *Syncer) Write(ctx context.Context, repo string, number int, w model.Wri
 	}
 	is, err := s.gh.Write(ctx, repo, number, w)
 	var warning string
+	var unmade []string
 	if part, ok := errors.AsType[*github.PartError](err); ok {
 		// Some of it was made: it is shown as made, with what was not
 		s.log.Warn("issue write made in part", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
-		warning = part.Error()
+		warning, unmade = part.Error(), part.Unmade
 		if part.Unread {
-			v := IssueView{Issue: is, FetchedAt: s.now(), Warning: warning}
+			v := IssueView{Issue: is, FetchedAt: s.now(), Warning: warning, Unmade: unmade}
 			if is.ID == "" {
 				held, at, ok, herr := s.store.Issue(store.IssueKey(repo, number))
 				if herr != nil || !ok {
@@ -182,7 +185,7 @@ func (s *Syncer) Write(ctx context.Context, repo string, number int, w model.Wri
 	for _, l := range lists {
 		s.pub.Publish(ChangedList, l)
 	}
-	return IssueView{Issue: is, FetchedAt: at, Warning: warning}, nil
+	return IssueView{Issue: is, FetchedAt: at, Warning: warning, Unmade: unmade}, nil
 }
 
 // OptionsTTL is how long the options of a picker are used before they are

@@ -30,7 +30,16 @@ type mutation struct {
 	vars   map[string]any
 	// path leads from the last field's answer to the issue.
 	path []string
+	// names say what each field changes: PartComment for a comment sent
+	// with another change, PartChange for the change asked for.
+	names []string
 }
+
+// The parts of a write, as PartError names those not made.
+const (
+	PartComment = "comment"
+	PartChange  = "change"
+)
 
 // v declares a variable and returns its name in the query.
 func (m *mutation) v(name, typ string, val any) string {
@@ -41,6 +50,7 @@ func (m *mutation) v(name, typ string, val any) string {
 
 func (m *mutation) add(f string) {
 	m.fields = append(m.fields, fmt.Sprintf("m%d: %s", len(m.fields), f))
+	m.names = append(m.names, PartChange)
 }
 
 // done is the answer of a field that is not the last.
@@ -48,6 +58,7 @@ const done = `{ clientMutationId }`
 
 func (m *mutation) comment(id, body string) {
 	m.add(`addComment(input: {subjectId: ` + id + `, body: ` + m.v("body", "String!", body) + `}) ` + done)
+	m.names[len(m.names)-1] = PartComment
 }
 
 // document is the mutation, with the variables and fragment its fields
@@ -231,7 +242,16 @@ func (c *Client) Write(ctx context.Context, repo string, number int, w model.Wri
 		if err == nil {
 			err = fmt.Errorf("write %s to %s#%d was made, but the issue could not be read after: %w", w.Op, repo, number, rerr)
 		}
-		return is, &PartError{Err: err, Unread: rerr != nil}
+		var unmade []string
+		for i, name := range m.names {
+			if !made(data, i) && !slices.Contains(unmade, name) {
+				unmade = append(unmade, name)
+			}
+		}
+		if err == nil {
+			unmade = nil
+		}
+		return is, &PartError{Err: err, Unmade: unmade, Unread: rerr != nil}
 	}
 	if m.path == nil {
 		is, rerr := c.Issue(ctx, repo, number)
@@ -247,12 +267,14 @@ func (c *Client) Write(ctx context.Context, repo string, number int, w model.Wri
 	return c.issue(n, projects), nil
 }
 
-// PartError is a write of which some was made: what was asked for in its
-// first fields, and not the rest. Issue is read after, so the page shows
-// what was made; Unread is set when that read failed too. Asking again for
-// the whole change would make again what was made.
+// PartError is a write of which some was made: GitHub runs each field
+// of a mutation, and may refuse some while it makes others. Unmade names
+// the parts not made (PartComment, PartChange); the issue is read after,
+// so the page shows what was. Unread is set when that read failed too.
+// Asking again for the whole change would make again what was made.
 type PartError struct {
 	Err    error
+	Unmade []string
 	Unread bool
 }
 

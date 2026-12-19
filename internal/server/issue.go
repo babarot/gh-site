@@ -108,7 +108,7 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request) {
 func (s *Server) issueOf(v syncer.IssueView) Issue {
 	is := v.Issue
 	out := Issue{Item: item(is.Item), SubIssues: []IssueRef{}, Projects: []ProjectItem{}, Timeline: Timeline{Events: []IssueEvent{}},
-		Reactions: []Reaction{}, FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing, Warning: v.Warning}
+		Reactions: []Reaction{}, FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing, Warning: v.Warning, Unmade: v.Unmade}
 	if is.PR {
 		return out
 	}

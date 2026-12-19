@@ -385,6 +385,9 @@ type Issue struct {
 	// Warning is set in the answer to a write of which only some was made:
 	// what was not. The rest is not to be asked for again.
 	Warning string `json:"warning,omitempty"`
+	// Unmade names the parts of such a write not made: comment (a comment
+	// sent with a close or reopen) or change (the rest).
+	Unmade []string `json:"unmade,omitempty"`
 }
 
 // IssueWrite is POST /api/write: a change to the issue repo#number, or a

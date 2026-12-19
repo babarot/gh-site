@@ -546,6 +546,11 @@ export interface Issue {
    * what was not. The rest is not to be asked for again.
    */
   warning?: string;
+  /**
+   * Unmade names the parts of such a write not made: comment (a comment
+   * sent with a close or reopen) or change (the rest).
+   */
+  unmade?: string[];
 }
 /**
  * IssueWrite is POST /api/write: a change to the issue repo#number, or a

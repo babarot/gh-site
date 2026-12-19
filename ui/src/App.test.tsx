@@ -591,4 +591,13 @@ describe("an issue", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("could not be reopened");
     expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("");
   });
+
+  it("keeps a comment GitHub refused while it closed the issue", async () => {
+    serve(...base, route("/api/issue", issue()), write(() => ({ warning: "write reopen: Body is too long", unmade: ["comment"] })));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "A long text." } });
+    fireEvent.click(screen.getByRole("button", { name: /Reopen with comment/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Body is too long");
+    expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("A long text.");
+  });
 });

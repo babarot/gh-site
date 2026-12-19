@@ -213,7 +213,7 @@ func TestWriteMadeInPart(t *testing.T) {
 	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
 	is, err := c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpClose, ID: "I_1", Body: "Stale.", Reason: "COMPLETED"})
 	part, ok := errors.AsType[*PartError](err)
-	if !ok || part.Unread || is.Number != 12 || g.count() != 2 {
+	if !ok || part.Unread || is.Number != 12 || g.count() != 2 || len(part.Unmade) != 1 || part.Unmade[0] != PartChange {
 		t.Fatalf("%v, issue %d, after %d requests", err, is.Number, g.count())
 	}
 }
@@ -252,5 +252,22 @@ func TestCreatedThoughItCouldNotBeRead(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(g.bodies, ""), "createIssue"); n != 1 {
 		t.Errorf("created %d times", n)
+	}
+}
+
+func TestWriteNamesThePartNotMade(t *testing.T) {
+	// the comment refused, the close made
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"data":{"m0":null,"m1":{"issue":`+issueObj+`}},"errors":[{"type":"UNPROCESSABLE","path":["m0"],"message":"Body is too long"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, issueJSON)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	_, err := c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpClose, ID: "I_1", Body: "Long.", Reason: "COMPLETED"})
+	part, ok := errors.AsType[*PartError](err)
+	if !ok || len(part.Unmade) != 1 || part.Unmade[0] != PartComment {
+		t.Fatalf("%v %+v", err, part)
 	}
 }

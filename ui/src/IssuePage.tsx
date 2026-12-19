@@ -86,13 +86,13 @@ export function IssuePage() {
 type Change = Omit<IssueWrite, "repo" | "number" | "id">;
 
 type Writes = {
-  // run makes a change, draws the issue as GitHub answered, and says
-  // whether it was made.
-  run: (c: Change) => Promise<boolean>;
+  // run makes a change, draws the issue as GitHub answered, and gives it
+  // back; null when nothing of it was made.
+  run: (c: Change) => Promise<Issue | null>;
   busy: boolean;
 };
 
-const WritesContext = createContext<Writes>({ run: async () => false, busy: false });
+const WritesContext = createContext<Writes>({ run: async () => null, busy: false });
 
 function useWrites() {
   return useContext(WritesContext);
@@ -123,10 +123,10 @@ function IssueView({ is }: { is: Issue }) {
         qc.setQueryData(key, next);
         // made in part: what was made is not to be asked for again
         if (next.warning) setError(next.warning);
-        return true;
+        return next;
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
-        return false;
+        return null;
       } finally {
         setBusy((b) => b - 1);
       }
@@ -511,7 +511,9 @@ function CommentBox({ is }: { is: Issue }) {
   // what was sent
   const send = (c: Change) =>
     sending.run(async () => {
-      if (await run(text.trim() ? { ...c, body: text } : c)) drop();
+      const next = await run(text.trim() ? { ...c, body: text } : c);
+      // a comment refused while the issue was closed is kept to send again
+      if (next && !next.unmade?.includes("comment")) drop();
     });
   const open = it.state === "OPEN";
   const closeAs = (reason: string, label: string, sub: string, Icon: typeof SkipIcon) => (
