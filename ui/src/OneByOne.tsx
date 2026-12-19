@@ -195,7 +195,7 @@ export function OneByOne(props: {
           />
         </div>
       </div>
-      <ItemPreview key={row.item.id} item={row.item} className="step-preview" onShown={props.onShown} />
+      <ItemPreview key={row.item.id} item={row.item} next={rows[i + 1]?.item} className="step-preview" onShown={props.onShown} />
       {touch && <div className="step-foot step-foot-row">{nav}</div>}
     </div>
   );

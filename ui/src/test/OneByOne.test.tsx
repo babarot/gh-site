@@ -119,6 +119,24 @@ describe("choosing with each one's diff", () => {
     expect(await screen.findByText("Nothing selected")).toBeTruthy();
   });
 
+  it("reads the next item ahead, so going on to it does not read it again", async () => {
+    media.add("(pointer: coarse)");
+    serve(...base, search, statuses, pulls, diff);
+    show("/views/review-requested");
+    fireEvent.click(await screen.findByRole("button", { name: /One by one/ }));
+    expect(await screen.findByText("Why change 1.")).toBeTruthy();
+    const of = (path: string, n: number) => calls.filter((u) => u.pathname === path && u.searchParams.get("number") === String(n));
+    await waitFor(() => expect(of("/api/diff", 2).length).toBe(1));
+    expect(of("/api/pull", 2).map((u) => u.searchParams.get("ahead"))).toEqual(["1"]);
+    expect(of("/api/diff", 2)[0].searchParams.get("ahead")).toBe("1");
+    // what is shown is read as shown, not ahead
+    expect(of("/api/pull", 1).every((u) => !u.searchParams.has("ahead"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(await screen.findByText("Why change 2.")).toBeTruthy();
+    expect(of("/api/pull", 2)).toHaveLength(1);
+    expect(of("/api/diff", 2)).toHaveLength(1);
+  });
+
   it("pins what is chosen to the commit whose diff was shown, not a newer one in the list", async () => {
     media.add("(pointer: coarse)");
     const B = "b".repeat(40);

@@ -111,7 +111,10 @@ export const api = {
   removeFavorite: (repo: string) => send<Favorites>("DELETE", `/api/favorites?${new URLSearchParams({ repo })}`),
   orderFavorites: (order: string[]) => send<Favorites>("PUT", "/api/favorites", { order }),
   opened: (repo: string) => send<void>("POST", "/api/opened", { repo }),
-  issue: (repo: string, number: number) => get<Issue>(`/api/issue?${new URLSearchParams({ repo, number: String(number) })}`),
+  // ahead reads what a page may show next: the server holds it when few
+  // points are left
+  issue: (repo: string, number: number, ahead = false) =>
+    get<Issue>(`/api/issue?${new URLSearchParams({ repo, number: String(number), ...(ahead && { ahead: "1" }) })}`),
   timeline: (repo: string, number: number, before: string) =>
     get<Timeline>(`/api/timeline?${new URLSearchParams({ repo, number: String(number), before })}`),
   write: (w: IssueWrite) => send<Issue>("POST", "/api/write", w),
@@ -120,13 +123,15 @@ export const api = {
   find: (repo: string, q: string) => get<FoundIssues>(`/api/find?${new URLSearchParams({ repo, q })}`),
   source: (id: string) => get<Source>(`/api/source?${new URLSearchParams({ id })}`),
   markdown: (repo: string, text: string) => send<Markdown>("POST", "/api/markdown", { repo, text }),
-  pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
+  pull: (repo: string, number: number, ahead = false) =>
+    get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number), ...(ahead && { ahead: "1" }) })}`),
   commits: (repo: string, number: number, head: string) =>
     get<Commits>(`/api/commits?${new URLSearchParams({ repo, number: String(number), head })}`),
   viewed: (repo: string, number: number) => get<Viewed>(`/api/viewed?${new URLSearchParams({ repo, number: String(number) })}`),
   setViewed: (w: ViewedWrite) => send<void>("POST", "/api/viewed", w),
   threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
-  diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
+  diff: (repo: string, number: number, head: string, ahead = false) =>
+    get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head, ...(ahead && { ahead: "1" }) })}`),
   inbox: () => get<Inbox>("/api/inbox"),
   markInbox: (m: InboxMark) => send<Inbox>("POST", "/api/inbox", m),
   planBulk: (r: BulkRequest) => send<BulkPlan>("POST", "/api/bulk/plan", r),

@@ -316,6 +316,7 @@ export function SearchList(props: {
             <ItemPreview
               key={focused.item.id}
               item={focused.item}
+              next={rows[focus + 1]?.item}
               ref={previewRef}
               className="split-preview"
               onShown={onShown}

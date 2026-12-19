@@ -1,8 +1,8 @@
 import { CheckIcon, DotFillIcon, FileDiffIcon, GitMergeIcon, LinkExternalIcon, XIcon } from "@primer/octicons-react";
-import { useQuery } from "@tanstack/react-query";
-import { forwardRef, useLayoutEffect, useState } from "react";
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { forwardRef, useEffect, useLayoutEffect, useState } from "react";
 import { api } from "./api";
-import { DiffView } from "./Diff";
+import { DiffView, diffKey } from "./Diff";
 import type { Item, Pull } from "./gen/server";
 import { issueKey, pullKey } from "./queries";
 import { ItemLink, itemPath, StateIcon } from "./ItemRow";
@@ -18,11 +18,19 @@ import { ago } from "./time";
 // is chosen while looking at it is pinned to that commit.
 // With onSelectNext, its head offers to choose it and go on to the next,
 // to open it, and to open its files, with the keys that do the same.
+// next is the item shown after this one: it is read ahead once this one
+// has come, so going on to it does not wait.
 export const ItemPreview = forwardRef<
   HTMLDivElement,
-  { item: Item; className?: string; onShown?: (id: string, head: string) => void; selected?: boolean; onSelectNext?: () => void }
->(function ItemPreview({ item, className, onShown, selected, onSelectNext }, ref) {
+  { item: Item; next?: Item; className?: string; onShown?: (id: string, head: string) => void; selected?: boolean; onSelectNext?: () => void }
+>(function ItemPreview({ item, next, className, onShown, selected, onSelectNext }, ref) {
   const pull = useQuery({ queryKey: pullKey(item.repo, item.number), queryFn: () => api.pull(item.repo, item.number), staleTime: 60_000, enabled: item.pr });
+  const issue = useQuery({ queryKey: issueKey(item.repo, item.number), queryFn: () => api.issue(item.repo, item.number), staleTime: 60_000, enabled: !item.pr });
+  const qc = useQueryClient();
+  const ready = item.pr ? !!pull.data : !!issue.data;
+  useEffect(() => {
+    if (ready && next) void readAhead(qc, next);
+  }, [qc, ready, next]);
   return (
     <div className={`preview ${className ?? ""}`} ref={ref} aria-label={`Preview of ${item.repo}#${item.number}`}>
       <div className="preview-head">
@@ -199,6 +207,34 @@ function IssuePreview({ item }: { item: Item }) {
   if (issue.isError) return <Failed what="the issue" err={issue.error} />;
   if (!issue.data) return <p className="color-fg-muted">Loading…</p>;
   return <Description html={issue.data.bodyHTML} />;
+}
+
+// readAhead reads what the preview of item shows, unless it is kept and
+// fresh. It does not share a read with the preview's own: the server
+// holds a read ahead when few points are left, and the preview, if it
+// comes to the item meanwhile, reads it at once. What comes back is kept
+// only when nothing newer has been.
+async function readAhead(qc: QueryClient, item: Item): Promise<void> {
+  const { repo, number } = item;
+  const keep = async <T,>(key: QueryKey, fresh: number, read: () => Promise<T>): Promise<T | undefined> => {
+    const st = qc.getQueryState<T>(key);
+    if (st?.data !== undefined && Date.now() - st.dataUpdatedAt < fresh) return st.data;
+    const at = Date.now();
+    const v = await read();
+    if ((qc.getQueryState(key)?.dataUpdatedAt ?? 0) < at) qc.setQueryData(key, v);
+    return v;
+  };
+  try {
+    if (!item.pr) {
+      await keep(issueKey(repo, number), 60_000, () => api.issue(repo, number, true));
+      return;
+    }
+    const p = await keep(pullKey(repo, number), 60_000, () => api.pull(repo, number, true));
+    // a commit's diff does not change
+    if (p) await keep(diffKey(repo, number, p.headOid), Infinity, () => api.diff(repo, number, p.headOid, true));
+  } catch {
+    // held or failed: the preview reads it when it comes to it
+  }
 }
 
 // Description is the item's body, folded away when the diff is what to

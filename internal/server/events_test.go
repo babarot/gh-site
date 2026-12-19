@@ -168,6 +168,11 @@ func TestViewerAndRateLimit(t *testing.T) {
 	if p := <-prio; p != sched.Visible {
 		t.Errorf("a page's read went at %v priority", p)
 	}
+	// what a page reads ahead goes in the background
+	s.do(t, req{target: "/api/viewer?ahead=1", cookie: testToken})
+	if p := <-prio; p != sched.Background {
+		t.Errorf("a read ahead went at %v priority", p)
+	}
 	// the avatar's URL on GitHub is not handed to the page
 	if strings.Contains(s.do(t, req{target: "/api/viewer", cookie: testToken}).Body.String(), "avatars") {
 		t.Error("the viewer carries GitHub's avatar URL")

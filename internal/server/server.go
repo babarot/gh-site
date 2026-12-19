@@ -339,7 +339,12 @@ func (s *Server) about(w http.ResponseWriter, _ *http.Request) {
 }
 
 // visible marks the reads of a request a page made as what the page shows.
+// A request with ahead=1 is the page reading ahead what it may show next:
+// its reads go as Background, so they are held when few points are left.
 func visible(r *http.Request) context.Context {
+	if r.URL.Query().Get("ahead") == "1" {
+		return sched.WithPriority(r.Context(), sched.Background)
+	}
 	return sched.WithPriority(r.Context(), sched.Visible)
 }
 

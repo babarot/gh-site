@@ -64,6 +64,11 @@ function readView(): View {
   }
 }
 
+// diffKey is where a pull request's diff at a commit is kept.
+export function diffKey(repo: string, number: number, head: string) {
+  return ["diff", `${repo}#${number}`, head];
+}
+
 // DiffView is the diff at head, the commit the page keeps showing when the
 // pull request is pushed to, until onHead is given the new one.
 // readOnly shows the diff only, as a list's preview does: no line is
@@ -98,7 +103,7 @@ export function DiffView(props: {
   const review: Review = { pending, canComment, head, repo: it.repo, number: it.number, sel: sel?.head === head ? sel : null, pick, close: () => setSel(null) };
   const [view, setView] = useState<View>(readView);
   const diff = useQuery({
-    queryKey: ["diff", `${it.repo}#${it.number}`, head],
+    queryKey: diffKey(it.repo, it.number, head),
     queryFn: () => api.diff(it.repo, it.number, head),
     // a commit's diff does not change
     staleTime: Infinity,
