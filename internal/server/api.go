@@ -247,6 +247,8 @@ type OrderRequest struct {
 
 // IssueRef is an issue or pull request another one points to.
 type IssueRef struct {
+	// ID is GitHub's node ID, to name it in a write.
+	ID     string `json:"id,omitempty"`
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
 	PR     bool   `json:"pr"`
@@ -286,6 +288,32 @@ type IssueEvent struct {
 	WillClose   bool   `json:"willClose,omitempty"`
 	// Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.
 	Reason string `json:"reason,omitempty"`
+	// Reactions, CanEdit and CanDelete are a comment's: whether the viewer
+	// may edit or delete it.
+	Reactions []Reaction `json:"reactions,omitempty"`
+	CanEdit   bool       `json:"canEdit,omitempty"`
+	CanDelete bool       `json:"canDelete,omitempty"`
+}
+
+// Reaction is how many reacted to an issue or comment with Content
+// (THUMBS_UP, THUMBS_DOWN, LAUGH, HOORAY, CONFUSED, HEART, ROCKET, EYES),
+// and whether the viewer is one of them.
+type Reaction struct {
+	Content string `json:"content"`
+	Count   int    `json:"count"`
+	Mine    bool   `json:"mine"`
+}
+
+// IssueCan says what the viewer may change of an issue.
+type IssueCan struct {
+	Update    bool `json:"update"`
+	Label     bool `json:"label"`
+	Assign    bool `json:"assign"`
+	Milestone bool `json:"milestone"`
+	Type      bool `json:"type"`
+	Close     bool `json:"close"`
+	Reopen    bool `json:"reopen"`
+	React     bool `json:"react"`
 }
 
 // Timeline is a page of an issue's events, oldest first: GET
@@ -305,14 +333,20 @@ type ProjectField struct {
 	Field string `json:"field"`
 	Value string `json:"value"`
 	Color string `json:"color,omitempty"`
+	// FieldID is the field's; OptionID the single select option's.
+	FieldID  string `json:"fieldId,omitempty"`
+	OptionID string `json:"optionId,omitempty"`
 }
 
 // ProjectItem is an issue's place in a Project.
 type ProjectItem struct {
-	Project string         `json:"project"`
-	Number  int            `json:"number"`
-	URL     string         `json:"url"`
-	Fields  []ProjectField `json:"fields"`
+	// ItemID is the issue's item in the Project; ProjectID the Project's.
+	ItemID    string         `json:"itemId,omitempty"`
+	ProjectID string         `json:"projectId,omitempty"`
+	Project   string         `json:"project"`
+	Number    int            `json:"number"`
+	URL       string         `json:"url"`
+	Fields    []ProjectField `json:"fields"`
 }
 
 // Issue is GET /api/issue?repo=owner/name&number=: an issue as its page
@@ -336,11 +370,102 @@ type Issue struct {
 	Projects []ProjectItem `json:"projects"`
 	// ProjectsUnread is true when the token may not read Projects: gh auth
 	// refresh -s read:project lets it.
-	ProjectsUnread bool     `json:"projectsUnread"`
-	Timeline       Timeline `json:"timeline"`
+	ProjectsUnread bool `json:"projectsUnread"`
+	// ProjectsReadOnly is true when the token may read Projects but not
+	// change them: gh auth refresh -s project lets it.
+	ProjectsReadOnly bool       `json:"projectsReadOnly"`
+	Reactions        []Reaction `json:"reactions"`
+	Can              IssueCan   `json:"can"`
+	Timeline         Timeline   `json:"timeline"`
 	// FetchedAt is when it was read from GitHub, in RFC 3339.
 	FetchedAt string `json:"fetchedAt"`
 	// Refreshing is true while it is read again; an issue event tells when
 	// it was.
 	Refreshing bool `json:"refreshing"`
+}
+
+// IssueWrite is POST /api/write: a change to the issue repo#number, or a
+// new issue in repo. The server answers with the Issue as GitHub has it
+// after. Op says which change, and which fields it reads:
+//
+//   - create: title, body, labels, assignees, milestone, type, parent (IDs);
+//     number is not given
+//   - title: title; body: body
+//   - comment: body; editComment: target (the comment), body;
+//     deleteComment: target
+//   - labels, assignees: add and remove (IDs)
+//   - milestone, type: target, or none to clear it
+//   - close: reason (COMPLETED, NOT_PLANNED, DUPLICATE), duplicate (the
+//     issue's ID), and body to comment first; reopen: body to comment first
+//   - parent: target (the new parent), or remove holding the old one
+//   - addSub, removeSub: target; moveSub: target and after or before
+//   - addProject: target (the Project); setField: target (the Project),
+//     item, field and option, or no option to clear it
+//   - react: target (the issue or comment), content, undo to take it back
+type IssueWrite struct {
+	Repo      string   `json:"repo"`
+	Number    int      `json:"number,omitempty"`
+	Op        string   `json:"op"`
+	ID        string   `json:"id,omitempty"`
+	Title     string   `json:"title,omitempty"`
+	Body      string   `json:"body,omitempty"`
+	Add       []string `json:"add,omitempty"`
+	Remove    []string `json:"remove,omitempty"`
+	Target    string   `json:"target,omitempty"`
+	After     string   `json:"after,omitempty"`
+	Before    string   `json:"before,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
+	Duplicate string   `json:"duplicate,omitempty"`
+	Item      string   `json:"item,omitempty"`
+	Field     string   `json:"field,omitempty"`
+	Option    string   `json:"option,omitempty"`
+	Content   string   `json:"content,omitempty"`
+	Undo      bool     `json:"undo,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+	Assignees []string `json:"assignees,omitempty"`
+	Milestone string   `json:"milestone,omitempty"`
+	Type      string   `json:"type,omitempty"`
+	Parent    string   `json:"parent,omitempty"`
+}
+
+// Option is one of what a field of an issue may be set to. For a Project's
+// single select field, field and fieldId name the field.
+type Option struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty"`
+	Description string `json:"description,omitempty"`
+	Field       string `json:"field,omitempty"`
+	FieldID     string `json:"fieldId,omitempty"`
+}
+
+// Options is GET /api/options?repo=&kind=&q=: kind is labels, assignees,
+// milestones, types, projects, or fields (of the Project q).
+type Options struct {
+	Options []Option `json:"options"`
+}
+
+// FoundIssues is GET /api/find?repo=&q=: issues of repo by words in their
+// title, or by number.
+type FoundIssues struct {
+	Issues []IssueRef `json:"issues"`
+}
+
+// Source is GET /api/source?id=: the Markdown of an issue's or comment's
+// body, to edit it.
+type Source struct {
+	Body string `json:"body"`
+}
+
+// MarkdownRequest is POST /api/markdown: text to draw as GitHub would in
+// repo.
+type MarkdownRequest struct {
+	Repo string `json:"repo"`
+	Text string `json:"text"`
+}
+
+// Markdown is the answer to POST /api/markdown: the text drawn, made safe
+// to show.
+type Markdown struct {
+	HTML string `json:"html"`
 }

@@ -33,13 +33,16 @@ const timelineTypes = `[ISSUE_COMMENT, LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_
   PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, ISSUE_TYPE_ADDED_EVENT, ISSUE_TYPE_CHANGED_EVENT,
   ISSUE_TYPE_REMOVED_EVENT, LOCKED_EVENT, UNLOCKED_EVENT, PINNED_EVENT, MARKED_AS_DUPLICATE_EVENT, TRANSFERRED_EVENT]`
 
-const refFields = `number title state url repository { nameWithOwner }`
+const refFields = `id number title state url repository { nameWithOwner }`
+
+// reactionFields are the reactions to an issue or comment, by content.
+const reactionFields = `reactionGroups { content viewerHasReacted reactors { totalCount } }`
 
 const timelineFields = `totalCount
   pageInfo { hasPreviousPage startCursor }
   nodes {
     __typename
-    ... on IssueComment { id createdAt author { login } bodyHTML lastEditedAt authorAssociation }
+    ... on IssueComment { id createdAt author { login } bodyHTML lastEditedAt authorAssociation viewerCanUpdate viewerCanDelete ` + reactionFields + ` }
     ... on LabeledEvent { id createdAt actor { login } label { name color } }
     ... on UnlabeledEvent { id createdAt actor { login } label { name color } }
     ... on AssignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
@@ -65,42 +68,52 @@ const timelineFields = `totalCount
     ... on TransferredEvent { id createdAt actor { login } fromRepository { nameWithOwner } }
   }`
 
-const fieldName = `field { ... on ProjectV2FieldCommon { name } }`
+const fieldName = `field { ... on ProjectV2FieldCommon { id name } }`
 
-const projectFields = `projectItems(first: 10) { nodes { isArchived project { title number url }
+const projectFields = `projectItems(first: 10) { nodes { id isArchived project { id title number url }
   fieldValues(first: 30) { nodes { __typename
-    ... on ProjectV2ItemFieldSingleSelectValue { name color ` + fieldName + ` }
+    ... on ProjectV2ItemFieldSingleSelectValue { name color optionId ` + fieldName + ` }
     ... on ProjectV2ItemFieldTextValue { text ` + fieldName + ` }
     ... on ProjectV2ItemFieldNumberValue { number ` + fieldName + ` }
     ... on ProjectV2ItemFieldDateValue { date ` + fieldName + ` }
     ... on ProjectV2ItemFieldIterationValue { title ` + fieldName + ` }
   } } } }`
 
-func issueQuery(projects bool) string {
+// detailFragment is what the issue page shows of an issue, read by the
+// query and given back by every write, so the page is drawn from the
+// write's answer. It needs $last.
+func detailFragment(projects bool) string {
 	p := ""
 	if projects {
 		p = projectFields
 	}
+	return `fragment Detail on Issue {
+  ` + itemFields + `
+  stateReason bodyHTML
+  milestone { title }
+  issueType { name color }
+  parent { ` + refFields + ` }
+  subIssuesSummary { total completed }
+  subIssues(first: 50) { nodes { ` + refFields + ` } }
+  viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanSetMilestone viewerCanType viewerCanClose viewerCanReopen viewerCanReact
+  ` + reactionFields + `
+  ` + p + `
+  timelineItems(last: $last, itemTypes: ` + timelineTypes + `) { ` + timelineFields + ` }
+}`
+}
+
+func issueQuery(projects bool) string {
 	return `query($owner: String!, $name: String!, $number: Int!, $last: Int!) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
       ... on PullRequest { id number title state isDraft repository { nameWithOwner } }
-      ... on Issue {
-        ` + itemFields + `
-        stateReason bodyHTML
-        milestone { title }
-        issueType { name color }
-        parent { ` + refFields + ` }
-        subIssuesSummary { total completed }
-        subIssues(first: 50) { nodes { ` + refFields + ` } }
-        ` + p + `
-        timelineItems(last: $last, itemTypes: ` + timelineTypes + `) { ` + timelineFields + ` }
-      }
+      ... on Issue { ...Detail }
     }
   }
   ` + rateLimitField + `
-}`
+}
+` + detailFragment(projects)
 }
 
 const olderQuery = `query($owner: String!, $name: String!, $number: Int!, $last: Int!, $before: String!) {
@@ -114,6 +127,7 @@ const olderQuery = `query($owner: String!, $name: String!, $number: Int!, $last:
 
 type refNode struct {
 	Typename   string `json:"__typename"`
+	ID         string
 	Number     int
 	Title      string
 	State      string
@@ -125,7 +139,7 @@ func (r *refNode) ref() *model.Ref {
 	if r == nil || r.Number == 0 {
 		return nil
 	}
-	return &model.Ref{Repo: r.Repository.NameWithOwner, Number: r.Number, PR: r.Typename == "PullRequest", Title: r.Title, State: r.State, Draft: r.IsDraft}
+	return &model.Ref{ID: r.ID, Repo: r.Repository.NameWithOwner, Number: r.Number, PR: r.Typename == "PullRequest", Title: r.Title, State: r.State, Draft: r.IsDraft}
 }
 
 type login struct{ Login string }
@@ -162,6 +176,26 @@ type eventNode struct {
 	IssueType, PrevIssueType    *struct{ Name string }
 	LockReason                  string
 	FromRepository              *struct{ NameWithOwner string }
+	ViewerCanUpdate             bool
+	ViewerCanDelete             bool
+	ReactionGroups              []reactionGroup
+}
+
+type reactionGroup struct {
+	Content          string
+	ViewerHasReacted bool
+	Reactors         struct{ TotalCount int }
+}
+
+// reactions are the contents someone reacted with.
+func reactions(gs []reactionGroup) []model.Reaction {
+	var out []model.Reaction
+	for _, g := range gs {
+		if g.Reactors.TotalCount > 0 {
+			out = append(out, model.Reaction{Content: g.Content, Count: g.Reactors.TotalCount, Mine: g.ViewerHasReacted})
+		}
+	}
+	return out
 }
 
 func (n eventNode) event() model.Event {
@@ -169,6 +203,7 @@ func (n eventNode) event() model.Event {
 	switch n.Typename {
 	case "IssueComment":
 		e.Actor, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
+		e.Reactions, e.CanEdit, e.CanDelete = reactions(n.ReactionGroups), n.ViewerCanUpdate, n.ViewerCanDelete
 	case "LabeledEvent", "UnlabeledEvent":
 		if n.Label != nil {
 			e.Label = &model.Label{Name: n.Label.Name, Color: n.Label.Color}
@@ -243,21 +278,22 @@ type fieldValueNode struct {
 	Typename string `json:"__typename"`
 	Name     string
 	Color    string
+	OptionID string
 	Text     string
 	Number   *float64
 	Date     string
 	Title    string
-	Field    *struct{ Name string }
+	Field    *struct{ ID, Name string }
 }
 
 func (f fieldValueNode) value() (model.FieldValue, bool) {
 	if f.Field == nil || f.Field.Name == "" {
 		return model.FieldValue{}, false
 	}
-	v := model.FieldValue{Field: f.Field.Name}
+	v := model.FieldValue{Field: f.Field.Name, FieldID: f.Field.ID}
 	switch f.Typename {
 	case "ProjectV2ItemFieldSingleSelectValue":
-		v.Value, v.Color = f.Name, f.Color
+		v.Value, v.Color, v.OptionID = f.Name, f.Color, f.OptionID
 	case "ProjectV2ItemFieldTextValue":
 		// The Title field is the issue's own title
 		if f.Field.Name == "Title" {
@@ -280,17 +316,22 @@ func (f fieldValueNode) value() (model.FieldValue, bool) {
 
 type issueNode struct {
 	itemNode
-	StateReason string
-	BodyHTML    string
-	Milestone   *struct{ Title string }
-	IssueType   *struct{ Name, Color string }
-	Parent      *refNode
-	Summary     struct{ Total, Completed int } `json:"subIssuesSummary"`
-	SubIssues   struct{ Nodes []refNode }
-	Projects    *struct {
+	StateReason                                                             string
+	BodyHTML                                                                string
+	Milestone                                                               *struct{ Title string }
+	IssueType                                                               *struct{ Name, Color string }
+	Parent                                                                  *refNode
+	Summary                                                                 struct{ Total, Completed int } `json:"subIssuesSummary"`
+	SubIssues                                                               struct{ Nodes []refNode }
+	ViewerCanUpdate, ViewerCanLabel, ViewerCanAssign, ViewerCanSetMilestone bool
+	ViewerCanType, ViewerCanClose, ViewerCanReopen, ViewerCanReact          bool
+	ReactionGroups                                                          []reactionGroup
+	Projects                                                                *struct {
 		Nodes []struct {
+			ID         string
 			IsArchived bool
 			Project    struct {
+				ID     string
 				Title  string
 				Number int
 				URL    string
@@ -337,10 +378,15 @@ func (c *Client) Issue(ctx context.Context, repo string, number int) (model.Issu
 		return model.Issue{}, fmt.Errorf("issue %s#%d: %w", repo, number, ErrNotFound)
 	}
 	n := resp.Repository.IssueOrPullRequest
-	is := model.Issue{Item: n.item()}
-	if is.PR {
-		return is, nil
+	if n.Typename == "PullRequest" {
+		return model.Issue{Item: n.item()}, nil
 	}
+	return c.issue(n, projects), nil
+}
+
+// issue is what the issue page shows of n, read with projects or without.
+func (c *Client) issue(n *issueNode, projects bool) model.Issue {
+	is := model.Issue{Item: n.item()}
 	is.StateReason, is.BodyHTML = n.StateReason, n.BodyHTML
 	if n.Milestone != nil {
 		is.Milestone = n.Milestone.Title
@@ -363,7 +409,7 @@ func (c *Client) Issue(ctx context.Context, repo string, number int) (model.Issu
 				if p.IsArchived {
 					continue
 				}
-				pi := model.ProjectItem{Project: p.Project.Title, Number: p.Project.Number, URL: p.Project.URL}
+				pi := model.ProjectItem{ItemID: p.ID, ProjectID: p.Project.ID, Project: p.Project.Title, Number: p.Project.Number, URL: p.Project.URL}
 				for _, f := range p.FieldValues.Nodes {
 					if v, ok := f.value(); ok {
 						pi.Fields = append(pi.Fields, v)
@@ -374,7 +420,11 @@ func (c *Client) Issue(ctx context.Context, repo string, number int) (model.Issu
 		}
 	}
 	is.Timeline = n.TimelineItems.timeline()
-	return is, nil
+	is.Reactions = reactions(n.ReactionGroups)
+	is.Can = model.Can{Update: n.ViewerCanUpdate, Label: n.ViewerCanLabel, Assign: n.ViewerCanAssign, Milestone: n.ViewerCanSetMilestone,
+		Type: n.ViewerCanType, Close: n.ViewerCanClose, Reopen: n.ViewerCanReopen, React: n.ViewerCanReact}
+	is.ProjectsReadOnly = projects && !c.projectWritable()
+	return is
 }
 
 // OlderEvents reads the TimelinePage events of an issue before the cursor.

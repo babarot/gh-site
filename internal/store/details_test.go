@@ -30,3 +30,31 @@ func TestIssues(t *testing.T) {
 		t.Error("a new title is no change")
 	}
 }
+
+func TestPutItem(t *testing.T) {
+	s := openTemp(t)
+	at := time.Unix(1_800_000_000, 0)
+	it := model.Item{ID: "I_1", Repo: "octo-org/tool", Number: 12, State: "OPEN", Title: "Crash", CreatedAt: at, UpdatedAt: at}
+	if lists, err := s.PutItem(it); err != nil || lists != nil {
+		t.Fatalf("an item no list holds: %v %v", lists, err)
+	}
+	for _, l := range []string{"is:open", "author:@me"} {
+		if _, err := s.PutListPage(l, ListPage{FetchedAt: at}, 0, []model.Item{it}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	it.State, it.UpdatedAt = "CLOSED", at.Add(time.Minute)
+	lists, err := s.PutItem(it)
+	if err != nil || len(lists) != 2 || lists[0] != "author:@me" {
+		t.Fatalf("lists %v %v", lists, err)
+	}
+	ms, _ := s.ListMembers("is:open")
+	if ms[0].Item.State != "CLOSED" {
+		t.Errorf("held %+v", ms[0].Item)
+	}
+	// an older answer does not undo a newer one
+	it.State, it.UpdatedAt = "OPEN", at
+	if lists, _ := s.PutItem(it); lists != nil {
+		t.Errorf("older answer kept: %v", lists)
+	}
+}

@@ -40,6 +40,8 @@ type transport struct {
 	log    *slog.Logger
 	// timeout is sendTimeout, or a test's.
 	timeout time.Duration
+	// scopes is told the token's scopes when a response names them.
+	scopes func(string)
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -48,7 +50,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if strings.HasSuffix(req.URL.Path, "/graphql") {
 		api = sched.GraphQL
 	}
-	write := isWrite(ctx) || (api == sched.REST && req.Method != http.MethodGet && req.Method != http.MethodHead)
+	write := isWrite(ctx) || (api == sched.REST && req.Method != http.MethodGet && req.Method != http.MethodHead && !isRead(ctx))
 	prio := sched.PriorityOf(ctx)
 	if write {
 		prio = sched.User
@@ -109,6 +111,9 @@ func (t *transport) send(req *http.Request, api sched.API, again bool) (*http.Re
 	// The timeout runs until the body is read and closed
 	resp.Body = cancelOnClose{resp.Body, cancel}
 	res := limits(resp.Header)
+	if h, ok := resp.Header["X-Oauth-Scopes"]; ok && len(h) > 0 && t.scopes != nil {
+		t.scopes(h[0])
+	}
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
 		res.Secondary = true
@@ -215,6 +220,19 @@ type writeKey struct{}
 func asWrite(ctx context.Context) context.Context {
 	return context.WithValue(ctx, writeKey{}, true)
 }
+
+// asRead marks ctx's REST requests as reads, though they are not GETs:
+// POST /markdown only draws text.
+func asRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readKey{}, true)
+}
+
+func isRead(ctx context.Context) bool {
+	r, _ := ctx.Value(readKey{}).(bool)
+	return r
+}
+
+type readKey struct{}
 
 func isWrite(ctx context.Context) bool {
 	w, _ := ctx.Value(writeKey{}).(bool)

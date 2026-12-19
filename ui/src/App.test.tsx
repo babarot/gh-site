@@ -369,13 +369,25 @@ describe("an issue", () => {
     subIssues: [{ repo: "octo-org/tool", number: 13, pr: false, title: "Log the crash", state: "CLOSED", draft: false }],
     subTotal: 2,
     subDone: 1,
-    projects: [{ project: "Roadmap", number: 1, url: "https://github.com/orgs/octo-org/projects/1", fields: [{ field: "Status", value: "Done", color: "GREEN" }] }],
+    projects: [
+      {
+        project: "Roadmap",
+        number: 1,
+        url: "https://github.com/orgs/octo-org/projects/1",
+        itemId: "PVTI_1",
+        projectId: "PVT_1",
+        fields: [{ field: "Status", value: "Done", color: "GREEN", fieldId: "F_1", optionId: "o_done" }],
+      },
+    ],
     projectsUnread: false,
+    projectsReadOnly: false,
+    reactions: [{ content: "HEART", count: 2, mine: true }],
+    can: { update: true, label: true, assign: true, milestone: true, type: true, close: true, reopen: true, react: true },
     timeline: {
       total: 60,
       before,
       events: [
-        ev("IC_1", "IssueComment", { bodyHTML: "<p>Same here.</p>", association: "MEMBER" }),
+        ev("IC_1", "IssueComment", { bodyHTML: "<p>Same here.</p>", association: "MEMBER", canEdit: true, canDelete: true }),
         ev("LE_1", "LabeledEvent", { label: { name: "bug", color: "d73a4a" } }),
         ev("CR_1", "CrossReferencedEvent", { willClose: true, ref: { repo: "octo-org/tool", number: 14, pr: true, title: "Fix the crash", state: "MERGED", draft: false } }),
         ev("CE_1", "ClosedEvent", { reason: "COMPLETED" }),
@@ -433,5 +445,115 @@ describe("an issue", () => {
     );
     show("/views/issues-assigned");
     expect((await screen.findByText("Change 5")).closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/issues/5");
+  });
+
+  // write answers what a write to the issue answers: the issue, changed
+  const write =
+    (change: (body: Record<string, unknown>) => object): Handler =>
+    (u, init) =>
+      u.pathname === "/api/write" ? [200, { ...issue(), ...change(JSON.parse(String(init?.body))) }] : undefined;
+
+  it("edits the title, and draws what the write answered", async () => {
+    serve(...base, route("/api/issue", issue()), write((b) => ({ item: { ...issue().item, title: b.title } })));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Crash on start-up" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: /Crash on start-up/ })).toBeTruthy();
+    expect(sent.at(-1)?.body).toEqual({ op: "title", title: "Crash on start-up", repo: "octo-org/tool", number: 12, id: "I_12" });
+  });
+
+  it("keeps a comment as a draft, and sends it with the issue reopened", async () => {
+    serve(...base, route("/api/issue", issue()), write(() => ({ item: { ...issue().item, state: "OPEN" } })));
+    const first = show("/github.com/octo-org/tool/issues/12");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "It is back." } });
+    first.unmount();
+    show("/github.com/octo-org/tool/issues/12");
+    const box = (await screen.findByRole("textbox", { name: "Comment" })) as HTMLTextAreaElement;
+    expect(box.value).toBe("It is back.");
+    fireEvent.click(screen.getByRole("button", { name: /Reopen with comment/ }));
+    await screen.findByRole("button", { name: /Close issue/ });
+    expect(sent.at(-1)?.body).toMatchObject({ op: "reopen", body: "It is back." });
+    expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("");
+    expect(Object.keys(localStorage).filter((k) => k.includes("comment:"))).toEqual([]);
+  });
+
+  it("adds and takes away labels when the picker closes", async () => {
+    const labels = [
+      { id: "LA_bug", name: "bug", color: "d73a4a" },
+      { id: "LA_docs", name: "docs", color: "0075ca" },
+    ];
+    serve(...base, route("/api/issue", issue()), route("/api/options", { options: labels }), write(() => ({})));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit labels" }));
+    const dialog = await screen.findByRole("dialog", { name: "Apply labels to this issue" });
+    const docs = await within(dialog).findByRole("option", { name: /docs/ });
+    expect(within(dialog).getByRole("option", { name: /bug/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(docs);
+    fireEvent.click(within(dialog).getByRole("option", { name: /bug/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "labels", add: ["LA_docs"], remove: ["LA_bug"] }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("takes a reaction back, and deletes a comment after asking", async () => {
+    serve(...base, route("/api/issue", issue()), write(() => ({})));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.click(await screen.findByRole("button", { name: "heart: 2" }));
+    await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "react", target: "I_12", content: "HEART", undo: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
+    expect(sent.length).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "deleteComment", target: "IC_1" }));
+  });
+
+  it("sets a Project's field, or says how to let the token", async () => {
+    serve(
+      ...base,
+      route("/api/issue", issue()),
+      route("/api/options", { options: [{ id: "o_todo", name: "Todo", color: "GRAY", field: "Status", fieldId: "F_1" }] }),
+      write(() => ({})),
+    );
+    const first = show("/github.com/octo-org/tool/issues/12");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the fields of Roadmap" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set Status" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Todo/ }));
+    await vi.waitFor(() =>
+      expect(sent.at(-1)?.body).toMatchObject({ op: "setField", target: "PVT_1", item: "PVTI_1", field: "F_1", option: "o_todo" }),
+    );
+    first.unmount();
+    serve(...base, route("/api/issue", { ...issue(), projectsReadOnly: true }));
+    show("/github.com/octo-org/tool/issues/12");
+    expect(await screen.findByText("gh auth refresh -s project")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit projects" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit the fields of Roadmap" })).toBeNull();
+  });
+
+  it("says why a write failed", async () => {
+    serve(...base, route("/api/issue", issue()), route("/api/write", { error: "GraphQL: Could not close the issue" }, 422));
+    show("/github.com/octo-org/tool/issues/12");
+    fireEvent.click(await screen.findByRole("button", { name: /Reopen issue/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not close the issue");
+  });
+
+  it("makes a new issue, and opens it", async () => {
+    serve(
+      ...base,
+      route("/api/options", { options: [{ id: "LA_docs", name: "docs", color: "0075ca" }] }),
+      write((b) => ({ item: { ...issue().item, number: 40, title: b.title, state: "OPEN" } })),
+    );
+    show("/github.com/octo-org/tool/issues/new");
+    const create = await screen.findByRole("button", { name: "Create" });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Docs are out of date" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
+    fireEvent.click(await screen.findByRole("option", { name: /docs/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(create);
+    expect(await screen.findByRole("heading", { name: /Docs are out of date/ })).toBeTruthy();
+    expect(sent.at(-1)?.body).toMatchObject({ op: "create", repo: "octo-org/tool", title: "Docs are out of date", labels: ["LA_docs"] });
+    // read again from the server, which fails here: the page stays
+    await vi.waitFor(() => expect(calls.some((u) => u.pathname === "/api/issue")).toBe(true));
+    expect(screen.getByRole("heading", { name: /Docs are out of date/ })).toBeTruthy();
   });
 });

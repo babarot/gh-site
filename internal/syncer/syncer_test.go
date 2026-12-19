@@ -76,6 +76,22 @@ func (g *fakeGitHub) File(context.Context, string) (github.File, error) {
 	return github.File{}, errors.New("no files here")
 }
 
+func (g *fakeGitHub) Write(context.Context, string, int, model.Write) (model.Issue, error) {
+	return model.Issue{}, errors.New("no writes here")
+}
+
+func (g *fakeGitHub) Options(context.Context, string, string, string) ([]model.Option, error) {
+	return nil, errors.New("no options here")
+}
+
+func (g *fakeGitHub) FindIssues(context.Context, string, string) ([]model.Ref, error) {
+	return nil, nil
+}
+
+func (g *fakeGitHub) Source(context.Context, string) (string, error) { return "", nil }
+
+func (g *fakeGitHub) Markdown(context.Context, string, string) (string, error) { return "", nil }
+
 type memStore struct {
 	*store.Store
 	mu sync.Mutex

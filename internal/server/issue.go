@@ -12,6 +12,7 @@ import (
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sanitize"
+	"github.com/babarot/gh-site/internal/syncer"
 )
 
 // proxyPath is where the page loads GitHub's images from: /proxy?u=<URL>.
@@ -41,7 +42,7 @@ func ref(r *model.Ref) *IssueRef {
 	if r == nil {
 		return nil
 	}
-	return &IssueRef{Repo: r.Repo, Number: r.Number, PR: r.PR, Title: r.Title, State: r.State, Draft: r.Draft}
+	return &IssueRef{ID: r.ID, Repo: r.Repo, Number: r.Number, PR: r.PR, Title: r.Title, State: r.State, Draft: r.Draft}
 }
 
 func (s *Server) timelineOf(tl model.Timeline) Timeline {
@@ -49,7 +50,8 @@ func (s *Server) timelineOf(tl model.Timeline) Timeline {
 	for _, e := range tl.Events {
 		ev := IssueEvent{ID: e.ID, Kind: e.Kind, Actor: e.Actor, At: e.At.UTC().Format(time.RFC3339), Edited: e.Edited,
 			Association: e.Association, Subject: e.Subject, From: e.From, To: e.To, Ref: ref(e.Ref), Commit: e.Commit,
-			CommitTitle: e.CommitTitle, WillClose: e.WillClose, Reason: e.Reason}
+			CommitTitle: e.CommitTitle, WillClose: e.WillClose, Reason: e.Reason, Reactions: reactionsOf(e.Reactions),
+			CanEdit: e.CanEdit, CanDelete: e.CanDelete}
 		if e.BodyHTML != "" {
 			ev.BodyHTML = s.safe(e.BodyHTML)
 		}
@@ -57,6 +59,14 @@ func (s *Server) timelineOf(tl model.Timeline) Timeline {
 			ev.Label = &Label{Name: e.Label.Name, Color: e.Label.Color}
 		}
 		out.Events = append(out.Events, ev)
+	}
+	return out
+}
+
+func reactionsOf(rs []model.Reaction) []Reaction {
+	out := []Reaction{}
+	for _, r := range rs {
+		out = append(out, Reaction{Content: r.Content, Count: r.Count, Mine: r.Mine})
 	}
 	return out
 }
@@ -91,27 +101,34 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request) {
 		fail(w, notFoundOr(err), Error{Error: err.Error()})
 		return
 	}
+	writeJSON(w, s.issueOf(v))
+}
+
+// issueOf is an issue as the API answers with it.
+func (s *Server) issueOf(v syncer.IssueView) Issue {
 	is := v.Issue
 	out := Issue{Item: item(is.Item), SubIssues: []IssueRef{}, Projects: []ProjectItem{}, Timeline: Timeline{Events: []IssueEvent{}},
-		FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing}
+		Reactions: []Reaction{}, FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing}
 	if is.PR {
-		writeJSON(w, out)
-		return
+		return out
 	}
 	out.StateReason, out.BodyHTML, out.Milestone, out.Type, out.TypeColor = is.StateReason, s.safe(is.BodyHTML), is.Milestone, is.Type, is.TypeColor
 	out.Parent, out.SubTotal, out.SubDone, out.ProjectsUnread = ref(is.Parent), is.SubTotal, is.SubDone, is.ProjectsUnread
+	out.ProjectsReadOnly, out.Reactions = is.ProjectsReadOnly, reactionsOf(is.Reactions)
+	c := is.Can
+	out.Can = IssueCan{Update: c.Update, Label: c.Label, Assign: c.Assign, Milestone: c.Milestone, Type: c.Type, Close: c.Close, Reopen: c.Reopen, React: c.React}
 	for _, sub := range is.SubIssues {
 		out.SubIssues = append(out.SubIssues, *ref(&sub))
 	}
 	for _, p := range is.Projects {
-		pi := ProjectItem{Project: p.Project, Number: p.Number, URL: p.URL, Fields: []ProjectField{}}
+		pi := ProjectItem{ItemID: p.ItemID, ProjectID: p.ProjectID, Project: p.Project, Number: p.Number, URL: p.URL, Fields: []ProjectField{}}
 		for _, f := range p.Fields {
-			pi.Fields = append(pi.Fields, ProjectField{Field: f.Field, Value: f.Value, Color: f.Color})
+			pi.Fields = append(pi.Fields, ProjectField{Field: f.Field, Value: f.Value, Color: f.Color, FieldID: f.FieldID, OptionID: f.OptionID})
 		}
 		out.Projects = append(out.Projects, pi)
 	}
 	out.Timeline = s.timelineOf(is.Timeline)
-	writeJSON(w, out)
+	return out
 }
 
 // timeline is GET /api/timeline?repo=&number=&before=: the events before

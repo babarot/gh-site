@@ -1,7 +1,7 @@
 import { GitPullRequestIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { NavLink, useParams, useSearchParams } from "react-router";
+import { Link, NavLink, useParams, useSearchParams } from "react-router";
 import { api } from "./api";
 import { useFavorites } from "./favorites";
 import { repoPath } from "./Home";
@@ -55,6 +55,11 @@ export function RepoPage({ tab, login }: { tab: "issues" | "pulls"; login?: stri
           GitHub
         </a>
         <FavoriteButton repo={repo} favs={favs} />
+        {tab === "issues" && (
+          <Link className="btn btn-sm btn-primary" to={`/github.com/${repo}/issues/new`}>
+            New issue
+          </Link>
+        )}
       </div>
       <nav className="tabs" aria-label="Repository">
         <NavLink className="tab" to={withScope(repoPath(repo, "pulls"), p)} aria-current={tab === "pulls" ? "page" : undefined}>

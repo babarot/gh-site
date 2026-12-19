@@ -1,6 +1,9 @@
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   CopyIcon,
   CrossReferenceIcon,
+  GearIcon,
   GitCommitIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
@@ -13,19 +16,27 @@ import {
   PencilIcon,
   PersonIcon,
   PinIcon,
+  PlusIcon,
   RepoPushIcon,
   SkipIcon,
+  SmileyIcon,
   TagIcon,
+  TrashIcon,
+  TriangleDownIcon,
   UnlockIcon,
+  XIcon,
 } from "@primer/octicons-react";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "./api";
-import type { Issue, IssueEvent, IssueRef } from "./gen/server";
+import { dropDraft, readDraft, useDraft } from "./drafts";
+import { Editor } from "./Editor";
+import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, Reaction } from "./gen/server";
 import { githubURL, ItemLink, LabelChip, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { Markdown } from "./Markdown";
+import { IssueFinder, Picker, Popover } from "./Picker";
 import { ago } from "./time";
 
 // refreshEvery is how often an issue on screen asks the server again: as
@@ -38,6 +49,7 @@ export function issueKey(repo: string, number: number) {
 
 // IssuePage is an issue: its body and timeline, and beside them its
 // labels, assignees, type, Projects, milestone, parent and sub-issues.
+// What the viewer may change, it changes here.
 export function IssuePage() {
   const { owner = "", name = "", number = "" } = useParams();
   const repo = `${owner}/${name}`;
@@ -53,7 +65,8 @@ export function IssuePage() {
   });
   if (!Number.isInteger(n) || n < 1) return <Blank title="No such issue">{number} is not an issue number.</Blank>;
   if (issue.isPending) return <p className="color-fg-muted p-3">Loading…</p>;
-  if (issue.isError)
+  // a read again that failed leaves the issue as it was read
+  if (issue.isError && !issue.data)
     return (
       <div className="flash flash-error" role="alert">
         Could not read {repo}#{n}: {issue.error.message}
@@ -69,6 +82,22 @@ export function IssuePage() {
   return <IssueView key={`${repo}#${n}`} is={is} />;
 }
 
+// A change asked of the issue: what IssueWrite holds besides the issue.
+type Change = Omit<IssueWrite, "repo" | "number" | "id">;
+
+type Writes = {
+  // run makes a change, draws the issue as GitHub answered, and says
+  // whether it was made.
+  run: (c: Change) => Promise<boolean>;
+  busy: boolean;
+};
+
+const WritesContext = createContext<Writes>({ run: async () => false, busy: false });
+
+function useWrites() {
+  return useContext(WritesContext);
+}
+
 function stateLabel(is: Issue): [string, string, React.ReactNode] {
   if (is.item.state === "OPEN") return ["Open", "state-open", <IssueOpenedIcon key="i" />];
   if (is.stateReason === "NOT_PLANNED" || is.stateReason === "DUPLICATE") return ["Closed", "state-skip", <SkipIcon key="i" />];
@@ -77,8 +106,31 @@ function stateLabel(is: Issue): [string, string, React.ReactNode] {
 
 function IssueView({ is }: { is: Issue }) {
   const it = is.item;
+  const qc = useQueryClient();
   const [label, cls, icon] = stateLabel(is);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(0);
+  const run = useCallback(
+    async (c: Change) => {
+      const key = issueKey(it.repo, it.number);
+      setBusy((b) => b + 1);
+      setError(null);
+      // a read begun before must not draw over what the write answers
+      await qc.cancelQueries({ queryKey: key });
+      try {
+        const next = await api.write({ ...c, repo: it.repo, number: it.number, id: it.id });
+        qc.setQueryData(key, next);
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setBusy((b) => b - 1);
+      }
+    },
+    [qc, it.repo, it.number, it.id],
+  );
   const copy = () => {
     void navigator.clipboard?.writeText(location.origin + location.pathname).then(() => {
       setCopied(true);
@@ -86,59 +138,275 @@ function IssueView({ is }: { is: Issue }) {
     });
   };
   return (
-    <article className="issue">
-      <header className="issue-head">
-        <div className="issue-crumb color-fg-muted f6">
-          <Link to={`/github.com/${it.repo}/issues`} className="Link--secondary">
-            {it.repo}
-          </Link>
+    <WritesContext.Provider value={{ run, busy: busy > 0 }}>
+      <article className="issue">
+        <header className="issue-head">
+          <div className="issue-crumb color-fg-muted f6">
+            <Link to={`/github.com/${it.repo}/issues`} className="Link--secondary">
+              {it.repo}
+            </Link>
+          </div>
+          <Title is={is} />
+          <div className="issue-meta">
+            <span className={`state ${cls}`}>
+              {icon} {label}
+            </span>
+            <span className="color-fg-muted f6">
+              <b className="color-fg-default">{it.author}</b> opened {ago(it.createdAt)} · {it.comments}{" "}
+              {it.comments === 1 ? "comment" : "comments"}
+              {is.refreshing && " · refreshing…"}
+              {busy > 0 && " · saving…"}
+            </span>
+            <span className="flex-auto" />
+            <button className="btn btn-sm" type="button" onClick={copy}>
+              <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
+            </button>
+            <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
+              <LinkExternalIcon size={14} /> GitHub
+            </a>
+            <Link className="btn btn-sm" to={`/github.com/${it.repo}/issues/new`}>
+              New issue
+            </Link>
+          </div>
+        </header>
+        {error && (
+          <div className="flash flash-error mb-3 d-flex" role="alert">
+            <span className="flex-auto">{error}</span>
+            <button type="button" className="btn-octicon" aria-label="Dismiss" onClick={() => setError(null)}>
+              <XIcon />
+            </button>
+          </div>
+        )}
+        <div className="issue-grid">
+          <div className="issue-main">
+            <Comment
+              repo={it.repo}
+              id={it.id}
+              body
+              actor={it.author}
+              at={it.createdAt}
+              html={is.bodyHTML}
+              canEdit={is.can.update}
+              reactions={is.reactions}
+              canReact={is.can.react}
+            />
+            <Events is={is} />
+            <CommentBox is={is} />
+          </div>
+          <Side is={is} />
         </div>
-        <h1 className="issue-title">
-          {it.title} <span className="color-fg-muted text-normal">#{it.number}</span>
-        </h1>
-        <div className="issue-meta">
-          <span className={`state ${cls}`}>
-            {icon} {label}
-          </span>
-          <span className="color-fg-muted f6">
-            <b className="color-fg-default">{it.author}</b> opened {ago(it.createdAt)} · {it.comments}{" "}
-            {it.comments === 1 ? "comment" : "comments"}
-            {is.refreshing && " · refreshing…"}
-          </span>
-          <span className="flex-auto" />
-          <button className="btn btn-sm" type="button" onClick={copy}>
-            <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
-          </button>
-          <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
-            <LinkExternalIcon size={14} /> GitHub
-          </a>
-        </div>
-      </header>
-      <div className="issue-grid">
-        <div className="issue-main">
-          <Comment actor={it.author} at={it.createdAt} html={is.bodyHTML} />
-          <Events is={is} />
-        </div>
-        <Side is={is} />
-      </div>
-    </article>
+      </article>
+    </WritesContext.Provider>
   );
 }
 
-function Comment(props: { actor: string; at: string; html: string; association?: string; edited?: boolean; id?: string }) {
-  const { actor, at, html, association, edited, id } = props;
+// Title is the issue's title, edited in place.
+function Title({ is }: { is: Issue }) {
+  const it = is.item;
+  const { run } = useWrites();
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(it.title);
+  const save = async () => {
+    const t = title.trim();
+    if (!t || t === it.title) return setEditing(false);
+    if (await run({ op: "title", title: t })) setEditing(false);
+  };
+  if (editing)
+    return (
+      <form
+        className="issue-title-edit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <input className="form-control flex-auto" aria-label="Title" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+        <button className="btn btn-sm btn-primary" type="submit" disabled={!title.trim()}>
+          Save
+        </button>
+        <button className="btn btn-sm" type="button" onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+      </form>
+    );
   return (
-    <div className="tl-comment" id={id}>
+    <h1 className="issue-title">
+      {it.title} <span className="color-fg-muted text-normal">#{it.number}</span>
+      {is.can.update && (
+        <button
+          type="button"
+          className="btn-octicon ml-1 v-align-middle"
+          aria-label="Edit title"
+          onClick={() => {
+            setTitle(it.title);
+            setEditing(true);
+          }}
+        >
+          <PencilIcon />
+        </button>
+      )}
+    </h1>
+  );
+}
+
+// Comment is the issue's body, or a comment: edited in place, deleted with
+// a second click, and reacted to.
+function Comment(props: {
+  repo: string;
+  id: string;
+  body?: boolean;
+  actor: string;
+  at: string;
+  html: string;
+  association?: string;
+  edited?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  reactions?: Reaction[];
+  canReact?: boolean;
+}) {
+  const { repo, id, body, actor, at, html, association, edited, canEdit, canDelete, reactions = [], canReact } = props;
+  const { run } = useWrites();
+  const draftKey = `edit:${id}`;
+  const [editing, setEditing] = useState(() => readDraft(draftKey) !== null);
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <div className="tl-comment" id={body ? undefined : id}>
       <div className="tl-comment-head">
         <b>{actor || "ghost"}</b>
         <span className="color-fg-muted">commented {ago(at)}</span>
         {edited && <span className="color-fg-muted">· edited</span>}
         <span className="flex-auto" />
         {association && association !== "NONE" && <span className="lbl">{association.toLowerCase().replace("_", " ")}</span>}
+        {canEdit && !editing && (
+          <button type="button" className="btn-octicon" aria-label={body ? "Edit the description" : "Edit comment"} onClick={() => setEditing(true)}>
+            <PencilIcon size={14} />
+          </button>
+        )}
+        {canDelete && !body && (
+          <button type="button" className="btn-octicon" aria-label="Delete comment" onClick={() => setDeleting(true)}>
+            <TrashIcon size={14} />
+          </button>
+        )}
       </div>
+      {deleting && (
+        <div className="flash flash-warn tl-confirm">
+          <span className="flex-auto">Delete this comment?</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            onClick={() => void run({ op: "deleteComment", target: id }).then((ok) => ok || setDeleting(false))}
+          >
+            Delete
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setDeleting(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
       <div className="tl-comment-body">
-        <Markdown html={html} />
+        {editing ? (
+          <EditBody repo={repo} id={id} draftKey={draftKey} body={body} onDone={() => setEditing(false)} />
+        ) : (
+          <Markdown html={html} />
+        )}
+        {(reactions.length > 0 || canReact) && !editing && <Reactions subject={id} reactions={reactions} canReact={!!canReact} />}
       </div>
+    </div>
+  );
+}
+
+// EditBody edits the Markdown of the issue's body or a comment, read from
+// GitHub when no draft is kept.
+function EditBody(props: { repo: string; id: string; draftKey: string; body?: boolean; onDone: () => void }) {
+  const { repo, id, draftKey, body, onDone } = props;
+  const { run, busy } = useWrites();
+  const kept = readDraft(draftKey);
+  const source = useQuery({ queryKey: ["source", id], queryFn: () => api.source(id), enabled: kept === null, staleTime: 0, gcTime: 0 });
+  if (kept === null && source.isPending) return <p className="color-fg-muted f6">Loading…</p>;
+  if (kept === null && source.isError) return <p className="color-fg-danger f6">Could not read it: {source.error.message}</p>;
+  return <EditForm repo={repo} draftKey={draftKey} initial={source.data?.body ?? ""} busy={busy} onCancel={() => (dropDraft(draftKey), onDone())}
+    onSave={async (text) => (await run(body ? { op: "body", body: text } : { op: "editComment", target: id, body: text })) && (dropDraft(draftKey), onDone())} />;
+}
+
+function EditForm(props: { repo: string; draftKey: string; initial: string; busy: boolean; onCancel: () => void; onSave: (text: string) => Promise<unknown> }) {
+  const { repo, draftKey, initial, busy, onCancel, onSave } = props;
+  const [text, setText] = useDraft(draftKey, initial);
+  return (
+    <div>
+      <Editor repo={repo} value={text} onChange={setText} onSubmit={() => void onSave(text)} label="Edit" autoFocus rows={10} />
+      <div className="editor-foot">
+        <button type="button" className="btn btn-sm" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void onSave(text)}>
+          Update
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// emoji are the reactions GitHub has, in its order.
+const emoji: [string, string][] = [
+  ["THUMBS_UP", "👍"],
+  ["THUMBS_DOWN", "👎"],
+  ["LAUGH", "😄"],
+  ["HOORAY", "🎉"],
+  ["CONFUSED", "😕"],
+  ["HEART", "❤️"],
+  ["ROCKET", "🚀"],
+  ["EYES", "👀"],
+];
+
+function Reactions({ subject, reactions, canReact }: { subject: string; reactions: Reaction[]; canReact: boolean }) {
+  const { run } = useWrites();
+  const [open, setOpen] = useState(false);
+  const mine = (c: string) => reactions.some((r) => r.content === c && r.mine);
+  const toggle = (content: string) => void run({ op: "react", target: subject, content, undo: mine(content) });
+  return (
+    <div className="reactions">
+      {reactions.map((r) => (
+        <button
+          key={r.content}
+          type="button"
+          className={`reaction${r.mine ? " reaction-mine" : ""}`}
+          aria-pressed={r.mine}
+          aria-label={`${r.content.toLowerCase().replace("_", " ")}: ${r.count}`}
+          disabled={!canReact}
+          onClick={() => toggle(r.content)}
+        >
+          {emoji.find(([c]) => c === r.content)?.[1] ?? r.content} {r.count}
+        </button>
+      ))}
+      {canReact && (
+        <span className="reaction-add">
+          <button type="button" className="reaction" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <SmileyIcon size={14} />
+          </button>
+          {open && (
+            <Popover title="Reactions" onClose={() => setOpen(false)}>
+              <div className="reaction-palette">
+                {emoji.map(([c, e]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`reaction${mine(c) ? " reaction-mine" : ""}`}
+                    aria-label={c.toLowerCase().replace("_", " ")}
+                    aria-pressed={mine(c)}
+                    onClick={() => {
+                      setOpen(false);
+                      toggle(c);
+                    }}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </Popover>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -184,11 +452,101 @@ function Events({ is }: { is: Issue }) {
       )}
       {events.map((e) =>
         e.kind === "IssueComment" ? (
-          <Comment key={e.id} id={e.id} actor={e.actor} at={e.at} html={e.bodyHTML ?? ""} association={e.association} edited={e.edited} />
+          <Comment
+            key={e.id}
+            repo={it.repo}
+            id={e.id}
+            actor={e.actor}
+            at={e.at}
+            html={e.bodyHTML ?? ""}
+            association={e.association}
+            edited={e.edited}
+            canEdit={e.canEdit}
+            canDelete={e.canDelete}
+            reactions={e.reactions}
+            canReact={is.can.react}
+          />
         ) : (
           <EventRow key={e.id} e={e} />
         ),
       )}
+    </div>
+  );
+}
+
+// CommentBox is where a comment is written, and the issue closed or
+// opened again, with the comment or without.
+function CommentBox({ is }: { is: Issue }) {
+  const it = is.item;
+  const { run, busy } = useWrites();
+  const key = `comment:${it.repo}#${it.number}`;
+  const [text, setText, drop] = useDraft(key);
+  const [menu, setMenu] = useState(false);
+  const [dup, setDup] = useState(false);
+  const send = async (c: Change) => {
+    if (await run(text.trim() ? { ...c, body: text } : c)) drop();
+  };
+  const open = it.state === "OPEN";
+  const closeAs = (reason: string, label: string, sub: string, Icon: typeof SkipIcon) => (
+    <button
+      type="button"
+      className="picker-item"
+      onClick={() => {
+        setMenu(false);
+        if (reason === "DUPLICATE") setDup(true);
+        else void send({ op: "close", reason });
+      }}
+    >
+      <span className="picker-check">
+        <Icon size={16} />
+      </span>
+      <span className="picker-text">
+        <span className="text-bold">{label}</span>
+        <span className="picker-desc">{sub}</span>
+      </span>
+    </button>
+  );
+  return (
+    <div className="comment-box">
+      <Editor repo={it.repo} value={text} onChange={setText} label="Comment" onSubmit={() => text.trim() && void send({ op: "comment" })} />
+      <div className="editor-foot">
+        {open && is.can.close && (
+          <span className="close-menu">
+            <span className="BtnGroup">
+              <button type="button" className="btn btn-sm BtnGroup-item" disabled={busy} onClick={() => void send({ op: "close", reason: "COMPLETED" })}>
+                <IssueClosedIcon className="color-fg-done" /> {text.trim() ? "Close with comment" : "Close issue"}
+              </button>
+              <button type="button" className="btn btn-sm BtnGroup-item" aria-label="More ways to close" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+                <TriangleDownIcon />
+              </button>
+            </span>
+            {menu && (
+              <Popover title="Close as" onClose={() => setMenu(false)}>
+                {closeAs("COMPLETED", "Completed", "Done, closed, fixed, resolved", IssueClosedIcon)}
+                {closeAs("NOT_PLANNED", "Not planned", "Won't fix, can't repro, stale", SkipIcon)}
+                {closeAs("DUPLICATE", "Duplicate of…", "Choose the issue it duplicates", SkipIcon)}
+              </Popover>
+            )}
+            {dup && (
+              <IssueFinder
+                repo={it.repo}
+                title="Duplicate of"
+                not={[it.id]}
+                onPick={(r) => void send({ op: "close", reason: "DUPLICATE", duplicate: r.id })}
+                onClose={() => setDup(false)}
+              />
+            )}
+          </span>
+        )}
+        {!open && is.can.reopen && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void send({ op: "reopen" })}>
+            <IssueReopenedIcon className="color-fg-open" /> {text.trim() ? "Reopen with comment" : "Reopen issue"}
+          </button>
+        )}
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()} onClick={() => void send({ op: "comment" })}>
+          Comment
+        </button>
+      </div>
     </div>
   );
 }
@@ -320,26 +678,59 @@ function Pill({ value, color }: { value: string; color?: string }) {
   return <span className={`pill pill-${c}`}>{value}</span>;
 }
 
-function SideSection({ title, children }: { title: string; children: React.ReactNode }) {
+function SideSection(props: { title: string; onEdit?: () => void; editing?: boolean; children: React.ReactNode }) {
+  const { title, onEdit, editing, children } = props;
   return (
     <section className="side-box">
-      <h3 className="side-box-title">{title}</h3>
+      <h3 className="side-box-title">
+        <span className="flex-auto">{title}</span>
+        {onEdit && (
+          <button type="button" className="btn-octicon" aria-label={`Edit ${title.toLowerCase()}`} aria-expanded={editing} onClick={onEdit}>
+            <GearIcon size={14} />
+          </button>
+        )}
+      </h3>
       {children}
     </section>
   );
 }
 
-const none = <span className="color-fg-muted">None yet</span>;
+const ids = (os: Option[]) => os.map((o) => o.id);
 
 function Side({ is }: { is: Issue }) {
   const it = is.item;
+  const { run } = useWrites();
+  const [open, setOpen] = useState<string | null>(null);
+  const toggle = (k: string) => () => setOpen((o) => (o === k ? null : k));
+  const close = () => setOpen(null);
   const pct = is.subTotal ? Math.round((is.subDone / is.subTotal) * 100) : 0;
+  const subs = is.subIssues;
   return (
     <aside className="issue-side">
-      <SideSection title="Assignees">
+      <SideSection title="Assignees" onEdit={is.can.assign ? toggle("assignees") : undefined} editing={open === "assignees"}>
+        {open === "assignees" && (
+          <Picker
+            repo={it.repo}
+            kind="assignees"
+            title="Assign up to 10 people"
+            chosen={(o) => it.assignees.includes(o.name)}
+            onChange={(add, remove) => void run({ op: "assignees", add: ids(add), remove: ids(remove) })}
+            onClose={close}
+          />
+        )}
         {it.assignees.length ? it.assignees.map((a) => <div key={a}>{a}</div>) : <span className="color-fg-muted">No one assigned</span>}
       </SideSection>
-      <SideSection title="Labels">
+      <SideSection title="Labels" onEdit={is.can.label ? toggle("labels") : undefined} editing={open === "labels"}>
+        {open === "labels" && (
+          <Picker
+            repo={it.repo}
+            kind="labels"
+            title="Apply labels to this issue"
+            chosen={(o) => it.labels.some((l) => l.name === o.name)}
+            onChange={(add, remove) => void run({ op: "labels", add: ids(add), remove: ids(remove) })}
+            onClose={close}
+          />
+        )}
         {it.labels.length ? (
           <div className="side-labels">
             {it.labels.map((l) => (
@@ -350,58 +741,216 @@ function Side({ is }: { is: Issue }) {
           <span className="color-fg-muted">No labels</span>
         )}
       </SideSection>
-      <SideSection title="Type">{is.type ? <Pill value={is.type} color={is.typeColor} /> : <span className="color-fg-muted">No type</span>}</SideSection>
-      <SideSection title="Projects">
-        {is.projectsUnread ? (
-          <span className="color-fg-muted f6">
-            The token cannot read Projects. Run <code>gh auth refresh -s read:project</code>.
-          </span>
-        ) : is.projects.length ? (
-          is.projects.map((p) => (
-            <div key={p.url || p.project} className="side-project">
-              <a href={p.url} target="_blank" rel="noreferrer" className="Link--primary text-bold">
-                {p.project}
-              </a>
-              {p.fields.map((f) => (
-                <div key={f.field} className="side-field">
-                  <span className="color-fg-muted">{f.field}</span>
-                  {f.color ? <Pill value={f.value} color={f.color} /> : <span>{f.value}</span>}
-                </div>
-              ))}
-            </div>
-          ))
-        ) : (
-          none
+      <SideSection title="Type" onEdit={is.can.type ? toggle("type") : undefined} editing={open === "type"}>
+        {open === "type" && (
+          <Picker
+            repo={it.repo}
+            kind="types"
+            title="Set the issue type"
+            chosen={(o) => o.name === is.type}
+            onPick={(o) => o.name !== is.type && void run({ op: "type", target: o.id })}
+            onClear={is.type ? () => void run({ op: "type" }) : undefined}
+            clearLabel="No type"
+            onClose={close}
+          />
         )}
+        {is.type ? <Pill value={is.type} color={is.typeColor} /> : <span className="color-fg-muted">No type</span>}
       </SideSection>
-      <SideSection title="Milestone">{is.milestone ? <span>{is.milestone}</span> : <span className="color-fg-muted">No milestone</span>}</SideSection>
-      <SideSection title="Relationships">
+      <Projects is={is} open={open} toggle={toggle} close={close} />
+      <SideSection title="Milestone" onEdit={is.can.milestone ? toggle("milestone") : undefined} editing={open === "milestone"}>
+        {open === "milestone" && (
+          <Picker
+            repo={it.repo}
+            kind="milestones"
+            title="Set the milestone"
+            chosen={(o) => o.name === is.milestone}
+            onPick={(o) => o.name !== is.milestone && void run({ op: "milestone", target: o.id })}
+            onClear={is.milestone ? () => void run({ op: "milestone" }) : undefined}
+            clearLabel="No milestone"
+            onClose={close}
+          />
+        )}
+        {is.milestone ? <span>{is.milestone}</span> : <span className="color-fg-muted">No milestone</span>}
+      </SideSection>
+      <SideSection title="Relationships" onEdit={is.can.update ? toggle("parent") : undefined} editing={open === "parent"}>
+        {open === "parent" && (
+          <IssueFinder
+            repo={it.repo}
+            title={is.parent ? "Change the parent issue" : "Add a parent issue"}
+            not={[it.id, ...subs.map((s) => s.id ?? "")]}
+            onPick={(r) => void run({ op: "parent", target: r.id })}
+            onClose={close}
+          />
+        )}
         {is.parent ? (
           <div className="side-rel">
-            <span className="color-fg-muted f6">Parent issue</span>
+            <span className="color-fg-muted f6 d-flex">
+              <span className="flex-auto">Parent issue</span>
+              {is.can.update && is.parent.id && (
+                <button type="button" className="btn-octicon" aria-label="Remove the parent issue" onClick={() => void run({ op: "parent", remove: [is.parent!.id!] })}>
+                  <XIcon size={14} />
+                </button>
+              )}
+            </span>
             <RefLink r={is.parent} />
           </div>
         ) : (
           <span className="color-fg-muted">None yet</span>
         )}
       </SideSection>
-      {is.subTotal > 0 && (
-        <SideSection title={`Sub-issues ${is.subDone} of ${is.subTotal}`}>
-          <div className="sub-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Sub-issues done">
-            <span style={{ width: `${pct}%` }} />
-          </div>
-          {is.subIssues.map((r) => (
-            <div key={`${r.repo}#${r.number}`} className="side-rel">
+      {(is.subTotal > 0 || is.can.update) && (
+        <SideSection title={is.subTotal > 0 ? `Sub-issues ${is.subDone} of ${is.subTotal}` : "Sub-issues"}>
+          {is.subTotal > 0 && (
+            <div className="sub-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Sub-issues done">
+              <span style={{ width: `${pct}%` }} />
+            </div>
+          )}
+          {subs.map((r, i) => (
+            <div key={`${r.repo}#${r.number}`} className="side-rel side-sub">
               <RefLink r={r} />
+              {is.can.update && r.id && (
+                <span className="side-sub-tools">
+                  <button type="button" className="btn-octicon" aria-label={`Move ${r.title} up`} disabled={i === 0}
+                    onClick={() => void run({ op: "moveSub", target: r.id, before: subs[i - 1].id })}>
+                    <ArrowUpIcon size={14} />
+                  </button>
+                  <button type="button" className="btn-octicon" aria-label={`Move ${r.title} down`} disabled={i === subs.length - 1}
+                    onClick={() => void run({ op: "moveSub", target: r.id, after: subs[i + 1].id })}>
+                    <ArrowDownIcon size={14} />
+                  </button>
+                  <button type="button" className="btn-octicon" aria-label={`Remove ${r.title}`} onClick={() => void run({ op: "removeSub", target: r.id })}>
+                    <XIcon size={14} />
+                  </button>
+                </span>
+              )}
             </div>
           ))}
-          {is.subIssues.length < is.subTotal && (
+          {subs.length < is.subTotal && (
             <a className="f6" href={githubURL(it)} target="_blank" rel="noreferrer">
-              {is.subTotal - is.subIssues.length} more on GitHub
+              {is.subTotal - subs.length} more on GitHub
             </a>
+          )}
+          {is.can.update && (
+            <span className="d-block mt-2 side-anchor">
+              <button type="button" className="btn btn-sm" aria-expanded={open === "sub"} onClick={toggle("sub")}>
+                <PlusIcon /> Add sub-issue
+              </button>
+              {open === "sub" && (
+                <IssueFinder
+                  repo={it.repo}
+                  title="Add a sub-issue"
+                  not={[it.id, is.parent?.id ?? "", ...subs.map((s) => s.id ?? "")]}
+                  onPick={(r) => void run({ op: "addSub", target: r.id })}
+                  onClose={close}
+                />
+              )}
+            </span>
           )}
         </SideSection>
       )}
     </aside>
+  );
+}
+
+function Projects({ is, open, toggle, close }: { is: Issue; open: string | null; toggle: (k: string) => () => void; close: () => void }) {
+  const it = is.item;
+  const { run } = useWrites();
+  const writable = !is.projectsUnread && !is.projectsReadOnly;
+  return (
+    <SideSection title="Projects" onEdit={writable ? toggle("projects") : undefined} editing={open === "projects"}>
+      {open === "projects" && (
+        <Picker
+          repo={it.repo}
+          kind="projects"
+          title="Add to a project"
+          chosen={(o) => is.projects.some((p) => p.projectId === o.id)}
+          only={(o) => !is.projects.some((p) => p.projectId === o.id)}
+          onPick={(o) => void run({ op: "addProject", target: o.id })}
+          onClose={close}
+        />
+      )}
+      {is.projectsUnread ? (
+        <span className="color-fg-muted f6">
+          The token cannot read Projects. Run <code>gh auth refresh -s read:project</code>.
+        </span>
+      ) : is.projects.length ? (
+        is.projects.map((p) => <ProjectBox key={p.itemId || p.project} p={p} writable={writable} open={open} toggle={toggle} repo={it.repo} />)
+      ) : (
+        <span className="color-fg-muted">None yet</span>
+      )}
+      {is.projectsReadOnly && (
+        <p className="color-fg-muted f6 mt-2 mb-0">
+          To change them, run <code>gh auth refresh -s project</code>.
+        </p>
+      )}
+    </SideSection>
+  );
+}
+
+// ProjectBox is the issue's place in a Project: its fields' values, and
+// its single select fields set from their options.
+function ProjectBox(props: { p: ProjectItem; writable: boolean; repo: string; open: string | null; toggle: (k: string) => () => void }) {
+  const { p, writable, repo, open, toggle } = props;
+  const { run } = useWrites();
+  const key = `fields:${p.itemId}`;
+  const editing = open?.startsWith(key) ?? false;
+  const fields = useQuery({
+    queryKey: ["options", repo, "fields", p.projectId],
+    queryFn: () => api.options(repo, "fields", p.projectId),
+    enabled: editing && !!p.projectId,
+    staleTime: 5 * 60_000,
+  });
+  // the single select fields, each once, in the Project's order
+  const selects = [...new Map((fields.data?.options ?? []).map((o) => [o.fieldId, o.field])).entries()];
+  const set = (fieldId: string, option?: string) => run({ op: "setField", target: p.projectId, item: p.itemId, field: fieldId, option });
+  return (
+    <div className="side-project">
+      <div className="d-flex">
+        <a href={p.url} target="_blank" rel="noreferrer" className="Link--primary text-bold flex-auto">
+          {p.project}
+        </a>
+        {writable && p.itemId && (
+          <button type="button" className="btn-octicon" aria-label={`Edit the fields of ${p.project}`} aria-expanded={editing} onClick={toggle(key)}>
+            <PencilIcon size={14} />
+          </button>
+        )}
+      </div>
+      {!editing &&
+        p.fields.map((f) => (
+          <div key={f.field} className="side-field">
+            <span className="color-fg-muted">{f.field}</span>
+            {f.color ? <Pill value={f.value} color={f.color} /> : <span>{f.value}</span>}
+          </div>
+        ))}
+      {editing && fields.isPending && <p className="color-fg-muted f6 mb-0">Loading…</p>}
+      {editing && fields.isError && <p className="color-fg-danger f6 mb-0">{fields.error.message}</p>}
+      {editing &&
+        selects.map(([fieldId, name]) => {
+          const now = p.fields.find((f) => f.fieldId === fieldId);
+          const k = `${key}:${fieldId}`;
+          return (
+            <div key={fieldId} className="side-field side-anchor">
+              <span className="color-fg-muted">{name}</span>
+              <button type="button" className="btn-link" aria-label={`Set ${name}`} aria-expanded={open === k} onClick={toggle(k)}>
+                {now ? <Pill value={now.value} color={now.color} /> : <span className="color-fg-muted">Choose…</span>}
+              </button>
+              {open === k && (
+                <Picker
+                  repo={repo}
+                  kind="fields"
+                  q={p.projectId}
+                  title={name ?? ""}
+                  chosen={(o) => o.id === now?.optionId}
+                  only={(o) => o.fieldId === fieldId}
+                  onPick={(o) => o.id !== now?.optionId && void set(fieldId ?? "", o.id)}
+                  onClear={now ? () => void set(fieldId ?? "") : undefined}
+                  clearLabel={`No ${name}`}
+                  onClose={() => toggle(key)()}
+                />
+              )}
+            </div>
+          );
+        })}
+    </div>
   );
 }

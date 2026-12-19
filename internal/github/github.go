@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,10 @@ type Client struct {
 	files *http.Client
 
 	mu sync.Mutex
+	// scopes are the token's, as the last response that named them said;
+	// a fine-grained token's are never named.
+	scopes     []string
+	scopesSeen bool
 	// noProjects is set once GitHub said the token may not read Projects;
 	// it is tried again after projectsRetry.
 	noProjects time.Time
@@ -119,11 +124,32 @@ func New(o Options) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{gql: gql, rest: rest, base: restBase(o.Host), host: o.Host, sched: o.Sched, cache: o.Cache, log: o.Log, now: o.Now}
+	tr.scopes = c.setScopes
 	c.files = &http.Client{
 		Transport:     &fileTransport{next: next, sched: o.Sched, tokens: tr.tokens, host: o.Host, timeout: o.SendTimeout},
 		CheckRedirect: c.checkRedirect,
 	}
 	return c, nil
+}
+
+func (c *Client) setScopes(h string) {
+	var scopes []string
+	for s := range strings.SplitSeq(h, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			scopes = append(scopes, s)
+		}
+	}
+	c.mu.Lock()
+	c.scopes, c.scopesSeen = scopes, true
+	c.mu.Unlock()
+}
+
+// projectWritable says whether the token may change Projects: one whose
+// scopes are not known is let try.
+func (c *Client) projectWritable() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.scopesSeen || slices.Contains(c.scopes, "project")
 }
 
 func restBase(host string) string {

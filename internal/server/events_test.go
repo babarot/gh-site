@@ -24,6 +24,8 @@ type fakeBackend struct {
 	err  error
 	// lists keeps the queries List was asked for
 	lists *[]string
+	// writes keeps the writes asked for
+	writes *[]model.Write
 }
 
 func (b fakeBackend) List(ctx context.Context, q string, limit, page int) (syncer.List, error) {
@@ -84,6 +86,36 @@ func (b fakeBackend) Issue(_ context.Context, repo string, n int) (syncer.IssueV
 
 func (b fakeBackend) OlderEvents(context.Context, string, int, string) (model.Timeline, error) {
 	return model.Timeline{Total: 70, Events: []model.Event{{ID: "IC_0", Kind: "IssueComment", Actor: "octocat", BodyHTML: "<b>first</b>"}}}, b.err
+}
+
+func (b fakeBackend) Write(ctx context.Context, repo string, n int, w model.Write) (syncer.IssueView, error) {
+	if b.writes != nil {
+		*b.writes = append(*b.writes, w)
+	}
+	switch w.Op {
+	case model.OpAddProject:
+		return syncer.IssueView{}, fmt.Errorf("write: %w", github.ErrNoProjectScope)
+	case model.OpCreate:
+		n = 99
+	}
+	v, err := b.Issue(ctx, repo, n)
+	v.Issue.Title, v.Refreshing = w.Title, false
+	v.Issue.Reactions = []model.Reaction{{Content: "HEART", Count: 1, Mine: true}}
+	return v, err
+}
+
+func (b fakeBackend) Options(_ context.Context, _, kind, q string) ([]model.Option, error) {
+	return []model.Option{{ID: "LA_1", Name: kind + q, Color: "d73a4a"}}, b.err
+}
+
+func (b fakeBackend) FindIssues(_ context.Context, repo, _ string) ([]model.Ref, error) {
+	return []model.Ref{{ID: "I_3", Repo: repo, Number: 3, Title: "Stability", State: "OPEN"}}, b.err
+}
+
+func (b fakeBackend) Source(context.Context, string) (string, error) { return "It **crashes**.", b.err }
+
+func (b fakeBackend) Markdown(_ context.Context, _, text string) (string, error) {
+	return "<p>" + text + `</p><img src="https://github.com/user-attachments/assets/5f3e" onerror="x()">`, b.err
 }
 
 func (b fakeBackend) File(_ context.Context, u string) (github.File, error) {

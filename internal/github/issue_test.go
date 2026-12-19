@@ -12,7 +12,7 @@ import (
 )
 
 // A made-up issue, in the shape GitHub answers.
-const issueJSON = `{"data":{"repository":{"issueOrPullRequest":{"__typename":"Issue","id":"I_1","number":12,"title":"Crash on start",
+const issueObj = `{"__typename":"Issue","id":"I_1","number":12,"title":"Crash on start",
 "state":"CLOSED","stateReason":"COMPLETED","createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-05T00:00:00Z",
 "repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},"bodyHTML":"<p>It crashes.</p>",
 "labels":{"nodes":[{"name":"bug","color":"d73a4a"}]},"assignees":{"nodes":[{"login":"hubot"}]},"comments":{"totalCount":1},
@@ -34,7 +34,9 @@ const issueJSON = `{"data":{"repository":{"issueOrPullRequest":{"__typename":"Is
  {"__typename":"ClosedEvent","id":"CE_1","createdAt":"2030-01-04T00:00:00Z","actor":{"login":"hubot"},"stateReason":"COMPLETED",
   "closer":{"__typename":"PullRequest","number":14,"title":"Fix the crash","state":"MERGED","repository":{"nameWithOwner":"octo-org/tool"}}},
  {"__typename":"RenamedTitleEvent","id":"RT_1","createdAt":"2030-01-04T00:00:00Z","actor":{"login":"octocat"},"previousTitle":"Crash","currentTitle":"Crash on start"}
-]}}},"rateLimit":{"cost":1,"remaining":4999,"limit":5000,"resetAt":"2030-01-01T00:00:00Z"}}}`
+]}}`
+
+const issueJSON = `{"data":{"repository":{"issueOrPullRequest":` + issueObj + `},"rateLimit":{"cost":1,"remaining":4999,"limit":5000,"resetAt":"2030-01-01T00:00:00Z"}}}`
 
 func TestIssue(t *testing.T) {
 	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {

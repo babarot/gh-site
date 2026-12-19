@@ -52,6 +52,11 @@ type Backend interface {
 	Issue(ctx context.Context, repo string, number int) (syncer.IssueView, error)
 	OlderEvents(ctx context.Context, repo string, number int, before string) (model.Timeline, error)
 	File(ctx context.Context, url string) (github.File, error)
+	Write(ctx context.Context, repo string, number int, w model.Write) (syncer.IssueView, error)
+	Options(ctx context.Context, repo, kind, q string) ([]model.Option, error)
+	FindIssues(ctx context.Context, repo, q string) ([]model.Ref, error)
+	Source(ctx context.Context, id string) (string, error)
+	Markdown(ctx context.Context, repo, text string) (string, error)
 }
 
 // Local is what only this machine keeps: the favorites and what was opened.
@@ -139,6 +144,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/opened", s.opened)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
+	mux.HandleFunc("POST /api/write", s.write)
+	mux.HandleFunc("GET /api/options", s.options)
+	mux.HandleFunc("GET /api/find", s.find)
+	mux.HandleFunc("GET /api/source", s.source)
+	mux.HandleFunc("POST /api/markdown", s.markdown)
 	mux.HandleFunc("GET "+proxyPath, s.proxy)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(s.timed(mux))
@@ -256,6 +266,11 @@ func (s *Server) session(w http.ResponseWriter, _ *http.Request) {
 // visible marks the reads of a request a page made as what the page shows.
 func visible(r *http.Request) context.Context {
 	return sched.WithPriority(r.Context(), sched.Visible)
+}
+
+// asked marks r's reads as the user's: they were asked for by a click.
+func asked(r *http.Request) context.Context {
+	return sched.WithPriority(r.Context(), sched.User)
 }
 
 func (s *Server) viewer(w http.ResponseWriter, r *http.Request) {

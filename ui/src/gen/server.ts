@@ -355,6 +355,10 @@ export interface OrderRequest {
  * IssueRef is an issue or pull request another one points to.
  */
 export interface IssueRef {
+  /**
+   * ID is GitHub's node ID, to name it in a write.
+   */
+  id?: string;
   repo: string;
   number: number /* int */;
   pr: boolean;
@@ -411,6 +415,36 @@ export interface IssueEvent {
    * Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.
    */
   reason?: string;
+  /**
+   * Reactions, CanEdit and CanDelete are a comment's: whether the viewer
+   * may edit or delete it.
+   */
+  reactions?: Reaction[];
+  canEdit?: boolean;
+  canDelete?: boolean;
+}
+/**
+ * Reaction is how many reacted to an issue or comment with Content
+ * (THUMBS_UP, THUMBS_DOWN, LAUGH, HOORAY, CONFUSED, HEART, ROCKET, EYES),
+ * and whether the viewer is one of them.
+ */
+export interface Reaction {
+  content: string;
+  count: number /* int */;
+  mine: boolean;
+}
+/**
+ * IssueCan says what the viewer may change of an issue.
+ */
+export interface IssueCan {
+  update: boolean;
+  label: boolean;
+  assign: boolean;
+  milestone: boolean;
+  type: boolean;
+  close: boolean;
+  reopen: boolean;
+  react: boolean;
 }
 /**
  * Timeline is a page of an issue's events, oldest first: GET
@@ -436,11 +470,21 @@ export interface ProjectField {
   field: string;
   value: string;
   color?: string;
+  /**
+   * FieldID is the field's; OptionID the single select option's.
+   */
+  fieldId?: string;
+  optionId?: string;
 }
 /**
  * ProjectItem is an issue's place in a Project.
  */
 export interface ProjectItem {
+  /**
+   * ItemID is the issue's item in the Project; ProjectID the Project's.
+   */
+  itemId?: string;
+  projectId?: string;
   project: string;
   number: number /* int */;
   url: string;
@@ -480,6 +524,13 @@ export interface Issue {
    * refresh -s read:project lets it.
    */
   projectsUnread: boolean;
+  /**
+   * ProjectsReadOnly is true when the token may read Projects but not
+   * change them: gh auth refresh -s project lets it.
+   */
+  projectsReadOnly: boolean;
+  reactions: Reaction[];
+  can: IssueCan;
   timeline: Timeline;
   /**
    * FetchedAt is when it was read from GitHub, in RFC 3339.
@@ -490,4 +541,96 @@ export interface Issue {
    * it was.
    */
   refreshing: boolean;
+}
+/**
+ * IssueWrite is POST /api/write: a change to the issue repo#number, or a
+ * new issue in repo. The server answers with the Issue as GitHub has it
+ * after. Op says which change, and which fields it reads:
+ *   - create: title, body, labels, assignees, milestone, type, parent (IDs);
+ *     number is not given
+ *   - title: title; body: body
+ *   - comment: body; editComment: target (the comment), body;
+ *     deleteComment: target
+ *   - labels, assignees: add and remove (IDs)
+ *   - milestone, type: target, or none to clear it
+ *   - close: reason (COMPLETED, NOT_PLANNED, DUPLICATE), duplicate (the
+ *     issue's ID), and body to comment first; reopen: body to comment first
+ *   - parent: target (the new parent), or remove holding the old one
+ *   - addSub, removeSub: target; moveSub: target and after or before
+ *   - addProject: target (the Project); setField: target (the Project),
+ *     item, field and option, or no option to clear it
+ *   - react: target (the issue or comment), content, undo to take it back
+ */
+export interface IssueWrite {
+  repo: string;
+  number?: number /* int */;
+  op: string;
+  id?: string;
+  title?: string;
+  body?: string;
+  add?: string[];
+  remove?: string[];
+  target?: string;
+  after?: string;
+  before?: string;
+  reason?: string;
+  duplicate?: string;
+  item?: string;
+  field?: string;
+  option?: string;
+  content?: string;
+  undo?: boolean;
+  labels?: string[];
+  assignees?: string[];
+  milestone?: string;
+  type?: string;
+  parent?: string;
+}
+/**
+ * Option is one of what a field of an issue may be set to. For a Project's
+ * single select field, field and fieldId name the field.
+ */
+export interface Option {
+  id: string;
+  name: string;
+  color?: string;
+  description?: string;
+  field?: string;
+  fieldId?: string;
+}
+/**
+ * Options is GET /api/options?repo=&kind=&q=: kind is labels, assignees,
+ * milestones, types, projects, or fields (of the Project q).
+ */
+export interface Options {
+  options: Option[];
+}
+/**
+ * FoundIssues is GET /api/find?repo=&q=: issues of repo by words in their
+ * title, or by number.
+ */
+export interface FoundIssues {
+  issues: IssueRef[];
+}
+/**
+ * Source is GET /api/source?id=: the Markdown of an issue's or comment's
+ * body, to edit it.
+ */
+export interface Source {
+  body: string;
+}
+/**
+ * MarkdownRequest is POST /api/markdown: text to draw as GitHub would in
+ * repo.
+ */
+export interface MarkdownRequest {
+  repo: string;
+  text: string;
+}
+/**
+ * Markdown is the answer to POST /api/markdown: the text drawn, made safe
+ * to show.
+ */
+export interface Markdown {
+  html: string;
 }

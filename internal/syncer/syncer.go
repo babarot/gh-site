@@ -29,6 +29,11 @@ type GitHub interface {
 	Issue(ctx context.Context, repo string, number int) (model.Issue, error)
 	OlderEvents(ctx context.Context, repo string, number int, before string) (model.Timeline, error)
 	File(ctx context.Context, url string) (github.File, error)
+	Write(ctx context.Context, repo string, number int, w model.Write) (model.Issue, error)
+	Options(ctx context.Context, repo, kind, q string) ([]model.Option, error)
+	FindIssues(ctx context.Context, repo, q string) ([]model.Ref, error)
+	Source(ctx context.Context, id string) (string, error)
+	Markdown(ctx context.Context, repo, text string) (string, error)
 }
 
 // Store is where the Syncer keeps what it read.
@@ -50,6 +55,7 @@ type Store interface {
 	PutContributed(repos []string, at time.Time) error
 	Issue(key string) (model.Issue, time.Time, bool, error)
 	PutIssue(is model.Issue, at time.Time) (bool, error)
+	PutItem(it model.Item) ([]string, error)
 }
 
 // Publisher tells the open pages that something changed: its kind, and
@@ -95,6 +101,11 @@ type Syncer struct {
 	flight map[string]*call
 	// reposFailed is when reading the repository list last failed.
 	reposFailed time.Time
+	// written is when each issue was last written, by key: a read begun
+	// before is older than what the write answered, and is not kept.
+	written map[string]time.Time
+	// options are the pickers' options read, by repository, kind and q.
+	options map[string]heldOptions
 }
 
 type call struct {
@@ -104,7 +115,8 @@ type call struct {
 
 // New returns a Syncer. Reads in the background end when base does.
 func New(base context.Context, gh GitHub, store Store, pub Publisher, s *sched.Scheduler, log *slog.Logger) *Syncer {
-	return &Syncer{gh: gh, store: store, pub: pub, sched: s, log: log, now: time.Now, base: base, flight: map[string]*call{}}
+	return &Syncer{gh: gh, store: store, pub: pub, sched: s, log: log, now: time.Now, base: base, flight: map[string]*call{},
+		written: map[string]time.Time{}, options: map[string]heldOptions{}}
 }
 
 // once runs f for key, unless it runs already: then it waits for that run

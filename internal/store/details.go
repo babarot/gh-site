@@ -59,3 +59,30 @@ func (s *Store) PutIssue(is model.Issue, at time.Time) (changed bool, err error)
 	}
 	return !bytes.Equal(was, body), tx.Commit()
 }
+
+// PutItem keeps what a write answered of an item that lists hold, and
+// returns the lists that hold it. An item no list holds is not kept.
+func (s *Store) PutItem(it model.Item) (lists []string, err error) {
+	res, err := s.db.Exec(`UPDATE items SET state = ?, draft = ?, title = ?, labels = ?, assignees = ?, comments = ?, updated_at = ?
+		WHERE id = ? AND updated_at <= ?`,
+		it.State, it.Draft, it.Title, jsonText(it.Labels), jsonText(it.Assignees), it.Comments, it.UpdatedAt.Unix(), it.ID, it.UpdatedAt.Unix())
+	if err != nil {
+		return nil, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT DISTINCT list FROM list_members WHERE id = ? ORDER BY list`, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l string
+		if err := rows.Scan(&l); err != nil {
+			return nil, err
+		}
+		lists = append(lists, l)
+	}
+	return lists, rows.Err()
+}

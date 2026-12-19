@@ -98,6 +98,8 @@ func Owner(repo string) string {
 
 // Ref is an issue or pull request another one points to.
 type Ref struct {
+	// ID is GitHub's node ID.
+	ID     string
 	Repo   string
 	Number int
 	PR     bool
@@ -128,21 +130,43 @@ type Issue struct {
 	Projects []ProjectItem
 	// ProjectsUnread is true when the token may not read Projects.
 	ProjectsUnread bool
-	Timeline       Timeline
+	// ProjectsReadOnly is true when the token may read Projects but not
+	// change them.
+	ProjectsReadOnly bool
+	Timeline         Timeline
+	Reactions        []Reaction
+	Can              Can
+}
+
+// Can says what the viewer may change of an issue.
+type Can struct {
+	Update, Label, Assign, Milestone, Type, Close, Reopen, React bool
+}
+
+// Reaction is how many reacted to an issue or comment with Content
+// (THUMBS_UP, HEART, ...), and whether the viewer is one of them.
+type Reaction struct {
+	Content string
+	Count   int
+	Mine    bool
 }
 
 // ProjectItem is an issue's place in a Project.
 type ProjectItem struct {
-	Project string
-	Number  int
-	URL     string
-	Fields  []FieldValue
+	// ItemID is the issue's item in the Project, ProjectID the Project's.
+	ItemID, ProjectID string
+	Project           string
+	Number            int
+	URL               string
+	Fields            []FieldValue
 }
 
 // FieldValue is the value of a Project's field. Color is set for a single
 // select's option.
 type FieldValue struct {
 	Field, Value, Color string
+	// FieldID is the field's ID; OptionID a single select's option's.
+	FieldID, OptionID string
 }
 
 // Timeline is a page of what happened to an issue, oldest first.
@@ -184,4 +208,68 @@ type Event struct {
 	WillClose bool
 	// Reason is a close's reason.
 	Reason string
+	// Reactions, CanEdit and CanDelete are a comment's.
+	Reactions          []Reaction
+	CanEdit, CanDelete bool
 }
+
+// Write is a change to an issue the user asked for. Op says which; the
+// fields it reads are named beside each Op.
+type Write struct {
+	Op string
+	// ID is the issue's node ID; Repo the repository, for OpCreate.
+	ID, Repo string
+	// Title and Body are the issue's, or a comment's body.
+	Title, Body string
+	// Add and Remove are label or assignee IDs.
+	Add, Remove []string
+	// Target is the milestone, issue type, parent, sub-issue, comment,
+	// Project or reacted-to subject's ID; empty to clear a milestone or
+	// type.
+	Target string
+	// After and Before place a sub-issue next to another.
+	After, Before string
+	// Reason is a close's (COMPLETED, NOT_PLANNED, DUPLICATE), Duplicate
+	// the issue it duplicates.
+	Reason, Duplicate string
+	// Item, Field and Option set a Project's single select field; an empty
+	// Option clears it.
+	Item, Field, Option string
+	// Content is a reaction's; Remove takes it back.
+	Content string
+	Undo    bool
+	// Labels, Assignees, Milestone, Type and Parent are a new issue's.
+	Labels, Assignees       []string
+	Milestone, Type, Parent string
+}
+
+// Option is one of what a field of an issue may be set to: a label, an
+// assignee, a milestone, an issue type, a Project, or an option of a
+// Project's single select field (Field and FieldID set).
+type Option struct {
+	ID, Name, Color, Description string
+	Field, FieldID               string
+}
+
+// The changes a Write makes.
+const (
+	OpCreate        = "create"        // Repo, Title, Body, Labels, Assignees, Milestone, Type, Parent
+	OpTitle         = "title"         // Title
+	OpBody          = "body"          // Body
+	OpComment       = "comment"       // Body
+	OpEditComment   = "editComment"   // Target, Body
+	OpDeleteComment = "deleteComment" // Target
+	OpLabels        = "labels"        // Add, Remove
+	OpAssignees     = "assignees"     // Add, Remove
+	OpMilestone     = "milestone"     // Target
+	OpType          = "type"          // Target
+	OpClose         = "close"         // Reason, Duplicate, and Body to comment first
+	OpReopen        = "reopen"        // Body to comment first
+	OpParent        = "parent"        // Target, the new parent; empty with Remove[0] the old to take it away
+	OpAddSub        = "addSub"        // Target
+	OpRemoveSub     = "removeSub"     // Target
+	OpMoveSub       = "moveSub"       // Target, After or Before
+	OpAddProject    = "addProject"    // Target
+	OpSetField      = "setField"      // Target (the Project), Item, Field, Option
+	OpReact         = "react"         // Target, Content, Undo
+)

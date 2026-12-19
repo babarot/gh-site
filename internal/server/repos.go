@@ -131,7 +131,11 @@ func (s *Server) repos(w http.ResponseWriter, r *http.Request) {
 
 // readJSON reads a request's JSON body into v, saying why when it cannot.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	return readJSONUpTo(w, r, v, maxBody)
+}
+
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, max int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, max))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		fail(w, http.StatusBadRequest, Error{Error: "the body is not what this API takes: " + err.Error()})

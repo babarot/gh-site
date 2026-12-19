@@ -6,6 +6,7 @@ import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
 import { Home } from "./Home";
 import { IssuePage } from "./IssuePage";
+import { NewIssue } from "./NewIssue";
 import { ListPage } from "./ListPage";
 import { RateLimitNotice } from "./RateLimitBadge";
 import { RepoPage } from "./RepoPage";
@@ -89,6 +90,7 @@ function Shell({ version }: { version: string }) {
               <Route path="/github.com/:owner/:name" element={<ToPulls />} />
               <Route path="/github.com/:owner/:name/pulls" element={<RepoPage tab="pulls" login={viewer.data?.login} />} />
               <Route path="/github.com/:owner/:name/issues" element={<RepoPage tab="issues" login={viewer.data?.login} />} />
+              <Route path="/github.com/:owner/:name/issues/new" element={<NewIssue />} />
               <Route path="/github.com/:owner/:name/issues/:number" element={<IssuePage />} />
               <Route path="/views/:id" element={<ListPage views={vs} login={viewer.data?.login} />} />
               <Route path="/search" element={<ListPage views={vs} login={viewer.data?.login} />} />

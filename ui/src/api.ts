@@ -5,13 +5,18 @@ import type {
   Error as APIError,
   Event,
   Favorites,
+  FoundIssues,
   Home,
   Issue,
+  IssueWrite,
+  Markdown,
+  Options,
   Repos,
   Timeline,
   RateLimit,
   SearchResult,
   Session,
+  Source,
   Statuses,
   Viewer,
   Views,
@@ -81,7 +86,16 @@ export const api = {
   issue: (repo: string, number: number) => get<Issue>(`/api/issue?${new URLSearchParams({ repo, number: String(number) })}`),
   timeline: (repo: string, number: number, before: string) =>
     get<Timeline>(`/api/timeline?${new URLSearchParams({ repo, number: String(number), before })}`),
+  write: (w: IssueWrite) => send<Issue>("POST", "/api/write", w),
+  options: (repo: string, kind: OptionKind, q = "") => get<Options>(`/api/options?${new URLSearchParams({ repo, kind, q })}`),
+  find: (repo: string, q: string) => get<FoundIssues>(`/api/find?${new URLSearchParams({ repo, q })}`),
+  source: (id: string) => get<Source>(`/api/source?${new URLSearchParams({ id })}`),
+  markdown: (repo: string, text: string) => send<Markdown>("POST", "/api/markdown", { repo, text }),
 };
+
+// OptionKind is what /api/options reads: fields are a Project's single
+// select fields, the Project's ID given as q.
+export type OptionKind = "labels" | "assignees" | "milestones" | "types" | "projects" | "fields";
 
 // subscribe calls onEvent with each event the server sends, until the
 // returned function is called. The browser connects again by itself when
