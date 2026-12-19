@@ -162,7 +162,9 @@ body {
 }
 
 .irow-icon {
-  padding-top: 2px;
+  /* the icon, 16px, centered on the title's first line, 21px high */
+  display: flex;
+  padding-top: 2.5px;
   flex: none;
 }
 
@@ -297,9 +299,11 @@ body {
 }
 
 .card-row {
+  position: relative;
   display: flex;
   gap: 8px;
-  align-items: flex-start;
+  /* one line, its title cut short: the marks are centered on it */
+  align-items: center;
   padding: 8px 14px;
   color: var(--fgColor-default);
   font-size: 13px;
@@ -313,7 +317,6 @@ body {
 
 .card-row svg {
   flex: none;
-  margin-top: 2px;
 }
 
 .card-title {
@@ -1653,12 +1656,21 @@ td.diff-empty {
 
 .irow-dot {
   position: absolute;
-  top: 6px;
+  top: 6.5px;
   left: -12px;
 }
 
+/* room for the unread dot between the checkbox and the icon */
+.irow-check + .irow-icon {
+  margin-left: 8px;
+}
+
 .card-dot {
-  margin-right: -2px;
+  /* in the row's left padding, so the icons stay in one column */
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  margin-top: -4px;
 }
 
 .card-new {
