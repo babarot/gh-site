@@ -1,5 +1,6 @@
 import { CopilotIcon, GearIcon, MarkGithubIcon, SearchIcon } from "@primer/octicons-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { RateLimit, Viewer } from "./gen/server";
 import { AboutPane } from "./About";
@@ -12,6 +13,18 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [about, setAbout] = useState(false);
+  // on a phone the search is a button, opening a field over the header
+  const [searching, setSearching] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const openSearch = () => {
+    // focused in the tap itself, or iOS does not bring up the keyboard
+    flushSync(() => setSearching(true));
+    field.current?.focus();
+  };
+  const closeSearch = () => {
+    setQ("");
+    setSearching(false);
+  };
   const scopes = ["all", "me", ...(viewer?.orgs ?? []).map((o) => `org:${o}`)];
   if (!scopes.includes(scope)) scopes.push(scope);
 
@@ -23,6 +36,7 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
     p.set("q", query);
     navigate(`/search?${p}`);
     setQ("");
+    setSearching(false);
   };
 
   return (
@@ -41,17 +55,27 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
           ))}
         </select>
       </label>
-      <form className="hsearch" role="search" onSubmit={submit}>
-        <SearchIcon className="hsearch-icon" />
-        <input
-          className="form-control input-sm"
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search issues and pull requests"
-          aria-label="Search issues and pull requests"
-        />
+      <form className={`hsearch${searching ? " hsearch-on" : ""}`} role="search" onSubmit={submit}>
+        <span className="hsearch-field">
+          <SearchIcon className="hsearch-icon" />
+          <input
+            ref={field}
+            className="form-control input-sm"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && searching && closeSearch()}
+            placeholder="Search issues and pull requests"
+            aria-label="Search issues and pull requests"
+          />
+        </span>
+        <button className="btn-invisible btn btn-sm hsearch-cancel" type="button" onClick={closeSearch}>
+          Cancel
+        </button>
       </form>
+      <button className="btn-octicon hsearch-open" type="button" aria-label="Search" aria-expanded={searching} onClick={openSearch}>
+        <SearchIcon />
+      </button>
       <span className="flex-auto" />
       <button className={`btn btn-sm hdr-ai${ai ? " selected" : ""}`} type="button" onClick={onAI} aria-pressed={ai} aria-keyshortcuts="a" aria-label="Ask AI">
         <CopilotIcon /> <span className="hdr-ai-label">Ask AI</span>

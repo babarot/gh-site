@@ -210,6 +210,27 @@ describe("App", () => {
     expect(searches().at(-1)?.searchParams.get("q")).toBe("is:open label:bug");
   });
 
+  it("opens the header's search from its button on a phone, and closes it", async () => {
+    serve(...base, search);
+    show();
+    await screen.findByText("Change 1");
+    const open = screen.getByRole("button", { name: "Search" });
+    const box = screen.getByRole("searchbox", { name: "Search issues and pull requests" });
+    fireEvent.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    expect((box as HTMLInputElement).value).toBe("");
+    // a search made closes it too
+    fireEvent.click(open);
+    fireEvent.change(box, { target: { value: "is:open" } });
+    fireEvent.submit(box.closest("form")!);
+    expect(await screen.findByRole("heading", { name: "Search" })).toBeTruthy();
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("says when the list cannot be read", async () => {
     serve(...base, route("/api/search", { error: "search: the query is not valid" }, 502));
     show();

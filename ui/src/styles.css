@@ -54,6 +54,17 @@ body {
   padding-left: 28px;
 }
 
+.hsearch-field {
+  position: relative;
+  display: block;
+  flex: 1;
+}
+
+.hsearch-cancel,
+.hsearch-open {
+  display: none;
+}
+
 .hsearch-icon {
   position: absolute;
   left: 8px;
@@ -1502,9 +1513,30 @@ td.diff-empty {
     gap: 10px 8px;
   }
 
+  /* the search is a button; tapped, its field covers the header's row */
   .hsearch {
-    order: 10;
-    width: 100%;
+    display: none;
+  }
+
+  .hsearch.hsearch-on {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: auto;
+    padding: 0 12px;
+    background: var(--bgColor-inset);
+  }
+
+  .hsearch-on .hsearch-cancel {
+    display: inline-flex;
+  }
+
+  .hsearch-open {
+    display: inline-flex;
+    order: 4;
   }
 
   .hdr .login {
