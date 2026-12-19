@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,5 +182,34 @@ func TestCommits(t *testing.T) {
 	}
 	if r := parse(t, g.bodies[0]); r.Variables["last"] != float64(MaxCommits) || !strings.Contains(r.Query, "rateLimit") {
 		t.Errorf("%v", r.Variables)
+	}
+}
+
+func TestViewed(t *testing.T) {
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, body string) {
+		switch {
+		case strings.Contains(body, "mutation"):
+			_, _ = io.WriteString(w, `{"data":{"m":{"clientMutationId":null}}}`)
+		case !strings.Contains(body, `"c1"`):
+			_, _ = io.WriteString(w, `{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},
+"nodes":[{"path":"a.go","viewerViewedState":"VIEWED"},{"path":"b.go","viewerViewedState":"DISMISSED"}]}}}}}`)
+		default:
+			_, _ = io.WriteString(w, `{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false},
+"nodes":[{"path":"c.go","viewerViewedState":"VIEWED"},{"path":"d.go","viewerViewedState":"UNVIEWED"}]}}}}}`)
+		}
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	paths, err := c.Viewed(context.Background(), "octo-org/tool", 7)
+	if err != nil || !slices.Equal(paths, []string{"a.go", "c.go"}) {
+		t.Fatalf("%v %v", paths, err)
+	}
+	if r := parse(t, g.bodies[1]); r.Variables["after"] != "c1" {
+		t.Errorf("second page after %v", r.Variables["after"])
+	}
+	if err := c.SetViewed(context.Background(), "PR_1", "a.go", false); err != nil {
+		t.Fatal(err)
+	}
+	if r := parse(t, g.bodies[2]); !strings.Contains(r.Query, "unmarkFileAsViewed") || r.Variables["path"] != "a.go" {
+		t.Errorf("%s %v", r.Query, r.Variables)
 	}
 }

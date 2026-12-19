@@ -561,3 +561,78 @@ func (c *Client) Commits(ctx context.Context, repo string, number int) (model.Co
 	}
 	return out, nil
 }
+
+// maxViewedPages is how many pages of a pull request's files are read for
+// which the viewer has viewed: GitHub gives 100 a page.
+const maxViewedPages = 10
+
+const viewedQuery = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      files(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { path viewerViewedState } }
+    }
+  }
+  ` + rateLimitField + `
+}`
+
+// Viewed returns the paths of a pull request's files the viewer marked as
+// viewed, and not changed since.
+func (c *Client) Viewed(ctx context.Context, repo string, number int) ([]string, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return nil, fmt.Errorf("viewed: %q is not owner/name", repo)
+	}
+	out := []string{}
+	var after any
+	for range maxViewedPages {
+		var resp struct {
+			Repository *struct {
+				PullRequest *struct {
+					Files *struct {
+						PageInfo struct {
+							HasNextPage bool
+							EndCursor   string
+						}
+						Nodes []struct{ Path, ViewerViewedState string }
+					}
+				}
+			}
+		}
+		vars := map[string]any{"owner": owner, "name": name, "number": number, "after": after}
+		if err := c.query(ctx, viewedQuery, vars, &resp); err != nil {
+			return nil, fmt.Errorf("viewed files of %s#%d: %w", repo, number, err)
+		}
+		if resp.Repository == nil || resp.Repository.PullRequest == nil {
+			return nil, fmt.Errorf("viewed files of %s#%d: %w", repo, number, ErrNotFound)
+		}
+		f := resp.Repository.PullRequest.Files
+		if f == nil {
+			break
+		}
+		for _, n := range f.Nodes {
+			if n.ViewerViewedState == "VIEWED" {
+				out = append(out, n.Path)
+			}
+		}
+		if !f.PageInfo.HasNextPage {
+			break
+		}
+		after = f.PageInfo.EndCursor
+	}
+	return out, nil
+}
+
+// SetViewed marks the file at path of the pull request id as viewed by the
+// viewer, or not.
+func (c *Client) SetViewed(ctx context.Context, id, path string, viewed bool) error {
+	f := "unmarkFileAsViewed"
+	if viewed {
+		f = "markFileAsViewed"
+	}
+	q := `mutation($id: ID!, $path: String!) { ` + f + `(input: {pullRequestId: $id, path: $path}) ` + done + ` }`
+	var resp map[string]json.RawMessage
+	if err := c.mutate(ctx, q, map[string]any{"id": id, "path": path}, &resp); err != nil {
+		return fmt.Errorf("%s: %w", f, err)
+	}
+	return nil
+}

@@ -117,6 +117,14 @@ func (g *fakeGitHub) Commits(context.Context, string, int) (model.Commits, error
 	return model.Commits{}, errors.New("not in the fake")
 }
 
+func (g *fakeGitHub) Viewed(context.Context, string, int) ([]string, error) {
+	return nil, errors.New("not in the fake")
+}
+
+func (g *fakeGitHub) SetViewed(context.Context, string, string, bool) error {
+	return errors.New("not in the fake")
+}
+
 func (g *fakeGitHub) Diff(context.Context, string, string, string) ([]diff.File, error) {
 	return nil, errors.New("not in the fake")
 }

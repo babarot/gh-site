@@ -111,3 +111,23 @@ func TestCommits(t *testing.T) {
 		t.Errorf("a head not a commit: %d", w.Code)
 	}
 }
+
+func TestViewed(t *testing.T) {
+	s := newServer(nil)
+	s.Backend = fakeBackend{}
+	w := s.do(t, req{target: "/api/viewed?repo=octo-org/tool&number=7", cookie: testToken})
+	var v Viewed
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code != 200 || len(v.Paths) != 1 || v.Paths[0] != "main.go" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	for body, code := range map[string]int{
+		`{"repo":"octo-org/tool","number":7,"id":"PR_1","path":"main.go","viewed":true}`:    http.StatusNoContent,
+		`{"repo":"octo-org/tool","number":7,"id":"PR_1","path":"refused.go","viewed":true}`: http.StatusBadGateway,
+		`{"repo":"octo-org/tool","number":7,"id":"PR_1","path":""}`:                         http.StatusBadRequest,
+		`{"repo":"octo-org/tool","number":7,"id":"a b","path":"main.go"}`:                   http.StatusBadRequest,
+	} {
+		if w := s.do(t, req{method: http.MethodPost, target: "/api/viewed", body: body, origin: origin, cookie: testToken}); w.Code != code {
+			t.Errorf("%s: %d, want %d", body, w.Code, code)
+		}
+	}
+}

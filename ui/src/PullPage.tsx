@@ -198,7 +198,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                 {busy > 0 && " · saving…"}
               </span>
               <span className="flex-auto" />
-              {open && <ReviewButton p={p} head={tab === "files" ? diffHead : p.headOid} pending={threads?.pending} />}
+              {open && tab !== "files" && <ReviewButton p={p} head={p.headOid} pending={threads?.pending} />}
               <button className="btn btn-sm" type="button" onClick={copy}>
                 <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
               </button>
@@ -258,7 +258,16 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
           )}
           {tab === "commits" && <CommitList p={p} />}
           {tab === "checks" && <ChecksList p={p} />}
-          {tab === "files" && <DiffView p={p} threads={threads?.threads} pending={threads?.pending} head={diffHead} onHead={setDiffHead} />}
+          {tab === "files" && (
+            <DiffView
+              p={p}
+              threads={threads?.threads}
+              pending={threads?.pending}
+              head={diffHead}
+              onHead={setDiffHead}
+              review={open && <ReviewButton p={p} head={diffHead} pending={threads?.pending} />}
+            />
+          )}
         </article>
     </PendingContext.Provider>
     </WritesContext.Provider>
@@ -304,7 +313,8 @@ function ReviewButton({ p, head, pending }: { p: Pull; head: string; pending?: P
           setOpen((o) => !o);
         }}
       >
-        Review changes{pending ? ` (${pending.comments})` : ""} <TriangleDownIcon />
+        Review<span className="review-more"> changes</span>
+        {pending ? ` (${pending.comments})` : ""} <TriangleDownIcon />
       </button>
       {open && (
         <Popover title="Finish your review" onClose={() => setOpen(false)}>

@@ -41,6 +41,8 @@ type GitHub interface {
 	Head(ctx context.Context, repo string, number int) (string, error)
 	Threads(ctx context.Context, repo string, number int) (model.ReviewThreads, error)
 	Commits(ctx context.Context, repo string, number int) (model.Commits, error)
+	Viewed(ctx context.Context, repo string, number int) ([]string, error)
+	SetViewed(ctx context.Context, id, path string, viewed bool) error
 	Diff(ctx context.Context, repo, base, head string) ([]diff.File, error)
 }
 

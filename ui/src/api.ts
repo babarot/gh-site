@@ -41,6 +41,8 @@ import type {
   TrustedRepos,
   Turn,
   TurnDelta,
+  Viewed,
+  ViewedWrite,
   Viewer,
   Views,
 } from "./gen/server";
@@ -121,6 +123,8 @@ export const api = {
   pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
   commits: (repo: string, number: number, head: string) =>
     get<Commits>(`/api/commits?${new URLSearchParams({ repo, number: String(number), head })}`),
+  viewed: (repo: string, number: number) => get<Viewed>(`/api/viewed?${new URLSearchParams({ repo, number: String(number) })}`),
+  setViewed: (w: ViewedWrite) => send<void>("POST", "/api/viewed", w),
   threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
   diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
   inbox: () => get<Inbox>("/api/inbox"),

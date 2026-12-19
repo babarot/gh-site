@@ -1,5 +1,15 @@
-import { ChevronDownIcon, ChevronRightIcon, FileDiffIcon, SyncIcon, XIcon } from "@primer/octicons-react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CommentIcon,
+  CopyIcon,
+  FileDirectoryIcon,
+  FileIcon,
+  SyncIcon,
+  XIcon,
+} from "@primer/octicons-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { dropDraft, useDraft } from "./drafts";
@@ -57,7 +67,16 @@ function readView(): View {
 // pull request is pushed to, until onHead is given the new one.
 // readOnly shows the diff only, as a list's preview does: no line is
 // commented on there, and the pending review is the pull request page's.
-export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: PendingReview; head: string; onHead: (head: string) => void; readOnly?: boolean }) {
+export function DiffView(props: {
+  p: Pull;
+  threads?: Thread[];
+  pending?: PendingReview;
+  head: string;
+  onHead: (head: string) => void;
+  readOnly?: boolean;
+  // review is the button to review the changes, at the end of the toolbar
+  review?: React.ReactNode;
+}) {
   const { p, threads, head, onHead: setHead, readOnly } = props;
   const pending = readOnly ? undefined : props.pending;
   const it = p.item;
@@ -94,6 +113,11 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
   // threads are on the lines of the pull request's head as read: shown on
   // this diff only when it is that head's
   const onLines = head === p.headOid ? (threads ?? []) : [];
+  // GitHub keeps what is viewed for the head: on an older diff it says
+  // nothing of the lines shown, and a mark there would be of lines not seen
+  const viewed = useViewed(p, !readOnly && head === p.headOid);
+  const files = diff.data && !diff.data.tooLarge ? diff.data.files : null;
+  const seen = files && viewed.paths ? files.filter((f) => viewed.paths!.has(f.path)).length : 0;
   return (
     <ReviewContext.Provider value={review}>
       <div className="diff">
@@ -130,15 +154,38 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
             </button>
           </div>
         )}
+        {viewed.error && (
+          <div className="flash flash-error mb-3" role="alert">
+            {viewed.error}
+          </div>
+        )}
         <div className="diff-bar">
-          <span className="f6 flex-auto">
-            {diff.data && !diff.data.tooLarge && (
+          {files && (
+            <select
+              className="form-select diff-jump"
+              aria-label="Jump to a file"
+              value=""
+              onChange={(e) => document.getElementById(`diff-${e.target.value}`)?.scrollIntoView()}
+            >
+              <option value="" disabled>
+                {files.length} {files.length === 1 ? "file" : "files"}
+              </option>
+              {files.map((f, i) => (
+                <option key={i} value={i}>
+                  {viewed.paths?.has(f.path) ? "✓ " : ""}
+                  {f.path}
+                </option>
+              ))}
+            </select>
+          )}
+          <span className="f6 flex-auto diff-at">
+            {files && (
               <>
-                {diff.data.files.length} {diff.data.files.length === 1 ? "file" : "files"} at <code>{head.slice(0, 7)}</code>
+                {files.length} {files.length === 1 ? "file" : "files"} at <code>{head.slice(0, 7)}</code>
               </>
             )}
           </span>
-          <div className="BtnGroup" role="group" aria-label="Diff view">
+          <div className="BtnGroup diff-views" role="group" aria-label="Diff view">
             <button type="button" className="btn btn-sm BtnGroup-item" aria-pressed={view === "unified"} onClick={() => choose("unified")}>
               Unified
             </button>
@@ -146,6 +193,15 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
               Split
             </button>
           </div>
+          {files && viewed.paths && (
+            <span className="diff-progress f6 color-fg-muted">
+              {seen} / {files.length} viewed
+              <span className="diff-progress-bar" aria-hidden="true">
+                <i style={{ width: `${files.length ? Math.round((100 * seen) / files.length) : 0}%` }} />
+              </span>
+            </span>
+          )}
+          {props.review}
         </div>
         {diff.isPending && <p className="color-fg-muted">Loading the diff…</p>}
         {diff.isError && (
@@ -158,23 +214,27 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
             GitHub does not give a diff this large. <a href={`${githubURL(it)}/files`}>See the files on GitHub</a>
           </div>
         )}
-        {diff.data && !diff.data.tooLarge && (
-          <>
-            <FileList files={diff.data.files} />
-            {diff.data.files.map((f, i) => (
-              <FileDiff
-                key={`${head}-${i}`}
-                repo={it.repo}
-                number={it.number}
-                base={diff.data.base}
-                head={head}
-                index={i}
-                file={f}
-                view={view}
-                threads={onLines.filter((t) => t.path === f.path && !t.outdated && (t.line ?? 0) > 0)}
-              />
-            ))}
-          </>
+        {files && diff.data && (
+          <div className="diff-grid">
+            <FileTree files={files} viewed={viewed.paths} />
+            <div className="diff-files">
+              {files.map((f, i) => (
+                <FileDiff
+                  key={`${head}-${i}`}
+                  repo={it.repo}
+                  number={it.number}
+                  base={diff.data.base}
+                  head={head}
+                  index={i}
+                  file={f}
+                  view={view}
+                  threads={onLines.filter((t) => t.path === f.path && !t.outdated && (t.line ?? 0) > 0)}
+                  viewed={viewed.paths ? viewed.paths.has(f.path) : undefined}
+                  onViewed={(v) => viewed.set(f.path, v)}
+                />
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </ReviewContext.Provider>
@@ -189,27 +249,60 @@ const statusMark: Record<string, [string, string]> = {
   copied: ["C", "color-fg-accent"],
 };
 
-function FileList({ files }: { files: DiffFile[] }) {
+// useViewed is the paths of the pull request's files the viewer marked as
+// viewed on GitHub, and how to mark one; paths is undefined until read, or
+// when not asked for.
+function useViewed(p: Pull, enabled: boolean) {
+  const it = p.item;
+  const qc = useQueryClient();
+  // read again when the head moves: GitHub drops the mark of a file changed
+  const key = ["viewed", `${it.repo}#${it.number}`, p.headOid];
+  const q = useQuery({ queryKey: key, queryFn: () => api.viewed(it.repo, it.number), enabled, staleTime: 60_000 });
+  const [error, setError] = useState<string | null>(null);
+  const paths = useMemo(() => (q.data ? new Set(q.data.paths) : undefined), [q.data]);
+  const set = (path: string, viewed: boolean) => {
+    const before = qc.getQueryData<{ paths: string[] }>(key);
+    const now = (before?.paths ?? []).filter((x) => x !== path);
+    qc.setQueryData(key, { paths: viewed ? [...now, path] : now });
+    setError(null);
+    api.setViewed({ repo: it.repo, number: it.number, id: it.id, path, viewed }).catch((e: Error) => {
+      qc.setQueryData(key, before);
+      setError(`Could not mark ${path} as ${viewed ? "viewed" : "not viewed"}: ${e.message}`);
+    });
+  };
+  return { paths: enabled ? paths : undefined, set, error };
+}
+
+// FileTree is the changed files by directory, beside the diff on a wide
+// screen.
+function FileTree({ files, viewed }: { files: DiffFile[]; viewed?: Set<string> }) {
+  const dirs = new Map<string, [number, string, DiffFile][]>();
+  files.forEach((f, i) => {
+    const at = f.path.lastIndexOf("/");
+    const dir = at < 0 ? "/" : f.path.slice(0, at);
+    dirs.set(dir, [...(dirs.get(dir) ?? []), [i, f.path.slice(at + 1), f]]);
+  });
   return (
-    <details className="diff-files">
-      <summary className="f6">
-        <FileDiffIcon size={14} /> Files
-      </summary>
-      <ul>
-        {files.map((f, i) => {
-          const [mark, cls] = statusMark[f.status] ?? ["M", ""];
-          return (
-            <li key={i}>
-              <span className={`text-mono ${cls}`}>{mark}</span>{" "}
-              <a href={`#diff-${i}`} className="Link--primary">
-                {f.path}
-              </a>{" "}
-              <span className="color-fg-success">+{f.additions}</span> <span className="color-fg-danger">−{f.deletions}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+    <nav className="diff-tree" aria-label="Files">
+      {[...dirs].map(([dir, fs]) => (
+        <Fragment key={dir}>
+          <div className="diff-tree-dir">
+            <FileDirectoryIcon size={14} /> <span className="diff-tree-name">{dir}</span>
+          </div>
+          {fs.map(([i, name, f]) => {
+            const done = viewed?.has(f.path);
+            const [mark, cls] = statusMark[f.status] ?? ["M", ""];
+            return (
+              <a key={i} href={`#diff-${i}`} className={`diff-tree-file${done ? " is-viewed" : ""}`} title={f.path}>
+                {done ? <CheckIcon size={14} className="color-fg-success" /> : <FileIcon size={14} />}
+                <span className="diff-tree-name">{name}</span>
+                <span className={`text-mono f6 ${cls}`}>{mark}</span>
+              </a>
+            );
+          })}
+        </Fragment>
+      ))}
+    </nav>
   );
 }
 
@@ -228,10 +321,35 @@ function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, near];
 }
 
-function FileDiff(props: { repo: string; number: number; base: string; head: string; index: number; file: DiffFile; view: View; threads: Thread[] }) {
-  const { repo, number, base, head, index, file, view, threads } = props;
+function FileDiff(props: {
+  repo: string;
+  number: number;
+  base: string;
+  head: string;
+  index: number;
+  file: DiffFile;
+  view: View;
+  threads: Thread[];
+  // viewed is whether the viewer marked the file as viewed; undefined when
+  // not known
+  viewed?: boolean;
+  onViewed: (viewed: boolean) => void;
+}) {
+  const { repo, number, base, head, index, file, view, threads, viewed, onViewed } = props;
   const large = file.lines > largeFile;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!viewed);
+  const [copied, setCopied] = useState(false);
+  // a file marked viewed on GitHub folds once that is known
+  const [known, setKnown] = useState(viewed !== undefined);
+  if (!known && viewed !== undefined) {
+    setKnown(true);
+    if (viewed) setOpen(false);
+  }
+  const copy = () =>
+    void navigator.clipboard?.writeText(file.path).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   const [asked, setAsked] = useState(!large);
   const [ref, near] = useNear<HTMLDivElement>();
   const readable = !file.binary && file.lines > 0;
@@ -245,20 +363,43 @@ function FileDiff(props: { repo: string; number: number; base: string; head: str
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
     <div className="diff-file" id={`diff-${index}`} ref={ref}>
-      <button type="button" className="diff-file-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Chevron size={16} />
-        <span className="diff-path text-mono">
-          {file.oldPath && (
-            <>
-              <span className="color-fg-muted">{file.oldPath}</span> →{" "}
-            </>
-          )}
-          {file.path}
-        </span>
+      <div className="diff-file-head">
+        <button type="button" className="diff-file-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <Chevron size={16} />
+          <span className="diff-path text-mono">
+            {file.oldPath && (
+              <>
+                <span className="color-fg-muted">{file.oldPath}</span> →{" "}
+              </>
+            )}
+            {file.path}
+          </span>
+        </button>
+        <button type="button" className="btn-octicon" aria-label={`Copy ${file.path}`} onClick={copy}>
+          {copied ? <CheckIcon size={14} className="color-fg-success" /> : <CopyIcon size={14} />}
+        </button>
+        {threads.length > 0 && (
+          <span className="f6 color-fg-muted diff-count" aria-label={`${threads.length} ${threads.length === 1 ? "thread" : "threads"}`}>
+            <CommentIcon size={14} /> {threads.length}
+          </span>
+        )}
         <span className="f6 diff-count">
           <span className="color-fg-success">+{file.additions}</span> <span className="color-fg-danger">−{file.deletions}</span>
         </span>
-      </button>
+        {viewed !== undefined && (
+          <label className={`diff-viewed f6${viewed ? " is-viewed" : ""}`}>
+            <input
+              type="checkbox"
+              checked={viewed}
+              onChange={(e) => {
+                onViewed(e.target.checked);
+                setOpen(!e.target.checked);
+              }}
+            />{" "}
+            Viewed
+          </label>
+        )}
+      </div>
       {open && (
         <div className="diff-file-body">
           {file.binary && <p className="diff-note">Binary file not shown.</p>}

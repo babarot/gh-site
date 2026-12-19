@@ -315,6 +315,17 @@ func (b fakeBackend) Pull(_ context.Context, repo string, n int) (syncer.PullVie
 	return syncer.PullView{Pull: p, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}, nil
 }
 
+func (b fakeBackend) Viewed(context.Context, string, int) ([]string, error) {
+	return []string{"main.go"}, nil
+}
+
+func (b fakeBackend) SetViewed(_ context.Context, _, path string, _ bool) error {
+	if path == "refused.go" {
+		return errors.New("refused")
+	}
+	return nil
+}
+
 func (b fakeBackend) Commits(_ context.Context, _ string, _ int, head string) (model.Commits, error) {
 	return model.Commits{Commits: []model.Commit{{OID: head, Headline: "Add a timeout", Author: "octocat", Checks: "SUCCESS"}}, Total: 3}, nil
 }

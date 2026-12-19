@@ -110,6 +110,44 @@ func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// viewed is GET /api/viewed?repo=&number=.
+func (s *Server) viewed(w http.ResponseWriter, r *http.Request) {
+	repo, n, ok := issueParams(w, r)
+	if !ok {
+		return
+	}
+	paths, err := s.Backend.Viewed(visible(r), repo, n)
+	if err != nil {
+		fail(w, notFoundOr(err), Error{Error: err.Error()})
+		return
+	}
+	writeJSON(w, Viewed{Paths: paths})
+}
+
+// maxPath is the longest path a file is marked by.
+const maxPath = 4096
+
+// setViewed is POST /api/viewed: it answers 204 when GitHub took it.
+func (s *Server) setViewed(w http.ResponseWriter, r *http.Request) {
+	var in ViewedWrite
+	if !readJSONUpTo(w, r, &in, maxWrite) {
+		return
+	}
+	switch {
+	case !repoName.MatchString(in.Repo) || in.Number < 1 || !nodeID.MatchString(in.ID):
+		fail(w, http.StatusBadRequest, Error{Error: "repo, number and id name the pull request"})
+		return
+	case in.Path == "" || len(in.Path) > maxPath:
+		fail(w, http.StatusBadRequest, Error{Error: "path names a file"})
+		return
+	}
+	if err := s.Backend.SetViewed(asked(r), in.ID, in.Path, in.Viewed); err != nil {
+		fail(w, writeStatus(err), Error{Error: err.Error()})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // diffParams reads ?repo=&number=&head=, where head may be left out for
 // the pull request's own.
 func diffParams(w http.ResponseWriter, r *http.Request) (string, int, string, bool) {

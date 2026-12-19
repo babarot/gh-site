@@ -1471,3 +1471,21 @@ export interface Commits {
   commits: Commit[];
   total: number /* int */;
 }
+/**
+ * Viewed are the paths of a pull request's files the viewer marked as
+ * viewed.
+ */
+export interface Viewed {
+  paths: string[];
+}
+/**
+ * ViewedWrite marks the file at Path of the pull request ID (Repo#Number)
+ * as viewed, or with Viewed false not.
+ */
+export interface ViewedWrite {
+  repo: string;
+  number: number /* int */;
+  id: string;
+  path: string;
+  viewed: boolean;
+}

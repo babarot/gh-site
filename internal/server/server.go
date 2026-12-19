@@ -62,6 +62,8 @@ type Backend interface {
 	Pull(ctx context.Context, repo string, number int) (syncer.PullView, error)
 	Threads(ctx context.Context, repo string, number int) (syncer.ThreadsView, error)
 	Commits(ctx context.Context, repo string, number int, head string) (model.Commits, error)
+	Viewed(ctx context.Context, repo string, number int) ([]string, error)
+	SetViewed(ctx context.Context, id, path string, viewed bool) error
 	Diff(ctx context.Context, repo string, number int, head string) (model.Diff, error)
 	DiffFile(ctx context.Context, repo string, number int, base, head string, i int) (model.DiffFile, error)
 }
@@ -195,6 +197,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/pull", s.pull)
 	mux.HandleFunc("GET /api/threads", s.threads)
 	mux.HandleFunc("GET /api/commits", s.commits)
+	mux.HandleFunc("GET /api/viewed", s.viewed)
+	mux.HandleFunc("POST /api/viewed", s.setViewed)
 	mux.HandleFunc("GET /api/diff", s.diff)
 	mux.HandleFunc("GET /api/diff/file", s.diffFile)
 	mux.HandleFunc("POST /api/write", s.write)

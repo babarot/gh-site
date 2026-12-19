@@ -461,3 +461,19 @@ func lastOID(c model.Commits) string {
 	}
 	return c.Commits[len(c.Commits)-1].OID
 }
+
+// Viewed returns the paths of a pull request's files the viewer marked as
+// viewed. They are read each time: the page holds them while it is open.
+func (s *Syncer) Viewed(ctx context.Context, repo string, number int) ([]string, error) {
+	return s.gh.Viewed(ctx, repo, number)
+}
+
+// SetViewed marks the file at path of the pull request id as viewed, or
+// not.
+func (s *Syncer) SetViewed(ctx context.Context, id, path string, viewed bool) error {
+	err := s.gh.SetViewed(ctx, id, path, viewed)
+	if err != nil {
+		s.log.Warn("mark a file viewed", logging.KeyErr, err.Error())
+	}
+	return err
+}

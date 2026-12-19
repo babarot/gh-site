@@ -953,16 +953,41 @@ describe("a pull request", () => {
     expect(localStorage.getItem("gh-site:diff-view")).toBe("split");
   });
 
+  it("marks files viewed on GitHub, folds them and counts them", async () => {
+    serve(
+      ...base,
+      route("/api/pull", pull()),
+      threads,
+      diff,
+      file,
+      route("/api/viewed", { paths: ["logo.png"] }),
+      (u, init) => (u.pathname === "/api/viewed" && init?.method === "POST" ? [204, undefined] : undefined),
+    );
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText("1 / 3 viewed")).toBeTruthy();
+    // viewed: folded
+    expect(screen.queryByText("Binary file not shown.")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Files" }).textContent).toContain("main.go");
+    expect(screen.getByRole("button", { name: /Review changes/ })).toBeTruthy();
+    const main = screen.getAllByRole("checkbox", { name: "Viewed" })[0];
+    fireEvent.click(main);
+    expect(await screen.findByText("2 / 3 viewed")).toBeTruthy();
+    await vi.waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "/api/viewed", body: { path: "main.go", viewed: true, id: "PR_7" } }));
+  });
+
   it("keeps the diff of the head it was read at when a push comes in", async () => {
     let head = A;
-    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file);
+    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file, route("/api/viewed", { paths: [] }));
     show("/github.com/octo-org/tool/pull/7/files");
     expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    expect((await screen.findAllByRole("checkbox", { name: "Viewed" })).length).toBe(3);
     head = B;
     await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#7" }));
     expect(await screen.findByText("New commits were pushed", { exact: false })).toBeTruthy();
     expect(screen.getByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
     expect(asked("/api/diff").every((u) => u.searchParams.get("head") === A)).toBe(true);
+    // what is viewed is of the new head: not offered on the old diff
+    expect(screen.queryByRole("checkbox", { name: "Viewed" })).toBeNull();
     // the comments are on the new head's lines: not on the old diff
     expect(screen.queryByText("Why wait?")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Show the new diff/ }));

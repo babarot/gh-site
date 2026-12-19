@@ -1112,3 +1112,19 @@ type Commits struct {
 	Commits []Commit `json:"commits"`
 	Total   int      `json:"total"`
 }
+
+// Viewed are the paths of a pull request's files the viewer marked as
+// viewed.
+type Viewed struct {
+	Paths []string `json:"paths"`
+}
+
+// ViewedWrite marks the file at Path of the pull request ID (Repo#Number)
+// as viewed, or with Viewed false not.
+type ViewedWrite struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	ID     string `json:"id"`
+	Path   string `json:"path"`
+	Viewed bool   `json:"viewed"`
+}
