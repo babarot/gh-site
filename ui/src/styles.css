@@ -6,6 +6,14 @@ html {
   overflow-y: scroll;
 }
 
+/* nothing on a page is wider than the screen; what is (a diff, a table,
+   code) scrolls inside its own box. Clipped, the page cannot be dragged
+   sideways on a phone; clip, unlike hidden, keeps sticky bars working */
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
   background: var(--bgColor-default);
@@ -2651,8 +2659,14 @@ td.diff-empty {
 /* with a finger the item fills the width, and its buttons are in a bar
    fixed at the bottom, past the home indicator */
 .step-touch {
-  margin: 0 -16px;
+  margin: 0 -24px;
   padding-bottom: 96px;
+}
+
+@media (max-width: 767px) {
+  .step-touch {
+    margin: 0 -12px;
+  }
 }
 
 .step-touch .step-preview {
