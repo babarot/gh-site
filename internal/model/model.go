@@ -56,6 +56,39 @@ type Item struct {
 	UpdatedAt time.Time
 }
 
+// Notification is a GitHub notification: a thread of the user's inbox.
+type Notification struct {
+	// ID is the thread's.
+	ID     string
+	Reason string
+	Unread bool
+	// UpdatedAt is when the thread last had something new.
+	UpdatedAt time.Time
+	// Repo is owner/name.
+	Repo string
+	// Kind is the subject's: Issue, PullRequest, Release, Discussion,
+	// CheckSuite, Commit and others.
+	Kind string
+	// Number is the issue's or pull request's; 0 for other subjects.
+	Number int
+	Title  string
+	// State is the issue's or pull request's (OPEN, CLOSED, MERGED), when
+	// read; empty for other subjects.
+	State string
+	// StateAt is the UpdatedAt the State was read for.
+	StateAt time.Time
+}
+
+// Inbox is the user's notifications, newest first, as read from GitHub.
+type Inbox struct {
+	Notifications []Notification
+	// ETag is GitHub's for the first page, sent back to be told 304 when
+	// nothing changed.
+	ETag string
+	// More is set when GitHub has more than Notifications holds.
+	More bool
+}
+
 // Label is a label on an item. Color is six hex digits, without #.
 type Label struct {
 	Name  string

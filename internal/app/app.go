@@ -18,6 +18,7 @@ import (
 
 	"github.com/babarot/gh-site/internal/config"
 	"github.com/babarot/gh-site/internal/github"
+	"github.com/babarot/gh-site/internal/inbox"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/sched"
 	"github.com/babarot/gh-site/internal/server"
@@ -287,6 +288,9 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		Local:     local, HomeItems: cfg.HomeItems, GitHubHost: gh.Host(),
 	}
 	sy := syncer.New(ctx, gh, cache, s, sc, log)
+	in := inbox.New(gh, cache, s, log)
+	s.Inbox, s.ReadOnOpen = in, cfg.ReadOnOpen
+	go in.Run(ctx)
 	sy.SearchOnly = cfg.SearchOnly
 	s.Backend = sy
 	for _, v := range cfg.Views {

@@ -30,6 +30,7 @@ import { useDraft } from "./drafts";
 import { Editor } from "./Editor";
 import type { Check, IssueEvent, Option, PendingReview, Pull, PullWrite, Thread, Threads } from "./gen/server";
 import { type Change, Comment, CommentBox, EventRow, SideSection, Title, useSending, useWrites, WritesContext } from "./IssuePage";
+import { useReadOnOpen } from "./unread";
 import { githubURL, LabelChip } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { Markdown } from "./Markdown";
@@ -52,6 +53,7 @@ export function PullPage({ tab }: { tab: PullTab }) {
   const repo = `${owner}/${name}`;
   const n = Number(number);
   const ok = Number.isInteger(n) && n > 0;
+  useReadOnOpen(repo, n);
   const pull = useQuery({
     queryKey: pullKey(repo, n),
     queryFn: () => api.pull(repo, n),

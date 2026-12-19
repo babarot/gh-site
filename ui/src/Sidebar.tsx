@@ -1,8 +1,9 @@
-import { FilterIcon, GitPullRequestIcon, HomeIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
+import { FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
 import { NavLink, useSearchParams } from "react-router";
 import { useFavorites } from "./favorites";
 import type { View } from "./gen/server";
 import { repoPath } from "./Home";
+import { useUnread } from "./unread";
 import { inScope, useScope } from "./scope";
 
 const sections: { id: string; title: string; short: string; Icon: typeof FilterIcon }[] = [
@@ -19,6 +20,9 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
   const [params] = useSearchParams();
   const [scope] = useScope();
   const favs = useFavorites().list.filter((r) => inScope(r, scope, login));
+  const unread = useUnread();
+  // the unread in the scope shown
+  const inbox = [...unread.repos].reduce((n, [r, c]) => n + (inScope(r, scope, login) ? c : 0), 0);
   const urlScope = params.get("scope");
   const suffix = urlScope ? `?${new URLSearchParams({ scope: urlScope })}` : "";
   return (
@@ -26,6 +30,14 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
       <div className="side-sec">
         <NavLink to={`/${suffix}`} end className={cls}>
           <HomeIcon size={14} className="nv-icon" /> Home
+        </NavLink>
+        <NavLink to={`/inbox${suffix}`} end className={cls}>
+          <InboxIcon size={14} className="nv-icon" /> Inbox
+          {inbox > 0 && (
+            <span className="Counter ml-1" aria-label={`${inbox} unread`}>
+              {inbox}
+            </span>
+          )}
         </NavLink>
         <NavLink to={`/repos${suffix}`} end className={cls}>
           <RepoIcon size={14} className="nv-icon" /> Repositories

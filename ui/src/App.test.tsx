@@ -288,6 +288,25 @@ describe("Home", () => {
     await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "DELETE", path: "/api/favorites?repo=octocat%2Fhello", body: undefined }));
   });
 
+  it("says how many are new on a card, and marks them read", async () => {
+    let unread = true;
+    const inbox: Handler = (u, init) => {
+      if (u.pathname !== "/api/inbox") return undefined;
+      if (init?.method === "POST") unread = false;
+      const n = { id: "9", reason: "mention", unread, updatedAt: "2030-01-02T00:00:00Z", repo: "octo-org/tool", kind: "PullRequest", number: 2, title: "x" };
+      return [200, { notifications: [n], more: false, fetchedAt: "2030-01-03T00:00:00Z", readOnOpen: true }];
+    };
+    serve(...base, home(["octo-org/tool", "octocat/hello"]), favorites(["octo-org/tool", "octocat/hello"]), inbox);
+    show("/");
+    const cards = await screen.findAllByRole("region");
+    expect(await within(cards[0]).findByText("1 new")).toBeTruthy();
+    expect(within(cards[0]).getByText("octo-org/tool change 2").closest("a")?.querySelector(".unread-dot")).toBeTruthy();
+    expect(within(cards[1]).queryByText(/new$/)).toBeNull();
+    fireEvent.click(within(cards[0]).getByRole("button", { name: "Mark octo-org/tool read" }));
+    await vi.waitFor(() => expect(within(cards[0]).queryByText("1 new")).toBeNull());
+    expect(sent.at(-1)).toEqual({ method: "POST", path: "/api/inbox", body: { op: "read", ids: ["9"] } });
+  });
+
   it("hides the cards outside the scope, and says how many", async () => {
     serve(...base, home(["octo-org/tool", "octocat/hello"]), favorites(["octo-org/tool", "octocat/hello"]));
     show("/?scope=org:octo-org");
@@ -975,5 +994,86 @@ describe("a pull request", () => {
     serve(...base, route("/api/pull", pull()), threads, route("/api/diff", { head: A, base: "", files: [], tooLarge: true }));
     show("/github.com/octo-org/tool/pull/7/files");
     expect((await screen.findByRole("alert")).textContent).toContain("does not give a diff this large");
+  });
+});
+
+describe("the inbox", () => {
+  const note = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    reason: "mention",
+    unread: true,
+    updatedAt: "2030-01-02T00:00:00Z",
+    repo: "octo-org/tool",
+    kind: "PullRequest",
+    number: Number(id),
+    title: `Change ${id}`,
+    state: "OPEN",
+    ...over,
+  });
+  let notes: ReturnType<typeof note>[] = [];
+  const inbox: Handler = (u, init) => {
+    if (u.pathname !== "/api/inbox") return undefined;
+    if (init?.method === "POST") {
+      const m = JSON.parse(String(init.body));
+      if (m.op === "done") notes = notes.filter((n) => !m.ids.includes(n.id));
+      if (m.op === "read") notes = notes.map((n) => (m.ids.includes(n.id) ? { ...n, unread: false } : n));
+      if (m.op === "readAll") notes = notes.map((n) => ({ ...n, unread: false }));
+      if (m.op === "readItem") notes = notes.map((n) => (n.repo === m.repo && n.number === m.number ? { ...n, unread: false } : n));
+    }
+    return [200, { notifications: notes, more: false, fetchedAt: "2030-01-03T00:00:00Z", readOnOpen: true }];
+  };
+  const marks = () => sent.filter((x) => x.path === "/api/inbox").map((x) => x.body);
+
+  beforeEach(() => {
+    notes = [
+      note("1"),
+      note("2", { unread: false, state: "MERGED" }),
+      note("3", { kind: "Issue", reason: "assign", state: "CLOSED" }),
+      note("4", { kind: "Release", number: undefined, title: "v1.0.0", url: "https://github.com/octo-org/tool/releases", state: undefined }),
+    ];
+  });
+
+  it("lists the notifications, and marks them read and done", async () => {
+    serve(...base, inbox);
+    show("/inbox");
+    expect(await screen.findByText("Change 1")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "v1.0.0" }).getAttribute("href")).toBe("https://github.com/octo-org/tool/releases");
+    expect(screen.getByRole("link", { name: "Change 3" }).getAttribute("href")).toBe("/github.com/octo-org/tool/issues/3");
+    expect(screen.getByText(/Assigned ·/)).toBeTruthy();
+    // the sidebar counts the unread
+    expect(screen.getByLabelText("3 unread")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Unread/ }));
+    expect(screen.queryByText("Change 2")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hide merged and closed" }));
+    expect(screen.queryByText("Change 2")).toBeNull();
+    expect(screen.queryByText("Change 3")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hide merged and closed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark Change 1 as read" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("2 unread")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Done with Change 3" }));
+    await vi.waitFor(() => expect(screen.queryByText("Change 3")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Mark all as read/ }));
+    await vi.waitFor(() => expect(screen.queryByLabelText(/unread$/)).toBeNull());
+    expect(marks()).toEqual([{ op: "read", ids: ["1"] }, { op: "done", ids: ["3"] }, { op: "readAll" }]);
+  });
+
+  it("marks a list's rows unread, and an issue read when it is opened", async () => {
+    serve(...base, search, inbox, route("/api/issue", { item: { ...row(1).item, pr: false }, timeline: { events: [], total: 0 } }));
+    show();
+    await screen.findByText("Change 1");
+    await vi.waitFor(() => expect(screen.getAllByLabelText("Unread")).toHaveLength(1));
+    expect(screen.getByText("Change 1").closest("li")?.querySelector(".unread-dot")).toBeTruthy();
+    show("/github.com/octo-org/tool/issues/1");
+    await vi.waitFor(() => expect(marks()).toEqual([{ op: "readItem", repo: "octo-org/tool", number: 1 }]));
+  });
+
+  it("follows the server when a notification comes", async () => {
+    serve(...base, inbox);
+    show("/inbox");
+    await screen.findByText("Change 1");
+    notes = [note("5"), ...notes];
+    await act(async () => FakeEventSource.last?.emit({ type: "inbox" }));
+    expect(await screen.findByText("Change 5")).toBeTruthy();
   });
 });

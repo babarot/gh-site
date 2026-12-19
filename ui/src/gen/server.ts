@@ -947,3 +947,52 @@ export interface DiffLine {
   n?: number /* int */;
   t: string;
 }
+/**
+ * Inbox is GET /api/inbox: the user's GitHub notifications, newest first,
+ * read and unread, and POST /api/inbox's answer.
+ */
+export interface Inbox {
+  notifications: Notification[];
+  /**
+   * More is set when GitHub has more than gh-site reads.
+   */
+  more: boolean;
+  /**
+   * FetchedAt is when they were read; empty until they first are.
+   */
+  fetchedAt?: string;
+  /**
+   * ReadOnOpen is whether opening an issue or pull request marks its
+   * notifications read (the config file's inbox.read_on_open).
+   */
+  readOnOpen: boolean;
+}
+/**
+ * Notification is a thread of the inbox. Kind is the subject's (Issue,
+ * PullRequest, Release, Discussion and others); Number and State are set for
+ * an issue or pull request, which opens in gh-site; URL, for the others,
+ * opens on GitHub.
+ */
+export interface Notification {
+  id: string;
+  reason: string;
+  unread: boolean;
+  updatedAt: string;
+  repo: string;
+  kind: string;
+  number?: number /* int */;
+  title: string;
+  state?: string;
+  url?: string;
+}
+/**
+ * InboxMark is POST /api/inbox: op is read or done (ids), readAll, or
+ * readItem (repo and number: the unread threads of that issue or pull
+ * request).
+ */
+export interface InboxMark {
+  op: string;
+  ids?: string[];
+  repo?: string;
+  number?: number /* int */;
+}

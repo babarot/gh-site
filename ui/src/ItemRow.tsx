@@ -93,12 +93,13 @@ export function LabelChip({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function ItemRow({ row, status }: { row: Row; status?: PRStatus }) {
+export function ItemRow({ row, status, unread }: { row: Row; status?: PRStatus; unread?: boolean }) {
   const it = row.item;
   const review = status?.review ? reviews[status.review] : undefined;
   return (
     <li className={row.stale ? "Box-row irow stale" : "Box-row irow"} data-id={it.id} data-pr={it.pr ? "1" : undefined}>
       <span className="irow-icon">
+        {unread && <span className="unread-dot irow-dot" aria-label="Unread" />}
         <StateIcon item={it} />
       </span>
       <div className="irow-main">

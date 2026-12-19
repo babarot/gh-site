@@ -1,4 +1,5 @@
 import {
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
@@ -14,6 +15,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "./api";
 import { useFavorites } from "./favorites";
 import type { Card, Item } from "./gen/server";
+import { useInbox, useMarkInbox, useUnread } from "./unread";
 import { ItemLink, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { inScope, scopeLabel, useScope, withScope } from "./scope";
@@ -134,6 +136,10 @@ function RepoCard(props: {
 }) {
   const { card, n, editing, first, last, onMove, onRemove } = props;
   const [params] = useSearchParams();
+  const inbox = useInbox();
+  const unread = useUnread();
+  const mark = useMarkInbox();
+  const fresh = (inbox.data?.notifications ?? []).filter((x) => x.unread && x.repo === card.repo).map((x) => x.id);
   const [extra, setExtra] = useState(0);
   const [owner, name] = card.repo.split("/");
   // Show more reads the repository's open items as a list
@@ -155,6 +161,23 @@ function RepoCard(props: {
             <b>{name}</b>
           </span>
         </Link>
+        {fresh.length > 0 && !editing && (
+          <span className="card-new">
+            <Link to={`/inbox?${new URLSearchParams({ only: "unread", ...(params.get("scope") ? { scope: params.get("scope")! } : {}) })}`} className="f6">
+              {fresh.length} new
+            </Link>
+            <button
+              type="button"
+              className="btn-octicon"
+              disabled={mark.isPending}
+              aria-label={`Mark ${card.repo} read`}
+              title="Mark as read"
+              onClick={() => mark.mutate({ op: "read", ids: fresh.slice(0, 100) })}
+            >
+              <CheckIcon size={14} />
+            </button>
+          </span>
+        )}
         {editing && (
           <span className="card-tools">
             <button className="btn-octicon" type="button" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${card.repo} up`}>
@@ -188,6 +211,7 @@ function RepoCard(props: {
           ) : (
             items.map((it) => (
               <ItemLink key={it.id} className="card-row" item={it}>
+                {unread.items.has(`${it.repo}#${it.number}`) && <span className="unread-dot card-dot" aria-label="Unread" />}
                 <StateIcon item={it} />
                 <span className="card-title">{it.title}</span>
                 <span className="card-meta">

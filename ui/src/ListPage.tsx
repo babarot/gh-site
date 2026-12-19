@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { useParams, useSearchParams } from "react-router";
 import { api } from "./api";
 import type { PRStatus, SearchResult, View } from "./gen/server";
+import { useUnread } from "./unread";
 import { ItemRow } from "./ItemRow";
 import { scopeLabel, useScope } from "./scope";
 import { ago } from "./time";
@@ -163,12 +164,13 @@ function Rows(props: {
   onPage: (page: number) => void;
 }) {
   const { data, statuses, listRef, loading, onPage } = props;
+  const unread = useUnread();
   const firstStale = data.rows.findIndex((r) => r.stale);
   const lastPage = data.rows.at(-1)?.page ?? 1;
   const rows = data.rows.map((r, i) => (
     <Fragment key={r.item.id}>
       {i === firstStale && <WhenSeen onSeen={() => onPage(r.page)} />}
-      <ItemRow row={r} status={statuses[r.item.id]} />
+      <ItemRow row={r} status={statuses[r.item.id]} unread={unread.items.has(`${r.item.repo}#${r.item.number}`)} />
     </Fragment>
   ));
   return (

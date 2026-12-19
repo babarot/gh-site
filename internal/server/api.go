@@ -720,3 +720,43 @@ type DiffLine struct {
 	New  int    `json:"n,omitempty"`
 	Text string `json:"t"`
 }
+
+// Inbox is GET /api/inbox: the user's GitHub notifications, newest first,
+// read and unread, and POST /api/inbox's answer.
+type Inbox struct {
+	Notifications []Notification `json:"notifications"`
+	// More is set when GitHub has more than gh-site reads.
+	More bool `json:"more"`
+	// FetchedAt is when they were read; empty until they first are.
+	FetchedAt string `json:"fetchedAt,omitempty"`
+	// ReadOnOpen is whether opening an issue or pull request marks its
+	// notifications read (the config file's inbox.read_on_open).
+	ReadOnOpen bool `json:"readOnOpen"`
+}
+
+// Notification is a thread of the inbox. Kind is the subject's (Issue,
+// PullRequest, Release, Discussion and others); Number and State are set for
+// an issue or pull request, which opens in gh-site; URL, for the others,
+// opens on GitHub.
+type Notification struct {
+	ID        string `json:"id"`
+	Reason    string `json:"reason"`
+	Unread    bool   `json:"unread"`
+	UpdatedAt string `json:"updatedAt"`
+	Repo      string `json:"repo"`
+	Kind      string `json:"kind"`
+	Number    int    `json:"number,omitempty"`
+	Title     string `json:"title"`
+	State     string `json:"state,omitempty"`
+	URL       string `json:"url,omitempty"`
+}
+
+// InboxMark is POST /api/inbox: op is read or done (ids), readAll, or
+// readItem (repo and number: the unread threads of that issue or pull
+// request).
+type InboxMark struct {
+	Op     string   `json:"op"`
+	IDs    []string `json:"ids,omitempty"`
+	Repo   string   `json:"repo,omitempty"`
+	Number int      `json:"number,omitempty"`
+}

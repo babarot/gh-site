@@ -42,6 +42,9 @@ type Config struct {
 	// not kept, but searched on GitHub when the user looks for one: for an
 	// organization with too many to keep.
 	SearchOnly []string
+	// ReadOnOpen is whether opening an issue or pull request marks its
+	// notifications read.
+	ReadOnOpen bool
 	// Path is the file read, or would have been when it does not exist.
 	Path string
 }
@@ -110,6 +113,9 @@ type file struct {
 	Repositories struct {
 		SearchOnly []string `toml:"search_only"`
 	} `toml:"repositories"`
+	Inbox struct {
+		ReadOnOpen *bool `toml:"read_on_open"`
+	} `toml:"inbox"`
 }
 
 type fileView struct {
@@ -121,7 +127,7 @@ type fileView struct {
 // Load reads the config file at path. A missing file is no error: it gives
 // the defaults. A mistake in the file is, with where it is.
 func Load(path string) (Config, error) {
-	c := Config{Port: DefaultPort, Views: Defaults(), HomeItems: DefaultHomeItems, Path: path}
+	c := Config{Port: DefaultPort, Views: Defaults(), HomeItems: DefaultHomeItems, ReadOnOpen: true, Path: path}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return c, nil
@@ -152,6 +158,9 @@ func Load(path string) (Config, error) {
 			return c, fmt.Errorf("%s: repositories.search_only: %q is not an owner", path, o)
 		}
 		c.SearchOnly = append(c.SearchOnly, o)
+	}
+	if f.Inbox.ReadOnOpen != nil {
+		c.ReadOnOpen = *f.Inbox.ReadOnOpen
 	}
 	if f.DefaultViews != nil && !*f.DefaultViews {
 		c.Views = nil

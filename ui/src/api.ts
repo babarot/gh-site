@@ -9,6 +9,8 @@ import type {
   Favorites,
   FoundIssues,
   Home,
+  Inbox,
+  InboxMark,
   Issue,
   IssueWrite,
   Markdown,
@@ -100,6 +102,8 @@ export const api = {
   pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
   threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
   diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
+  inbox: () => get<Inbox>("/api/inbox"),
+  markInbox: (m: InboxMark) => send<Inbox>("POST", "/api/inbox", m),
   diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
     get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),
 };

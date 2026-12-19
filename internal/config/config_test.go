@@ -111,3 +111,14 @@ func TestHomeAndRepositories(t *testing.T) {
 		}
 	}
 }
+
+func TestReadOnOpenCanBeTurnedOff(t *testing.T) {
+	c, err := Load(filepath.Join(t.TempDir(), "none.toml"))
+	if err != nil || !c.ReadOnOpen {
+		t.Errorf("default %v %v", c.ReadOnOpen, err)
+	}
+	c, err = Load(write(t, "[inbox]\nread_on_open = false\n"))
+	if err != nil || c.ReadOnOpen {
+		t.Errorf("off %v %v", c.ReadOnOpen, err)
+	}
+}

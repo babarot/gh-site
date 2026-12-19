@@ -114,6 +114,11 @@ type Server struct {
 	HomeItems int
 	// GitHubHost is the host whose issue links open in gh-site.
 	GitHubHost string
+	// Inbox is the user's GitHub notifications.
+	Inbox InboxBackend
+	// ReadOnOpen is whether opening an issue or pull request marks its
+	// notifications read.
+	ReadOnOpen bool
 
 	hubOnce sync.Once
 	hubv    *hub
@@ -147,6 +152,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/favorites", s.removeFavorite)
 	mux.HandleFunc("PUT /api/favorites", s.orderFavorites)
 	mux.HandleFunc("POST /api/opened", s.opened)
+	mux.HandleFunc("GET /api/inbox", s.inboxView)
+	mux.HandleFunc("POST /api/inbox", s.markInbox)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
 	mux.HandleFunc("GET /api/pull", s.pull)

@@ -38,6 +38,7 @@ import { api } from "./api";
 import { dropDraft, readDraft, useDraft } from "./drafts";
 import { Editor } from "./Editor";
 import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, PullWrite, Reaction } from "./gen/server";
+import { useReadOnOpen } from "./unread";
 import { githubURL, ItemLink, LabelChip, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { Markdown } from "./Markdown";
@@ -59,6 +60,7 @@ export function IssuePage() {
   const { owner = "", name = "", number = "" } = useParams();
   const repo = `${owner}/${name}`;
   const n = Number(number);
+  useReadOnOpen(repo, n);
   const issue = useQuery({
     queryKey: issueKey(repo, n),
     queryFn: () => api.issue(repo, n),
