@@ -74,7 +74,7 @@ func TestSearch(t *testing.T) {
 func TestPRStatuses(t *testing.T) {
 	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {
 		_, _ = io.WriteString(w, `{"data":{"nodes":[
-{"id":"PR_1","headRefOid":"abc","reviewDecision":"APPROVED","mergeable":"MERGEABLE","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}},
+{"id":"PR_1","headRefOid":"abc","reviewDecision":"APPROVED","mergeable":"MERGEABLE","additions":25,"deletions":1,"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}},
 {"id":"PR_2","headRefOid":"def","reviewDecision":null,"mergeable":"UNKNOWN","commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}},
 null],"rateLimit":{"cost":1,"remaining":4000,"limit":5000,"resetAt":"2030-01-01T00:00:00Z"}}}`)
 	})
@@ -83,7 +83,7 @@ null],"rateLimit":{"cost":1,"remaining":4000,"limit":5000,"resetAt":"2030-01-01T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st) != 2 || st[0].Checks != "FAILURE" || st[0].Review != "APPROVED" || st[0].HeadOID != "abc" || st[1].Checks != "" || st[1].Review != "" {
+	if len(st) != 2 || st[0].Checks != "FAILURE" || st[0].Review != "APPROVED" || st[0].HeadOID != "abc" || st[0].Additions != 25 || st[0].Deletions != 1 || st[1].Checks != "" || st[1].Review != "" {
 		t.Errorf("statuses %+v", st)
 	}
 	if _, err := c.PRStatuses(context.Background(), make([]string, MaxStatuses+1)); err == nil || g.count() != 1 {

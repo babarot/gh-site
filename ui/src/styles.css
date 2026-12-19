@@ -173,7 +173,14 @@ body {
   margin: 0 0 8px;
 }
 
+.qform {
+  display: flex;
+  gap: 8px;
+}
+
 .qform input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   font-family: var(--fontStack-monospace);
   font-size: 13px;
@@ -205,16 +212,44 @@ body {
   list-style: none;
 }
 
-/* a list's bar heads its box, as GitHub's lists do; beside a preview the
-   bar spans both, so the list keeps a box of its own */
-.list:not(.list-split) > .bulk-bar {
+/* a list's bar heads its box, as GitHub's lists do; beside a preview it
+   heads the list's own column */
+.list > .bulk-bar:has(~ .irows),
+.split-list > .bulk-bar {
   margin-bottom: 0;
   border-radius: 6px 6px 0 0;
 }
 
-.list:not(.list-split) > .bulk-bar ~ .irows {
+.list > .bulk-bar ~ .irows,
+.split-list > .bulk-bar ~ .irows {
   border-top: 0;
   border-radius: 0 0 6px 6px;
+}
+
+.open-closed {
+  display: inline-flex;
+  gap: 12px;
+  margin-right: 4px;
+}
+
+.open-closed button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0;
+  font-size: 14px;
+  color: var(--fgColor-muted);
+  background: none;
+  border: 0;
+}
+
+.open-closed button.on {
+  font-weight: 600;
+  color: var(--fgColor-default);
+}
+
+.open-closed button:hover {
+  color: var(--fgColor-default);
 }
 
 .irow {
@@ -1529,6 +1564,28 @@ td.diff-empty {
 }
 
 @media (max-width: 767px) {
+  /* Enter searches */
+  .qform-go {
+    display: none;
+  }
+
+  .bulk-all-text {
+    display: none;
+  }
+
+  /* the box, Open, Closed and One by one in one row from 375px up */
+  .bulk-bar {
+    padding: 6px 12px;
+  }
+
+  .open-closed {
+    gap: 8px;
+  }
+
+  .open-closed button {
+    font-size: 13px;
+  }
+
   /* one row from 375px up: the mark, the scope, search, AI, points, the
      bell and the gear */
   .hdr {
@@ -2489,27 +2546,126 @@ td.diff-empty {
   align-items: flex-start;
 }
 
+/* the list beside the preview scrolls on its own, its bar at its top */
 .split-list {
+  position: sticky;
+  top: 65px;
   flex: none;
   width: 400px;
   min-width: 0;
+  max-height: calc(100vh - 81px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 6px;
 }
 
-.split-list .irow {
-  flex-wrap: wrap;
+.split-list > .bulk-bar {
+  top: 0;
+  gap: 8px;
+  padding: 6px 12px;
 }
 
-.split-list .irow-main {
-  flex: 1 1 0;
-}
-
-.split-list .irow-side {
-  width: 100%;
-  padding-left: 56px;
-}
-
-.split-list .irow-side:empty {
+/* the box says enough beside the counts */
+.split-list .bulk-all-text {
   display: none;
+}
+
+/* a row beside the preview: where and when, the title, who and how */
+.crow {
+  padding: 12px 16px 12px 13px;
+  border-left: 3px solid transparent;
+}
+
+.crow.irow-focused {
+  border-left-color: var(--borderColor-accent-emphasis);
+  box-shadow: none;
+}
+
+.crow .irow-check {
+  margin-top: 3px;
+}
+
+.crow-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.crow-top,
+.crow-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--fgColor-muted);
+  white-space: nowrap;
+}
+
+.crow-top .octicon {
+  width: 14px;
+  height: 14px;
+}
+
+.crow-dot {
+  position: static;
+  flex: none;
+}
+
+.crow-where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crow-where b {
+  font-weight: 500;
+}
+
+.crow-time {
+  flex: none;
+}
+
+.crow-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--fgColor-default) !important;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.crow-meta {
+  gap: 14px;
+  overflow: hidden;
+}
+
+.crow-meta > span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.crow-author {
+  display: block !important;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crow-size {
+  margin-left: auto;
+  font-family: var(--fontStack-monospace);
+}
+
+.crow-size b {
+  font-weight: 400;
 }
 
 .split-preview {
@@ -2563,6 +2719,29 @@ td.diff-empty {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
+}
+
+.preview-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.preview-keys {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--fgColor-muted);
+}
+
+.preview-keys kbd {
+  font-size: 11px;
+}
+
+.preview-head .preview-state {
+  margin: 8px 0 0;
 }
 
 .preview-failed {
@@ -2971,4 +3150,11 @@ td.diff-empty {
   margin-top: 6px;
   background: var(--bgColor-accent-emphasis);
   border-radius: 50%;
+}
+
+/* the narrowest phones: One by one is its eye */
+@media (max-width: 380px) {
+  .obo-text {
+    display: none;
+  }
 }

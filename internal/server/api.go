@@ -203,6 +203,9 @@ type PRStatus struct {
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string `json:"mergeable"`
 	HeadOID   string `json:"headOid"`
+	// Additions and Deletions are the lines the pull request changes.
+	Additions int `json:"additions"`
+	Deletions int `json:"deletions"`
 }
 
 // Statuses is GET /api/statuses: pull request statuses by node ID.
@@ -214,6 +217,9 @@ type Statuses struct {
 // in the scope, by the view's ID.
 type Counts struct {
 	Counts map[string]int `json:"counts"`
+	// Queries are how many items each query asked for with q has in the
+	// scope, by the query as asked.
+	Queries map[string]int `json:"queries,omitempty"`
 }
 
 // Card is a repository's card on the home page.

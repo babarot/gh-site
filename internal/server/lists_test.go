@@ -33,6 +33,15 @@ func TestCounts(t *testing.T) {
 		c.Counts["review-requested"] != len("is:open is:pr review-requested:@me user:octocat") || c.Counts["tool"] != len("is:open repo:octo-org/tool") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
+	// a list's Open and Closed, as asked
+	w = s.do(t, req{target: "/api/counts?scope=org:octo-org&q=is:open+is:pr&q=is:closed+is:pr", cookie: testToken})
+	c = Counts{}
+	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil || w.Code != 200 || c.Queries["is:open is:pr"] != len("is:open is:pr org:octo-org") || c.Queries["is:closed is:pr"] != len("is:closed is:pr org:octo-org") {
+		t.Errorf("queries: %d %s", w.Code, w.Body)
+	}
+	if w := s.do(t, req{target: "/api/counts?q=a&q=b&q=c&q=d&q=e", cookie: testToken}); w.Code != http.StatusBadRequest {
+		t.Errorf("too many queries: %d", w.Code)
+	}
 	if w := s.do(t, req{target: "/api/counts?scope=everyone", cookie: testToken}); w.Code != http.StatusBadRequest {
 		t.Errorf("a scope not known: %d", w.Code)
 	}

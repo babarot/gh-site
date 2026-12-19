@@ -1,11 +1,12 @@
-import { CheckIcon, DotFillIcon, LinkExternalIcon, XIcon } from "@primer/octicons-react";
+import { CheckIcon, DotFillIcon, FileDiffIcon, GitMergeIcon, LinkExternalIcon, XIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
 import { forwardRef, useLayoutEffect, useState } from "react";
 import { api } from "./api";
 import { DiffView } from "./Diff";
 import type { Item, Pull } from "./gen/server";
 import { issueKey } from "./IssuePage";
-import { ItemLink, StateIcon } from "./ItemRow";
+import { ItemLink, itemPath, StateIcon } from "./ItemRow";
+import { Link } from "react-router";
 import { Markdown } from "./Markdown";
 import { pullKey } from "./PullPage";
 import { ago } from "./time";
@@ -16,19 +17,47 @@ import { ago } from "./time";
 // here; the item's own page does that.
 // onShown is told the head of the pull request whose diff is shown: what
 // is chosen while looking at it is pinned to that commit.
-export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: string; onShown?: (id: string, head: string) => void }>(function ItemPreview(
-  { item, className, onShown },
-  ref,
-) {
+// With onSelectNext, its head offers to choose it and go on to the next,
+// to open it, and to open its files, with the keys that do the same.
+export const ItemPreview = forwardRef<
+  HTMLDivElement,
+  { item: Item; className?: string; onShown?: (id: string, head: string) => void; selected?: boolean; onSelectNext?: () => void }
+>(function ItemPreview({ item, className, onShown, selected, onSelectNext }, ref) {
+  const pull = useQuery({ queryKey: pullKey(item.repo, item.number), queryFn: () => api.pull(item.repo, item.number), staleTime: 60_000, enabled: item.pr });
   return (
     <div className={`preview ${className ?? ""}`} ref={ref} aria-label={`Preview of ${item.repo}#${item.number}`}>
       <div className="preview-head">
         <div className="f6 color-fg-muted">
           <StateIcon item={item} /> {item.repo} · {item.author} · updated {ago(item.updatedAt)}
+          {selected && (
+            <span className="color-fg-accent">
+              {" "}
+              · <CheckIcon size={12} /> Selected
+            </span>
+          )}
         </div>
         <h3 className="preview-title">
           <ItemLink item={item}>{item.title}</ItemLink> <span className="color-fg-muted">#{item.number}</span>
         </h3>
+        {item.pr && pull.data && <PullState p={pull.data} />}
+        {onSelectNext && (
+          <div className="preview-acts">
+            <button type="button" className={selected ? "btn btn-sm" : "btn btn-sm btn-primary"} onClick={onSelectNext}>
+              {selected ? <XIcon size={14} /> : <CheckIcon size={14} />} {selected ? "Unselect" : "Select and next"}
+            </button>
+            <Link className="btn btn-sm" to={itemPath(item)}>
+              Open
+            </Link>
+            {item.pr && (
+              <Link className="btn btn-sm" to={`${itemPath(item)}/files`}>
+                <FileDiffIcon size={14} /> Files
+              </Link>
+            )}
+            <p className="preview-keys">
+              <kbd>Space</kbd> select and next · <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>d</kbd>/<kbd>u</kbd> scroll · <kbd>o</kbd> open
+            </p>
+          </div>
+        )}
       </div>
       {item.pr ? <PullPreview item={item} onShown={onShown} /> : <IssuePreview item={item} />}
     </div>
@@ -58,11 +87,32 @@ function PullPreview({ item, onShown }: { item: Item; onShown?: (id: string, hea
   if (!p || head === null) return <p className="color-fg-muted">Loading…</p>;
   return (
     <>
-      <PullState p={p} />
       <Description html={p.bodyHTML} />
       <DiffView p={p} head={head} onHead={show} readOnly />
     </>
   );
+}
+
+// mergeWords say whether an open pull request can be merged now, and if
+// not, the first thing in the way GitHub tells; nothing when it does not
+// know yet, or when a conflict already says it.
+function mergeWords(p: Pull, failing: boolean): [string, string] | null {
+  if (p.merged || p.item.state !== "OPEN" || p.item.draft) return null;
+  switch (p.mergeState) {
+    case "CLEAN":
+    case "HAS_HOOKS":
+    case "UNSTABLE":
+      return ["Ready to merge", "color-fg-success"];
+    case "BEHIND":
+      return ["Can't merge: the branch is out of date", ""];
+    case "BLOCKED":
+      if (p.reviewDecision === "REVIEW_REQUIRED") return ["Can't merge: needs approval", ""];
+      if (p.reviewDecision === "CHANGES_REQUESTED") return ["Can't merge: changes requested", ""];
+      if (failing) return ["Can't merge: checks failing", ""];
+      return ["Can't merge: blocked", ""];
+    default:
+      return null;
+  }
 }
 
 // PullState is how the pull request stands, in a line or two: what its
@@ -107,6 +157,13 @@ function PullState({ p }: { p: Pull }) {
       </span>,
     );
   if (p.mergeable === "CONFLICTING") facts.push(<span key="x" className="color-fg-danger">Conflicts</span>);
+  const merge = mergeWords(p, failed.length > 0);
+  if (merge)
+    facts.push(
+      <span key="g" className={merge[1]}>
+        <GitMergeIcon size={14} /> {merge[0]}
+      </span>,
+    );
   facts.push(
     <span key="s" className="color-fg-muted">
       <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span> <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span> in {p.changedFiles}{" "}

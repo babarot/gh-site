@@ -183,7 +183,7 @@ func (s *Store) Statuses(ids []string) (map[string]Status, error) {
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT id, checks, review, mergeable, head_oid, fetched_at FROM pr_status WHERE id IN (%s)`,
+	rows, err := s.db.Query(fmt.Sprintf(`SELECT id, checks, review, mergeable, head_oid, additions, deletions, fetched_at FROM pr_status WHERE id IN (%s)`,
 		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")), args...)
 	if err != nil {
 		return nil, err
@@ -192,7 +192,7 @@ func (s *Store) Statuses(ids []string) (map[string]Status, error) {
 	for rows.Next() {
 		var st Status
 		var ts int64
-		if err := rows.Scan(&st.ID, &st.Checks, &st.Review, &st.Mergeable, &st.HeadOID, &ts); err != nil {
+		if err := rows.Scan(&st.ID, &st.Checks, &st.Review, &st.Mergeable, &st.HeadOID, &st.Additions, &st.Deletions, &ts); err != nil {
 			return nil, err
 		}
 		st.FetchedAt = time.Unix(ts, 0)
@@ -208,10 +208,10 @@ func (s *Store) PutStatuses(sts []model.PRStatus, at time.Time) error {
 		return err
 	}
 	for _, st := range sts {
-		if _, err := tx.Exec(`INSERT INTO pr_status (id, checks, review, mergeable, head_oid, fetched_at) VALUES (?, ?, ?, ?, ?, ?)
+		if _, err := tx.Exec(`INSERT INTO pr_status (id, checks, review, mergeable, head_oid, additions, deletions, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET checks = excluded.checks, review = excluded.review, mergeable = excluded.mergeable,
-			head_oid = excluded.head_oid, fetched_at = excluded.fetched_at`,
-			st.ID, st.Checks, st.Review, st.Mergeable, st.HeadOID, at.Unix()); err != nil {
+			head_oid = excluded.head_oid, additions = excluded.additions, deletions = excluded.deletions, fetched_at = excluded.fetched_at`,
+			st.ID, st.Checks, st.Review, st.Mergeable, st.HeadOID, st.Additions, st.Deletions, at.Unix()); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

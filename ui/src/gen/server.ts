@@ -300,6 +300,11 @@ export interface PRStatus {
    */
   mergeable: string;
   headOid: string;
+  /**
+   * Additions and Deletions are the lines the pull request changes.
+   */
+  additions: number /* int */;
+  deletions: number /* int */;
 }
 /**
  * Statuses is GET /api/statuses: pull request statuses by node ID.
@@ -313,6 +318,11 @@ export interface Statuses {
  */
 export interface Counts {
   counts: { [key: string]: number /* int */};
+  /**
+   * Queries are how many items each query asked for with q has in the
+   * scope, by the query as asked.
+   */
+  queries?: { [key: string]: number /* int */};
 }
 /**
  * Card is a repository's card on the home page.

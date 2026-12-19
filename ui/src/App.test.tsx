@@ -137,7 +137,7 @@ describe("App", () => {
     serve(...base, search);
     show();
     expect(await screen.findByText("Change 1")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Review requests" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "PRs · Review requests" })).toBeTruthy();
     expect(screen.getByText("@octocat", { selector: ".login" })).toBeTruthy();
     expect(screen.getByText("4,321 pts")).toBeTruthy();
     expect(screen.getByText("octo-org/tool#1 · hubot · updated", { exact: false })).toBeTruthy();
@@ -155,7 +155,7 @@ describe("App", () => {
     await screen.findByText(/read just now/);
     expect(searches().at(-1)?.searchParams.get("scope")).toBe("org:octo-org");
     fireEvent.click(screen.getByRole("link", { name: /Assigned/ }));
-    await screen.findByRole("heading", { name: "Assigned" });
+    await screen.findByRole("heading", { name: "Issues · Assigned" });
     expect(searches().at(-1)?.searchParams.get("q")).toBe("is:open is:issue assignee:@me");
     expect(searches().at(-1)?.searchParams.get("scope")).toBe("org:octo-org");
   });
@@ -214,7 +214,7 @@ describe("App", () => {
     serve(...base, search);
     show();
     await screen.findByText("Change 1");
-    const open = screen.getByRole("button", { name: "Search" });
+    const open = screen.getByRole("button", { name: "Open search" });
     const box = screen.getByRole("searchbox", { name: "Search issues and pull requests" });
     fireEvent.click(open);
     expect(open.getAttribute("aria-expanded")).toBe("true");
@@ -334,10 +334,10 @@ describe("a list opened again", () => {
     show();
     await screen.findByText("Change 1");
     fireEvent.click(screen.getByRole("link", { name: /Assigned/ }));
-    await screen.findByRole("heading", { name: "Assigned" });
+    await screen.findByRole("heading", { name: "Issues · Assigned" });
     const before = searches().length;
     fireEvent.click(screen.getByRole("link", { name: /Review requests/ }));
-    await screen.findByRole("heading", { name: "Review requests" });
+    await screen.findByRole("heading", { name: "PRs · Review requests" });
     await vi.waitFor(() => expect(searches().length).toBe(before + 1));
     expect(searches().at(-1)?.searchParams.get("q")).toBe("is:open is:pr review-requested:@me");
   });
@@ -1423,10 +1423,32 @@ describe("choosing with each one's diff", () => {
     // a click on a title shows it there, instead of opening it
     fireEvent.click(screen.getAllByText("Change 1")[0]);
     expect(await screen.findByLabelText("Preview of octo-org/tool#1")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Review requests" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "PRs · Review requests" })).toBeTruthy();
     // what is chosen can be shown alone
     fireEvent.click(screen.getByRole("button", { name: "1 selected" }));
     expect(screen.queryByLabelText("Select octo-org/tool#1")).toBeNull();
+  });
+
+  it("chooses from the preview's buttons, says whether it merges, and switches to the closed ones", async () => {
+    media.add("(pointer: fine) and (min-width: 1012px)");
+    const counts: Handler = (u) =>
+      u.pathname === "/api/counts" && u.searchParams.getAll("q").length
+        ? [200, { counts: {}, queries: { "review-requested:@me is:pr is:open": 2, "review-requested:@me is:pr is:closed": 40 } }]
+        : undefined;
+    serve(...base, search, statuses, pulls, diff, counts);
+    show("/views/review-requested?q=is:open+review-requested:@me+is:pr");
+    const preview = await screen.findByLabelText("Preview of octo-org/tool#1");
+    expect(await within(preview).findByText("Ready to merge")).toBeTruthy();
+    expect(within(preview).getByRole("link", { name: "Files" }).getAttribute("href")).toBe("/github.com/octo-org/tool/pull/1/files");
+    fireEvent.click(within(preview).getByRole("button", { name: "Select and next" }));
+    expect((screen.getByLabelText("Select octo-org/tool#1") as HTMLInputElement).checked).toBe(true);
+    expect(await screen.findByLabelText("Preview of octo-org/tool#2")).toBeTruthy();
+    // with nothing chosen, Closed asks for the closed ones
+    fireEvent.click(screen.getByLabelText("Select octo-org/tool#1"));
+    const closed = await screen.findByRole("button", { name: /40 Closed/ });
+    expect(screen.getByRole("button", { name: /2 Open/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(closed);
+    await vi.waitFor(() => expect(searches().at(-1)?.searchParams.get("q")).toBe("review-requested:@me is:pr is:closed"));
   });
 
   it("goes one by one with a finger, then shows what was chosen", async () => {

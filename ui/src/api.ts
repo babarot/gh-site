@@ -58,6 +58,7 @@ export const api = {
     return get<SearchResult>(`/api/search?${qs}`);
   },
   counts: (scope: string) => get<Counts>(`/api/counts?${new URLSearchParams({ scope })}`),
+  countQueries: (scope: string, qs: string[]) => get<Counts>(`/api/counts?${new URLSearchParams([["scope", scope], ...qs.map((q) => ["q", q])])}`),
   statuses: (ids: string[]) => get<Statuses>(`/api/statuses?ids=${encodeURIComponent(ids.join(","))}`),
   home: () => get<Home>("/api/home"),
   repos: (q: string) => get<Repos>(`/api/repos?${new URLSearchParams({ q })}`),

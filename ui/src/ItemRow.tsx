@@ -2,6 +2,7 @@ import {
   CheckIcon,
   CommentIcon,
   DotFillIcon,
+  EyeIcon,
   FileDiffIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
@@ -93,6 +94,61 @@ export function LabelChip({ name, color }: { name: string; color: string }) {
   );
 }
 
+// CompactRow is a row of the list beside a preview, in three lines: where
+// it is and when, its title, and who opened it with how it stands.
+function CompactRow({ it, status, unread }: { it: Item; status?: PRStatus; unread?: boolean }) {
+  const open = it.state === "OPEN";
+  const review = status?.review ? reviews[status.review] : undefined;
+  return (
+    <div className="crow-main">
+      <div className="crow-top">
+        <StateIcon item={it} />
+        {unread && <span className="unread-dot crow-dot" aria-label="Unread" />}
+        <span className="crow-where">
+          {it.repo} <b>#{it.number}</b>
+        </span>
+        <span className="crow-time">{ago(it.updatedAt)}</span>
+      </div>
+      <ItemLink className="crow-title irow-title" item={it}>
+        {it.title}
+      </ItemLink>
+      <div className="crow-meta">
+        <span className="crow-author">{it.author}</span>
+        {it.pr && open && status?.checks && (
+          <span className={checkWords[status.checks]?.[1]}>
+            <Checks status={status} /> CI
+          </span>
+        )}
+        {it.pr && open && (it.draft ? <span>Draft</span> : review && (
+          <span className={review[1] === "color-fg-muted" ? undefined : review[1]}>
+            {status?.review === "REVIEW_REQUIRED" ? <EyeIcon size={12} /> : status?.review === "APPROVED" ? <CheckIcon size={12} /> : <FileDiffIcon size={12} />}{" "}
+            {status?.review === "REVIEW_REQUIRED" ? "Review" : status?.review === "APPROVED" ? "Approved" : "Changes"}
+          </span>
+        ))}
+        {status?.mergeable === "CONFLICTING" && <span className="color-fg-danger">Conflicts</span>}
+        {it.pr && status && (status.additions > 0 || status.deletions > 0) && (
+          <span className="crow-size">
+            <b className="color-fg-success">+{status.additions.toLocaleString("en-US")}</b> <b className="color-fg-danger">−{status.deletions.toLocaleString("en-US")}</b>
+          </span>
+        )}
+        {!it.pr && it.comments > 0 && (
+          <span aria-label={`${it.comments} comments`}>
+            <CommentIcon size={12} /> {it.comments}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const checkWords: Record<string, [string, string]> = {
+  SUCCESS: ["Checks passed", "color-fg-success"],
+  FAILURE: ["Checks failed", "color-fg-danger"],
+  ERROR: ["Checks failed", "color-fg-danger"],
+  PENDING: ["Checks running", "color-fg-attention"],
+  EXPECTED: ["Checks running", "color-fg-attention"],
+};
+
 // focused marks the row a list's preview shows; with onFocus, a click on
 // the row shows it there, its title included, instead of opening it (a
 // click with a modifier key still opens it).
@@ -104,10 +160,11 @@ export function ItemRow(props: {
   onSelect?: (on: boolean) => void;
   focused?: boolean;
   onFocus?: () => void;
+  // compact is the row beside a preview
+  compact?: boolean;
 }) {
-  const { row, status, unread, selected, onSelect, focused, onFocus } = props;
+  const { row, status, unread, selected, onSelect, focused, onFocus, compact } = props;
   const it = row.item;
-  const review = status?.review ? reviews[status.review] : undefined;
   const click = (e: React.MouseEvent) => {
     if (!onFocus || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const t = e.target as HTMLElement;
@@ -118,7 +175,7 @@ export function ItemRow(props: {
     e.preventDefault();
     onFocus();
   };
-  const cls = ["Box-row", "irow", row.stale && "stale", focused && "irow-focused", onFocus && "irow-pick"].filter(Boolean).join(" ");
+  const cls = ["Box-row", "irow", compact && "crow", row.stale && "stale", focused && "irow-focused", onFocus && "irow-pick"].filter(Boolean).join(" ");
   return (
     <li className={cls} data-id={it.id} data-pr={it.pr ? "1" : undefined} onClickCapture={click} aria-current={focused || undefined}>
       {onSelect && (
@@ -130,6 +187,19 @@ export function ItemRow(props: {
           aria-label={`Select ${it.repo}#${it.number}`}
         />
       )}
+      {compact ? (
+        <CompactRow it={it} status={status} unread={unread} />
+      ) : (
+        <FullRow it={it} status={status} unread={unread} />
+      )}
+    </li>
+  );
+}
+
+function FullRow({ it, status, unread }: { it: Item; status?: PRStatus; unread?: boolean }) {
+  const review = status?.review ? reviews[status.review] : undefined;
+  return (
+    <>
       <span className="irow-icon">
         {unread && <span className="unread-dot irow-dot" aria-label="Unread" />}
         <StateIcon item={it} />
@@ -164,6 +234,6 @@ export function ItemRow(props: {
           </span>
         )}
       </div>
-    </li>
+    </>
   );
 }

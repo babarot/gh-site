@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BulkDialog, LastJob, opLabels, opsFor, type Chosen } from "./Bulk";
 import type { BulkItem } from "./gen/server";
-import { EyeIcon } from "@primer/octicons-react";
+import { CheckIcon, EyeIcon, IssueOpenedIcon } from "@primer/octicons-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "./api";
@@ -21,6 +21,9 @@ const defaultLimit = 100;
 // often as the server reads a page of it from GitHub again.
 const refreshEvery = 60_000;
 
+// sectionWords put a view's section before its name in its heading.
+const sectionWords: Record<string, string> = { pulls: "PRs · ", issues: "Issues · " };
+
 export function listKey(q: string, scope: string, limit: number) {
   return ["list", q, scope, limit] as const;
 }
@@ -37,11 +40,11 @@ export function ListPage({ views, login }: { views: View[]; login?: string }) {
   }
   const q = params.get("q") ?? view?.query ?? "";
   const limit = view && q === view.query ? view.limit : defaultLimit;
-  const title = view && q === view.query ? view.name : "Search";
+  const title = view && q === view.query ? `${sectionWords[view.section] ?? ""}${view.name}` : "Search";
   return (
     <SearchList
       key={id ?? "search"}
-      heading={<h2 className="f3 text-normal">{title}</h2>}
+      heading={<h2 className="f3">{title}</h2>}
       q={q}
       scope={scope}
       limit={limit}
@@ -192,25 +195,31 @@ export function SearchList(props: {
     if (typeof step === "number" && data?.more && !pageError && step >= all.length - 5) loadPage((all.at(-1)?.page ?? 1) + 1);
   }, [step, data?.more, all, loadPage, pageError]);
 
+  // selectNext chooses the item previewed, or unchooses it, and goes on
+  const move = (i: number) => {
+    const r = rows[Math.min(rows.length - 1, Math.max(0, i))];
+    if (!r) return;
+    setFocusID(r.item.id);
+    listRef.current?.querySelector(`[data-id="${CSS.escape(r.item.id)}"]`)?.scrollIntoView({ block: "nearest" });
+    previewRef.current?.scrollTo({ top: 0 });
+  };
+  const selectNext = () => {
+    if (!focused) return;
+    const on = !chosen.has(focused.item.id);
+    choose(focused, on);
+    if (on) move(focus + 1);
+  };
   // the keys of the list beside its preview
   useEffect(() => {
     if (!split || step !== null || dialog || !rows.length) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (e.metaKey || e.ctrlKey || e.altKey || (t instanceof Element && t.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
-      const move = (i: number) => {
-        const r = rows[Math.min(rows.length - 1, Math.max(0, i))];
-        setFocusID(r.item.id);
-        listRef.current?.querySelector(`[data-id="${CSS.escape(r.item.id)}"]`)?.scrollIntoView({ block: "nearest" });
-        previewRef.current?.scrollTo({ top: 0 });
-      };
       const page = (dir: number) => previewRef.current?.scrollBy({ top: dir * previewRef.current.clientHeight * 0.8 });
       if (e.key === "j") move(focus + 1);
       else if (e.key === "k") move(focus - 1);
-      else if (e.key === " ") {
-        choose(focused, !chosen.has(focused.item.id));
-        move(focus + 1);
-      } else if (e.key === "d") page(1);
+      else if (e.key === " ") selectNext();
+      else if (e.key === "d") page(1);
       else if (e.key === "u") page(-1);
       else if (e.key === "o") navigate(itemPath(focused.item));
       else return;
@@ -273,6 +282,23 @@ export function SearchList(props: {
     );
   }
 
+  const bar = data && (
+    <BulkBar
+      chosen={[...chosen.values()]}
+      total={data.rows.length}
+      action={props.action}
+      lastJob={lastJob}
+      onAll={chooseAll}
+      onOp={(op) => setDialog({ op })}
+      onLastJob={() => lastJob && setDialog({ op: "", job: lastJob })}
+      onlyChosen={onlyChosen}
+      onOnlyChosen={() => setOnlyChosen((o) => !o)}
+      onOneByOne={() => toStep(0)}
+      q={q}
+      scope={scope}
+      onQuery={props.onQuery}
+    />
+  );
   const listing = (
     <>
       {list.isPending && q !== "" && <p className="color-fg-muted p-3">Loading…</p>}
@@ -293,6 +319,7 @@ export function SearchList(props: {
           onChoose={choose}
           focused={split ? focused?.item.id : undefined}
           onFocus={split ? (r) => setFocusID(r.item.id) : undefined}
+          compact={split}
         />
       )}
       {pageError && (
@@ -309,30 +336,30 @@ export function SearchList(props: {
         <QueryForm q={q} onSubmit={onQuery} />
         {data && <ListInfo data={data} scope={scope} login={login} />}
       </div>
-      {data && data.rows.length > 0 && (
-        <BulkBar
-          chosen={[...chosen.values()]}
-          total={data.rows.length}
-          action={props.action}
-          lastJob={lastJob}
-          onAll={chooseAll}
-          onOp={(op) => setDialog({ op })}
-          onLastJob={() => lastJob && setDialog({ op: "", job: lastJob })}
-          onlyChosen={onlyChosen}
-          onOnlyChosen={() => setOnlyChosen((o) => !o)}
-          onOneByOne={() => toStep(0)}
-        />
-      )}
       {dialogs}
       {split && data && data.rows.length > 0 ? (
         <div className="split">
-          <div className="split-list">{listing}</div>
+          <div className="split-list">
+            {bar}
+            {listing}
+          </div>
           {focused && (
-            <ItemPreview key={focused.item.id} item={focused.item} ref={previewRef} className="split-preview" onShown={onShown} />
+            <ItemPreview
+              key={focused.item.id}
+              item={focused.item}
+              ref={previewRef}
+              className="split-preview"
+              onShown={onShown}
+              selected={chosen.has(focused.item.id)}
+              onSelectNext={selectNext}
+            />
           )}
         </div>
       ) : (
-        listing
+        <>
+          {bar}
+          {listing}
+        </>
       )}
     </div>
   );
@@ -366,6 +393,9 @@ function BulkBar(props: {
   onlyChosen: boolean;
   onOnlyChosen: () => void;
   onOneByOne: () => void;
+  q: string;
+  scope: string;
+  onQuery: (q: string) => void;
 }) {
   const { chosen, total, lastJob, onAll, onOp } = props;
   const ops = chosen.length ? opsFor(chosen, props.action) : { rest: [] };
@@ -381,7 +411,7 @@ function BulkBar(props: {
           onChange={(e) => onAll(e.target.checked)}
           aria-label="Select all"
         />
-        {chosen.length > 0 ? "" : "Select"}
+        {chosen.length > 0 ? "" : <span className="bulk-all-text">Select</span>}
       </label>
       {chosen.length > 0 && (
         <button className="btn-link bulk-only" type="button" aria-pressed={props.onlyChosen} onClick={props.onOnlyChosen}>
@@ -405,9 +435,10 @@ function BulkBar(props: {
           </select>
         </>
       )}
-      {chosen.length === 0 && (
-        <button className="btn btn-sm" type="button" onClick={props.onOneByOne}>
-          <EyeIcon size={14} /> One by one
+      {chosen.length === 0 && <OpenClosed q={props.q} scope={props.scope} onQuery={props.onQuery} />}
+      {chosen.length === 0 && total > 0 && (
+        <button className="btn btn-sm" type="button" aria-label="One by one" onClick={props.onOneByOne}>
+          <EyeIcon size={14} /> <span className="obo-text">One by one</span>
         </button>
       )}
       {lastJob && (
@@ -416,6 +447,35 @@ function BulkBar(props: {
         </span>
       )}
     </div>
+  );
+}
+
+// withState is q for the open or the closed ones.
+export function withState(q: string, state: "open" | "closed"): string {
+  return `${q.replace(/(^|\s)is:(open|closed)(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()} is:${state}`.trim();
+}
+
+// OpenClosed switches the list between the open and the closed ones, with
+// how many each has in the scope.
+function OpenClosed({ q, scope, onQuery }: { q: string; scope: string; onQuery: (q: string) => void }) {
+  const open = withState(q, "open"),
+    closed = withState(q, "closed");
+  const counts = useQuery({
+    queryKey: ["qcounts", scope, open, closed],
+    queryFn: () => api.countQueries(scope, [open, closed]),
+    staleTime: 60_000,
+  }).data?.queries;
+  const on = /(^|\s)is:closed(\s|$)/.test(q) ? "closed" : /(^|\s)is:open(\s|$)/.test(q) ? "open" : "";
+  const n = (k: string) => (counts?.[k] !== undefined ? `${counts[k].toLocaleString("en-US")} ` : "");
+  return (
+    <span className="open-closed">
+      <button type="button" className={on === "open" ? "on" : undefined} aria-pressed={on === "open"} onClick={() => on !== "open" && onQuery(open)}>
+        <IssueOpenedIcon size={14} /> {n(open)}Open
+      </button>
+      <button type="button" className={on === "closed" ? "on" : undefined} aria-pressed={on === "closed"} onClick={() => on !== "closed" && onQuery(closed)}>
+        <CheckIcon size={14} /> {n(closed)}Closed
+      </button>
+    </span>
   );
 }
 
@@ -463,6 +523,9 @@ function QueryForm({ q, onSubmit }: { q: string; onSubmit: (q: string) => void }
   return (
     <form className="qform" onSubmit={submit}>
       <input className="form-control" value={text} onChange={(e) => setText(e.target.value)} aria-label="Query" spellCheck={false} />
+      <button className="btn qform-go" type="submit">
+        Search
+      </button>
     </form>
   );
 }
@@ -496,8 +559,9 @@ function Rows(props: {
   onChoose: (row: Row, on: boolean) => void;
   focused?: string;
   onFocus?: (row: Row) => void;
+  compact?: boolean;
 }) {
-  const { data, statuses, listRef, loading, onPage, chosen, onChoose, focused, onFocus } = props;
+  const { data, statuses, listRef, loading, onPage, chosen, onChoose, focused, onFocus, compact } = props;
   const unread = useUnread();
   const firstStale = data.rows.findIndex((r) => r.stale);
   const lastPage = data.rows.at(-1)?.page ?? 1;
@@ -512,6 +576,7 @@ function Rows(props: {
         onSelect={(on) => onChoose(r, on)}
         focused={focused === r.item.id}
         onFocus={onFocus && (() => onFocus(r))}
+        compact={compact}
       />
     </Fragment>
   ));

@@ -127,7 +127,7 @@ const MaxStatuses = 100
 const statusQuery = `query($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on PullRequest {
-      id headRefOid reviewDecision mergeable
+      id headRefOid reviewDecision mergeable additions deletions
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
     }
   }
@@ -150,6 +150,8 @@ func (c *Client) PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus
 			HeadRefOid     string
 			ReviewDecision string
 			Mergeable      string
+			Additions      int
+			Deletions      int
 			Commits        struct {
 				Nodes []struct {
 					Commit struct {
@@ -167,7 +169,7 @@ func (c *Client) PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus
 		if n == nil || n.ID == "" {
 			continue
 		}
-		st := model.PRStatus{ID: n.ID, Review: n.ReviewDecision, Mergeable: n.Mergeable, HeadOID: n.HeadRefOid}
+		st := model.PRStatus{ID: n.ID, Review: n.ReviewDecision, Mergeable: n.Mergeable, HeadOID: n.HeadRefOid, Additions: n.Additions, Deletions: n.Deletions}
 		if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
 			st.Checks = n.Commits.Nodes[0].Commit.StatusCheckRollup.State
 		}

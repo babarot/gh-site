@@ -38,7 +38,9 @@ export function RepoPage({ tab, login }: { tab: "issues" | "pulls"; login?: stri
     queryFn: () => api.search({ q: otherQ, scope: "all", limit, page: 1 }),
     staleTime: 30_000,
   });
-  const thisList = useQuery({ queryKey: listKey(base, "all", limit), enabled: false });
+  // the list below reads this one; asked again from elsewhere, it is read
+  // the same way
+  const thisList = useQuery({ queryKey: listKey(base, "all", limit), queryFn: () => api.search({ q: base, scope: "all", limit, page: 1 }), enabled: false });
   const count = (t: "issues" | "pulls") => {
     const d = (t === tab ? thisList.data : otherList.data) as { total: number } | undefined;
     return d ? <span className="Counter">{d.total.toLocaleString("en-US")}</span> : null;

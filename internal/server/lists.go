@@ -15,6 +15,8 @@ const (
 	defaultLimit = 100
 	maxLimit     = 1000
 	maxStatuses  = 100
+	// maxCountQueries is the most queries a list asks to count at once.
+	maxCountQueries = 4
 )
 
 func nonNil[T any](s []T) []T {
@@ -74,8 +76,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// counts is GET /api/counts?scope=: how many items each view has, narrowed
-// to the scope, for the sidebar.
+// counts is GET /api/counts?scope=&q=: how many items each view has,
+// narrowed to the scope, for the sidebar, and each query q (at most a few),
+// for a list's Open and Closed.
 func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
 	ctx := visible(r)
 	scope := r.URL.Query().Get("scope")
@@ -87,8 +90,23 @@ func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	asked := r.URL.Query()["q"]
+	if len(asked) > maxCountQueries {
+		fail(w, http.StatusBadRequest, Error{Error: "more than " + strconv.Itoa(maxCountQueries) + " queries at once"})
+		return
+	}
 	ids := map[string]string{}
 	var queries []string
+	scoped := map[string]string{}
+	for _, q := range asked {
+		sq, _, err := syncer.Scoped(q, scope, v)
+		if err != nil || strings.TrimSpace(q) == "" {
+			fail(w, http.StatusBadRequest, Error{Error: "query " + strconv.Quote(q) + " cannot be counted"})
+			return
+		}
+		scoped[q] = sq
+		queries = append(queries, sq)
+	}
 	for _, view := range s.Views {
 		q, _, err := syncer.Scoped(view.Query, scope, v)
 		if err != nil {
@@ -106,6 +124,12 @@ func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
 	out := Counts{Counts: map[string]int{}}
 	for id, q := range ids {
 		out.Counts[id] = n[q]
+	}
+	if len(asked) > 0 {
+		out.Queries = map[string]int{}
+		for q, sq := range scoped {
+			out.Queries[q] = n[sq]
+		}
 	}
 	writeJSON(w, out)
 }
@@ -153,7 +177,7 @@ func (s *Server) statuses(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Statuses{Statuses: map[string]PRStatus{}}
 	for id, st := range sts {
-		out.Statuses[id] = PRStatus{Checks: st.Checks, Review: st.Review, Mergeable: st.Mergeable, HeadOID: st.HeadOID}
+		out.Statuses[id] = PRStatus{Checks: st.Checks, Review: st.Review, Mergeable: st.Mergeable, HeadOID: st.HeadOID, Additions: st.Additions, Deletions: st.Deletions}
 	}
 	writeJSON(w, out)
 }

@@ -108,6 +108,8 @@ type PRStatus struct {
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string
 	HeadOID   string
+	// Additions and Deletions are the lines the pull request changes.
+	Additions, Deletions int
 }
 
 // Repo is a repository the user can read.

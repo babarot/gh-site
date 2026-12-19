@@ -96,11 +96,11 @@ func TestStatusesGoWhenTheItemChanges(t *testing.T) {
 	if _, err := s.PutListPage("q", ListPage{Page: 1, FetchedAt: at}, 0, items(1, 2, 1)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.PutStatuses([]model.PRStatus{{ID: "I_1", Checks: "SUCCESS"}, {ID: "I_2", Checks: "FAILURE", Review: "APPROVED", HeadOID: "abc"}}, at); err != nil {
+	if err := s.PutStatuses([]model.PRStatus{{ID: "I_1", Checks: "SUCCESS"}, {ID: "I_2", Checks: "FAILURE", Review: "APPROVED", HeadOID: "abc", Additions: 25, Deletions: 1}}, at); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.Statuses([]string{"I_1", "I_2", "I_3"})
-	if err != nil || len(st) != 2 || st["I_2"].Review != "APPROVED" || !st["I_2"].FetchedAt.Equal(at) {
+	if err != nil || len(st) != 2 || st["I_2"].Review != "APPROVED" || st["I_2"].Additions != 25 || st["I_2"].Deletions != 1 || !st["I_2"].FetchedAt.Equal(at) {
 		t.Fatalf("statuses %+v, %v", st, err)
 	}
 	page := append(items(1, 1, 1), items(2, 1, 9)...)

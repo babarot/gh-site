@@ -74,7 +74,7 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
           Cancel
         </button>
       </form>
-      <button className="btn-octicon hsearch-open" type="button" aria-label="Search" aria-expanded={searching} onClick={openSearch}>
+      <button className="btn-octicon hsearch-open" type="button" aria-label="Open search" aria-expanded={searching} onClick={openSearch}>
         <SearchIcon />
       </button>
       <span className="flex-auto" />
