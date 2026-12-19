@@ -218,8 +218,14 @@ function FullRow({ it, status, unread }: { it: Item; status?: PRStatus; unread?:
           </span>
         ))}
         <div className="irow-meta color-fg-muted">
-          {it.repo}#{it.number}
-          {it.author && <> · {it.author}</>} · updated {ago(it.updatedAt)}
+          {it.repo}#{it.number} · opened {ago(it.createdAt)}
+          {it.author && <> by {it.author}</>}
+          {it.pr && it.state === "OPEN" && (status?.checks || review) && (
+            <>
+              {" "}
+              · <Checks status={status} /> {review && <span className={review[1]}>{review[0]}</span>}
+            </>
+          )}
           {status?.mergeable === "CONFLICTING" && (
             <span className="color-fg-danger">
               {" "}
@@ -229,9 +235,13 @@ function FullRow({ it, status, unread }: { it: Item; status?: PRStatus; unread?:
         </div>
       </div>
       <div className="irow-side color-fg-muted">
-        {review && <span className={`f6 ${review[1]}`}>{review[0]}</span>}
-        <Checks status={status} />
-        {it.assignees.length > 0 && <span className="f6">{it.assignees.join(", ")}</span>}
+        {it.assignees.length > 0 && (
+          <span className="irow-people" aria-label={`Assigned to ${it.assignees.join(", ")}`}>
+            {it.assignees.map((a) => (
+              <Avatar key={a} login={a} size={20} />
+            ))}
+          </span>
+        )}
         {it.comments > 0 && (
           <span className="f6" aria-label={`${it.comments} comments`}>
             <CommentIcon size={14} /> {it.comments}

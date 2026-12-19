@@ -3498,3 +3498,12 @@ td.diff-empty {
 .hdr-menu-row .form-select {
   max-width: 60%;
 }
+
+.irow-people {
+  display: flex;
+  gap: 2px;
+}
+
+.irow-meta .octicon {
+  vertical-align: text-bottom;
+}

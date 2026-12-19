@@ -140,7 +140,7 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "PRs · Review requests" })).toBeTruthy();
     expect(screen.getByText("@octocat", { selector: ".login" })).toBeTruthy();
     expect(screen.getByText("4,321 pts")).toBeTruthy();
-    expect(screen.getByText("octo-org/tool#1 · hubot · updated", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Change 1").closest("li")?.querySelector(".irow-meta")?.textContent).toMatch(/^octo-org\/tool#1 · opened .+ by hubot/);
     const s = searches()[0].searchParams;
     expect([s.get("q"), s.get("scope"), s.get("limit"), s.get("page")]).toEqual(["is:open is:pr review-requested:@me", "all", "100", "1"]);
     // the title opens the pull request in gh-site
