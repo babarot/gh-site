@@ -38,7 +38,7 @@ type GitHub interface {
 	Pull(ctx context.Context, repo string, number int) (model.Pull, error)
 	WritePull(ctx context.Context, repo string, number int, w model.Write) (model.Pull, error)
 	Head(ctx context.Context, repo string, number int) (string, error)
-	Threads(ctx context.Context, repo string, number int) ([]model.Thread, int, error)
+	Threads(ctx context.Context, repo string, number int) (model.ReviewThreads, error)
 	Diff(ctx context.Context, repo, base, head string) ([]diff.File, error)
 }
 
@@ -64,8 +64,8 @@ type Store interface {
 	PutItem(it model.Item) ([]string, error)
 	Pull(key string) (model.Pull, time.Time, bool, error)
 	PutPull(p model.Pull, at time.Time) error
-	Threads(key string) ([]model.Thread, int, time.Time, bool, error)
-	PutThreads(key string, ts []model.Thread, total int, at time.Time) error
+	Threads(key string) (model.ReviewThreads, time.Time, bool, error)
+	PutThreads(key string, t model.ReviewThreads, at time.Time) error
 	Diff(key, base, head string) (model.Diff, bool, error)
 	DiffPatch(key, base, head string, i int) ([]byte, bool, error)
 	PutDiff(key string, d model.Diff, patches [][]byte, at time.Time) error

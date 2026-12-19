@@ -838,6 +838,80 @@ describe("a pull request", () => {
     expect(pullWrites()).toEqual([expect.objectContaining({ op: "review", event: "APPROVE", head: A })]);
   });
 
+  it("comments on a range of lines with a suggestion, beginning a review", async () => {
+    let pending: { id: string; commit: string; comments: number } | undefined;
+    const live: Handler = (u) =>
+      u.pathname === "/api/threads" ? [200, { threads: [thread], total: 1, fetchedAt: "2030-01-05T00:00:00Z", refreshing: false, pending }] : undefined;
+    const write: Handler = (u, init) => {
+      if (u.pathname !== "/api/pull/write") return undefined;
+      if (JSON.parse(String(init?.body)).op === "thread") pending = { id: "PRR_1", commit: A, comments: 1 };
+      return [200, pull(A)];
+    };
+    serve(...base, route("/api/pull", pull()), live, diff, file, write);
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on new line 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on new line 2" }));
+    expect(screen.getByText(/Comment on new lines 1–2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest a change" }));
+    const box = screen.getByRole("textbox", { name: "Comment on lines" }) as HTMLTextAreaElement;
+    expect(box.value).toBe("```suggestion\npackage main\n// at " + A.slice(0, 7) + "\n```\n");
+    fireEvent.click(screen.getByRole("button", { name: "Start a review" }));
+    await vi.waitFor(() =>
+      expect(pullWrites()).toEqual([
+        { repo: "octo-org/tool", number: 7, id: "PR_7", op: "thread", head: A, path: "main.go", line: 2, side: "RIGHT", startLine: 1, startSide: "RIGHT", body: box.value },
+      ]),
+    );
+    // the threads are read again: the review is pending, and goes with the
+    // review sent
+    expect(await screen.findByText(/You have a pending review: 1 comment/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Review changes \(1\)/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Request changes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+    await vi.waitFor(() => expect(pullWrites()[1]).toEqual({ repo: "octo-org/tool", number: 7, id: "PR_7", op: "review", review: "PRR_1", event: "REQUEST_CHANGES", head: A }));
+  });
+
+  it("shows a pending review of another commit, and comments on no lines of this one", async () => {
+    const draft = { ...thread, id: "T_2", review: "PRR_1", canReply: true, comments: [ev("C_2", "PullRequestReviewComment", { bodyHTML: "<p>Draft</p>" })] };
+    const done = { ...thread, canReply: true, canResolve: true };
+    serve(
+      ...base,
+      route("/api/pull", pull(B)),
+      route("/api/threads", { threads: [done, draft], total: 2, fetchedAt: "2030-01-05T00:00:00Z", refreshing: false, pending: { id: "PRR_1", commit: A, comments: 1 } }),
+      diff,
+      file,
+      writes(() => B),
+    );
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText(`// at ${B.slice(0, 7)}`)).toBeTruthy();
+    expect(screen.getByText(/It is not of the commit shown/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Comment on new line/ })).toBeNull();
+    // its commit's diff takes comments, and shows the drafts
+    fireEvent.click(screen.getByRole("button", { name: "Show its commit" }));
+    expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    expect(screen.getByText("Pending")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Comment on new line 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard it" }));
+    await vi.waitFor(() => expect(pullWrites()).toEqual([expect.objectContaining({ op: "discard", target: "PRR_1" })]));
+  });
+
+  it("replies to a thread and resolves it", async () => {
+    serve(
+      ...base,
+      route("/api/pull", pull()),
+      route("/api/threads", { threads: [{ ...thread, canReply: true, canResolve: true }], total: 1, fetchedAt: "2030-01-05T00:00:00Z", refreshing: false }),
+      writes(() => A),
+    );
+    show("/github.com/octo-org/tool/pull/7");
+    fireEvent.click(await screen.findByRole("button", { name: "Reply…" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), { target: { value: "Because." } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await vi.waitFor(() => expect(pullWrites()).toEqual([expect.objectContaining({ op: "reply", target: "T_1", body: "Because." })]));
+    fireEvent.click(screen.getByRole("button", { name: "Resolve conversation" }));
+    await vi.waitFor(() => expect(pullWrites()[1]).toEqual(expect.objectContaining({ op: "resolve", target: "T_1" })));
+  });
+
   it("reviews the diff it shows: an older head is refused, not reviewed", async () => {
     let head = A;
     serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file, writes(() => head));

@@ -105,8 +105,8 @@ func (g *fakeGitHub) Head(context.Context, string, int) (string, error) {
 	return "", errors.New("not in the fake")
 }
 
-func (g *fakeGitHub) Threads(context.Context, string, int) ([]model.Thread, int, error) {
-	return nil, 0, errors.New("not in the fake")
+func (g *fakeGitHub) Threads(context.Context, string, int) (model.ReviewThreads, error) {
+	return model.ReviewThreads{}, errors.New("not in the fake")
 }
 
 func (g *fakeGitHub) Diff(context.Context, string, string, string) ([]diff.File, error) {

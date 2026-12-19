@@ -27,6 +27,15 @@ type fakePulls struct {
 	writes   []string
 	refuse   error
 	pushAt   string
+
+	threadReads int
+}
+
+func (g *fakePulls) Threads(context.Context, string, int) (model.ReviewThreads, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.threadReads++
+	return model.ReviewThreads{Threads: []model.Thread{}, Pending: &model.PendingReview{ID: "PRR_1", Commit: g.head}}, nil
 }
 
 func (g *fakePulls) Head(context.Context, string, int) (string, error) {
@@ -209,5 +218,38 @@ func TestWritePullSaysAReviewMayCoverAPush(t *testing.T) {
 	v, err := s.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpReview, ID: "PR_1", Head: a, Event: "APPROVE"})
 	if err != nil || !strings.Contains(v.Warning, "New commits were pushed while the review was sent") || v.Pull.HeadOID != b {
 		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+func TestWritePullReadsTheThreadsAgain(t *testing.T) {
+	a := strings.Repeat("a", 40)
+	g := &fakePulls{head: a}
+	ch := make(pub, 64)
+	s, _ := newListSyncer(t, nil, ch, logging.Discard())
+	s.gh = g
+	ctx := context.Background()
+	w := model.Write{Op: model.OpThread, ID: "PR_1", Head: a, Path: "main.go", Line: 1, Side: "RIGHT", Body: "Why?"}
+	if _, err := s.WritePull(ctx, "octo-org/tool", 7, w); err != nil {
+		t.Fatal(err)
+	}
+	// what the page asks for after the answer is what GitHub has now
+	v, err := s.Threads(ctx, "octo-org/tool", 7)
+	if err != nil || v.Pending == nil || v.Pending.ID != "PRR_1" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	g.mu.Lock()
+	reads := g.threadReads
+	g.mu.Unlock()
+	if reads != 1 {
+		t.Errorf("read %d times", reads)
+	}
+	// a comment is not of the threads
+	if _, err := s.WritePull(ctx, "octo-org/tool", 7, model.Write{Op: model.OpComment, ID: "PR_1", Body: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.threadReads != 1 {
+		t.Errorf("read %d times", g.threadReads)
 	}
 }

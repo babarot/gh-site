@@ -37,7 +37,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { api } from "./api";
 import { dropDraft, readDraft, useDraft } from "./drafts";
 import { Editor } from "./Editor";
-import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, Reaction } from "./gen/server";
+import type { Issue, IssueEvent, IssueRef, IssueWrite, Option, ProjectItem, PullWrite, Reaction } from "./gen/server";
 import { githubURL, ItemLink, LabelChip, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { Markdown } from "./Markdown";
@@ -84,7 +84,7 @@ export function IssuePage() {
 
 // A change asked of the issue or pull request: what IssueWrite holds
 // besides the issue, and what only a pull request's write has.
-export type Change = Omit<IssueWrite, "repo" | "number" | "id"> & { head?: string; method?: string; event?: string };
+export type Change = Omit<IssueWrite, "repo" | "number" | "id"> & Omit<Partial<PullWrite>, "repo" | "number" | "id">;
 
 // Written is what a write answers with: what of it was not made.
 export type Written = { warning?: string; unmade?: string[] };

@@ -92,11 +92,13 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!, $last: 
 const threadsQuery = `query($owner: String!, $name: String!, $number: Int!, $after: String, $comments: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      reviews(states: PENDING, first: 1) { nodes { id commit { oid } comments { totalCount } } }
       reviewThreads(first: 100, after: $after) {
         totalCount
         pageInfo { hasNextPage endCursor }
         nodes {
-          id path diffSide line startLine originalLine isOutdated isResolved resolvedBy { login }
+          id path diffSide startDiffSide line startLine originalLine isOutdated isResolved resolvedBy { login }
+          viewerCanReply viewerCanResolve viewerCanUnresolve
           comments(first: $comments) { totalCount nodes {
             id createdAt author { login } bodyHTML lastEditedAt authorAssociation diffHunk
             viewerCanUpdate viewerCanDelete pullRequestReview { id } ` + reactionFields + `
@@ -324,16 +326,17 @@ func indexOf(rs []model.Reviewer, login string, team bool) int {
 }
 
 type threadNode struct {
-	ID           string
-	Path         string
-	DiffSide     string
-	Line         *int
-	StartLine    *int
-	OriginalLine *int
-	IsOutdated   bool
-	IsResolved   bool
-	ResolvedBy   *login
-	Comments     struct {
+	ID                                                   string
+	Path                                                 string
+	DiffSide, StartDiffSide                              string
+	ViewerCanReply, ViewerCanResolve, ViewerCanUnresolve bool
+	Line                                                 *int
+	StartLine                                            *int
+	OriginalLine                                         *int
+	IsOutdated                                           bool
+	IsResolved                                           bool
+	ResolvedBy                                           *login
+	Comments                                             struct {
 		TotalCount int
 		Nodes      []struct {
 			eventNode
@@ -351,18 +354,26 @@ func deref(p *int) int {
 }
 
 // Threads reads the review threads of a pull request, up to MaxThreads,
-// in pages of 100. Each costs 1 point.
-func (c *Client) Threads(ctx context.Context, repo string, number int) (threads []model.Thread, total int, err error) {
+// in pages of 100, and the viewer's pending review. Each page costs 1
+// point.
+func (c *Client) Threads(ctx context.Context, repo string, number int) (model.ReviewThreads, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
-		return nil, 0, fmt.Errorf("threads: %q is not owner/name", repo)
+		return model.ReviewThreads{}, fmt.Errorf("threads: %q is not owner/name", repo)
 	}
-	threads = []model.Thread{}
+	out := model.ReviewThreads{Threads: []model.Thread{}}
 	var after any
-	for len(threads) < MaxThreads {
+	for len(out.Threads) < MaxThreads {
 		var resp struct {
 			Repository *struct {
 				PullRequest *struct {
+					Reviews struct {
+						Nodes []struct {
+							ID       string
+							Commit   *struct{ Oid string }
+							Comments struct{ TotalCount int }
+						}
+					}
 					ReviewThreads struct {
 						TotalCount int
 						PageInfo   struct {
@@ -376,17 +387,30 @@ func (c *Client) Threads(ctx context.Context, repo string, number int) (threads 
 		}
 		vars := map[string]any{"owner": owner, "name": name, "number": number, "after": after, "comments": MaxThreadComments}
 		if err := c.query(ctx, threadsQuery, vars, &resp); err != nil {
-			return nil, 0, fmt.Errorf("review threads of %s#%d: %w", repo, number, err)
+			return model.ReviewThreads{}, fmt.Errorf("review threads of %s#%d: %w", repo, number, err)
 		}
 		if resp.Repository == nil || resp.Repository.PullRequest == nil {
-			return nil, 0, fmt.Errorf("review threads of %s#%d: %w", repo, number, ErrNotFound)
+			return model.ReviewThreads{}, fmt.Errorf("review threads of %s#%d: %w", repo, number, ErrNotFound)
 		}
-		rt := resp.Repository.PullRequest.ReviewThreads
-		total = rt.TotalCount
+		pr := resp.Repository.PullRequest
+		// only the viewer sees a pending review: it is the viewer's
+		if ns := pr.Reviews.Nodes; len(ns) > 0 && out.Pending == nil {
+			out.Pending = &model.PendingReview{ID: ns[0].ID, Comments: ns[0].Comments.TotalCount}
+			if ns[0].Commit != nil {
+				out.Pending.Commit = ns[0].Commit.Oid
+			}
+		}
+		rt := pr.ReviewThreads
+		out.Total = rt.TotalCount
 		for _, t := range rt.Nodes {
-			th := model.Thread{ID: t.ID, Path: t.Path, Side: t.DiffSide, Line: deref(t.Line), StartLine: deref(t.StartLine),
-				OriginalLine: deref(t.OriginalLine), Outdated: t.IsOutdated, Resolved: t.IsResolved, ResolvedBy: t.ResolvedBy.name(),
-				Total: t.Comments.TotalCount, Comments: []model.Event{}}
+			th := model.Thread{ID: t.ID, Path: t.Path, Side: t.DiffSide, StartSide: t.StartDiffSide, Line: deref(t.Line),
+				StartLine: deref(t.StartLine), OriginalLine: deref(t.OriginalLine), Outdated: t.IsOutdated, Resolved: t.IsResolved,
+				ResolvedBy: t.ResolvedBy.name(), Total: t.Comments.TotalCount, Comments: []model.Event{},
+				CanReply: t.ViewerCanReply, CanResolve: t.ViewerCanResolve, CanUnresolve: t.ViewerCanUnresolve}
+			// GitHub gives a thread on one line that line as its start too
+			if th.StartLine == th.Line {
+				th.StartLine, th.StartSide = 0, ""
+			}
 			for i, cm := range t.Comments.Nodes {
 				cm.Typename = "IssueComment"
 				e := cm.event()
@@ -399,14 +423,14 @@ func (c *Client) Threads(ctx context.Context, repo string, number int) (threads 
 				}
 				th.Comments = append(th.Comments, e)
 			}
-			threads = append(threads, th)
+			out.Threads = append(out.Threads, th)
 		}
 		if !rt.PageInfo.HasNextPage {
 			break
 		}
 		after = rt.PageInfo.EndCursor
 	}
-	return threads, total, nil
+	return out, nil
 }
 
 // isRef says whether s may name a commit or a branch in a URL's path: no

@@ -189,3 +189,49 @@ func TestPullWrite(t *testing.T) {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestPullWriteOnLines(t *testing.T) {
+	s, _ := newRepoServer()
+	var writes []model.Write
+	s.Backend = fakeBackend{writes: &writes}
+	post := func(body string) *httptest.ResponseRecorder {
+		return s.do(t, req{method: http.MethodPost, target: "/api/pull/write", body: body, origin: origin, cookie: testToken})
+	}
+	a := strings.Repeat("a", 40)
+	pr := `"repo":"octo-org/tool","number":7,"id":"PR_1",`
+	for _, body := range []string{
+		`{` + pr + `"op":"thread","head":"` + a + `","path":"main.go","line":5,"side":"RIGHT","startLine":3,"startSide":"RIGHT","body":"Why?"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":2,"side":"LEFT","body":"Gone?"}`,
+		`{` + pr + `"op":"reply","target":"PRRT_1","body":"Because."}`,
+		`{` + pr + `"op":"resolve","target":"PRRT_1"}`,
+		`{` + pr + `"op":"unresolve","target":"PRRT_1"}`,
+		`{` + pr + `"op":"discard","target":"PRR_1"}`,
+		`{` + pr + `"op":"review","review":"PRR_1","head":"` + a + `","event":"COMMENT"}`,
+	} {
+		if w := post(body); w.Code != 200 {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	want := model.Write{Op: "thread", ID: "PR_1", Head: a, Path: "main.go", Line: 5, Side: "RIGHT", StartLine: 3, StartSide: "RIGHT", Body: "Why?"}
+	if len(writes) != 7 || !reflect.DeepEqual(writes[0], want) {
+		t.Errorf("writes %+v", writes)
+	}
+	writes = writes[:0]
+	for _, body := range []string{
+		`{` + pr + `"op":"thread","path":"main.go","line":5,"side":"RIGHT","body":"no head nor review"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","line":5,"side":"RIGHT","body":"no path"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"UP","body":"x"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"RIGHT","startLine":7,"startSide":"RIGHT","body":"backwards"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"RIGHT"}`,
+		`{` + pr + `"op":"reply","body":"to nothing"}`,
+		`{` + pr + `"op":"discard"}`,
+		`{` + pr + `"op":"review","review":"a b","head":"` + a + `","event":"COMMENT"}`,
+	} {
+		if w := post(body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, w.Code)
+		}
+	}
+	if len(writes) != 0 {
+		t.Errorf("sent %+v", writes)
+	}
+}

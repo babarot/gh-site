@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/babarot/gh-site/internal/github"
@@ -70,10 +71,14 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := Threads{Threads: []Thread{}, Total: v.Total, FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing}
+	if p := v.Pending; p != nil {
+		out.Pending = &PendingReview{ID: p.ID, Commit: p.Commit, Comments: p.Comments}
+	}
 	for _, t := range v.Threads {
-		th := Thread{ID: t.ID, Path: t.Path, Side: t.Side, Line: t.Line, StartLine: t.StartLine, OriginalLine: t.OriginalLine,
-			Outdated: t.Outdated, Resolved: t.Resolved, ResolvedBy: t.ResolvedBy, DiffHunk: t.DiffHunk, Review: t.Review,
-			Total: t.Total, Comments: s.timelineOf(model.Timeline{Events: t.Comments}).Events}
+		th := Thread{ID: t.ID, Path: t.Path, Side: t.Side, StartSide: t.StartSide, Line: t.Line, StartLine: t.StartLine,
+			OriginalLine: t.OriginalLine, Outdated: t.Outdated, Resolved: t.Resolved, ResolvedBy: t.ResolvedBy, DiffHunk: t.DiffHunk,
+			Review: t.Review, Total: t.Total, Comments: s.timelineOf(model.Timeline{Events: t.Comments}).Events,
+			CanReply: t.CanReply, CanResolve: t.CanResolve, CanUnresolve: t.CanUnresolve}
 		out.Threads = append(out.Threads, th)
 	}
 	writeJSON(w, out)
@@ -158,7 +163,9 @@ func diffFileOf(f model.DiffFile) DiffFile {
 var (
 	pullOps = []string{model.OpTitle, model.OpBody, model.OpComment, model.OpEditComment, model.OpDeleteComment, model.OpLabels,
 		model.OpAssignees, model.OpMilestone, model.OpClose, model.OpReopen, model.OpReact, model.OpReviewers, model.OpReady,
-		model.OpDraft, model.OpMerge, model.OpAutoMerge, model.OpNoAutoMerge, model.OpReview}
+		model.OpDraft, model.OpMerge, model.OpAutoMerge, model.OpNoAutoMerge, model.OpReview, model.OpThread, model.OpReply,
+		model.OpResolve, model.OpUnresolve, model.OpDiscard}
+	sides   = []string{"LEFT", "RIGHT"}
 	methods = []string{"", "MERGE", "SQUASH", "REBASE"}
 	events  = []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}
 	// reviewerName is a login, or org/team for a team.
@@ -188,8 +195,26 @@ func checkPull(in PullWrite) string {
 		return "no such merge method: " + in.Method
 	case in.Op == model.OpReview && !slices.Contains(events, in.Event):
 		return "no such review: " + in.Event
-	case in.Op == model.OpReview && in.Event != "APPROVE" && in.Body == "":
+	case in.Op == model.OpReview && in.Event != "APPROVE" && in.Body == "" && in.Review == "":
 		return "this review needs a body"
+	case in.Review != "" && !nodeID.MatchString(in.Review):
+		return "review is the pending review's ID"
+	case (in.Op == model.OpThread || in.Op == model.OpReply) && in.Body == "":
+		return "a comment needs a body"
+	case (in.Op == model.OpReply || in.Op == model.OpResolve || in.Op == model.OpUnresolve || in.Op == model.OpDiscard) && in.Target == "":
+		return "target is the thread or review"
+	}
+	if in.Op == model.OpThread {
+		switch {
+		case in.Path == "" || len(in.Path) > 4096 || strings.ContainsRune(in.Path, 0):
+			return "path is the file's"
+		case in.Line < 1 || !slices.Contains(sides, in.Side):
+			return "line and side place the comment"
+		case in.StartLine != 0 && (in.StartLine < 1 || !slices.Contains(sides, in.StartSide) || in.StartSide == in.Side && in.StartLine >= in.Line):
+			return "startLine and startSide begin a range before line"
+		case in.Review == "" && !oid.MatchString(in.Head):
+			return "head is the commit of the diff, to begin a review at"
+		}
 	}
 	names := slices.Concat(in.Add, in.Remove)
 	if in.Op == model.OpReviewers {
@@ -220,7 +245,8 @@ func (s *Server) writePull(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := s.Backend.WritePull(asked(r), in.Repo, in.Number, model.Write{
 		Op: in.Op, ID: in.ID, Title: in.Title, Body: in.Body, Add: in.Add, Remove: in.Remove, Target: in.Target,
-		Content: in.Content, Undo: in.Undo, Head: in.Head, Method: in.Method, Event: in.Event,
+		Content: in.Content, Undo: in.Undo, Head: in.Head, Method: in.Method, Event: in.Event, Review: in.Review,
+		Path: in.Path, Line: in.Line, Side: in.Side, StartLine: in.StartLine, StartSide: in.StartSide,
 	})
 	if errors.Is(err, syncer.ErrHeadMoved) {
 		fail(w, http.StatusConflict, Error{Error: err.Error(), HeadMoved: true})

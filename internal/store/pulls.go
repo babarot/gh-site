@@ -59,22 +59,16 @@ func (s *Store) PutPull(p model.Pull, at time.Time) error {
 	return s.putDetail(IssueKey(p.Repo, p.Number), p.UpdatedAt, at, p)
 }
 
-type threads struct {
-	Threads []model.Thread
-	Total   int
-}
-
 // Threads are the review threads kept for the pull request key, and when
 // they were read.
-func (s *Store) Threads(key string) (ts []model.Thread, total int, at time.Time, ok bool, err error) {
-	var t threads
+func (s *Store) Threads(key string) (t model.ReviewThreads, at time.Time, ok bool, err error) {
 	at, ok, err = s.detail(threadsKey(key), &t)
-	return t.Threads, t.Total, at, ok, err
+	return t, at, ok, err
 }
 
 // PutThreads keeps the review threads of the pull request key, read at at.
-func (s *Store) PutThreads(key string, ts []model.Thread, total int, at time.Time) error {
-	return s.putDetail(threadsKey(key), at, at, threads{Threads: ts, Total: total})
+func (s *Store) PutThreads(key string, t model.ReviewThreads, at time.Time) error {
+	return s.putDetail(threadsKey(key), at, at, t)
 }
 
 // Diff is the diff kept of the pull request key between the commits base

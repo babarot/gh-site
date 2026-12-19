@@ -119,3 +119,65 @@ func TestWritePullCloseWithAComment(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
+
+func TestWritePullBeginsAReviewForALineComment(t *testing.T) {
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		switch n {
+		case 1:
+			_, _ = io.WriteString(w, `{"data":{"m0":{"pullRequestReview":{"id":"PRR_1"}}}}`)
+		case 2:
+			_, _ = io.WriteString(w, `{"data":{"m0":{"clientMutationId":null}}}`)
+		default:
+			_, _ = io.WriteString(w, pullJSON)
+		}
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	w := model.Write{Op: model.OpThread, ID: "PR_1", Head: headA, Path: "main.go", Line: 5, Side: "RIGHT", StartLine: 3, StartSide: "RIGHT", Body: "Why?"}
+	if _, err := c.WritePull(context.Background(), "octo-org/tool", 7, w); err != nil {
+		t.Fatal(err)
+	}
+	q, vars := gqlVars(t, g.bodies[0])
+	if !strings.Contains(q, "addPullRequestReview(") || vars["head"] != headA || vars["id"] != "PR_1" {
+		t.Errorf("begun with %s %v", q, vars)
+	}
+	q, vars = gqlVars(t, g.bodies[1])
+	if !strings.Contains(q, "addPullRequestReviewThread") || vars["review"] != "PRR_1" || vars["path"] != "main.go" ||
+		vars["line"] != float64(5) || vars["startLine"] != float64(3) || vars["side"] != "RIGHT" {
+		t.Errorf("thread %s %v", q, vars)
+	}
+	// to a review begun, it goes at once; one line has no start
+	g2 := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"data":{"m0":{"clientMutationId":null}}}`)
+			return
+		}
+		_, _ = io.WriteString(w, pullJSON)
+	})
+	c = newClient(t, g2, sched.New(sched.Options{}), nil, nil)
+	w = model.Write{Op: model.OpThread, ID: "PR_1", Review: "PRR_1", Path: "main.go", Line: 5, Side: "LEFT", Body: "Gone?"}
+	if _, err := c.WritePull(context.Background(), "octo-org/tool", 7, w); err != nil {
+		t.Fatal(err)
+	}
+	if q, vars := gqlVars(t, g2.bodies[0]); strings.Contains(q, "startLine") || vars["review"] != "PRR_1" || g2.count() != 2 {
+		t.Errorf("%s %v %d", q, vars, g2.count())
+	}
+}
+
+func TestWritePullSendsThePendingReview(t *testing.T) {
+	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, _ string) {
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"data":{"m0":{"clientMutationId":null}}}`)
+			return
+		}
+		_, _ = io.WriteString(w, pullJSON)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	w := model.Write{Op: model.OpReview, ID: "PR_1", Head: headA, Review: "PRR_1", Event: "REQUEST_CHANGES"}
+	if _, err := c.WritePull(context.Background(), "octo-org/tool", 7, w); err != nil {
+		t.Fatal(err)
+	}
+	q, vars := gqlVars(t, g.bodies[0])
+	if !strings.Contains(q, "submitPullRequestReview") || vars["review"] != "PRR_1" || vars["event"] != "REQUEST_CHANGES" || vars["body"] != nil {
+		t.Errorf("%s %v", q, vars)
+	}
+}

@@ -759,8 +759,11 @@ export interface PullCan {
  * title, body, comment, editComment, deleteComment, labels, assignees,
  * milestone, close, reopen and react, with the same fields, or reviewers
  * (add and remove: logins, or org/team for a team), ready, draft, merge
- * and autoMerge (head and method), noAutoMerge, and review (head, event
- * and body). Head is the head commit the page showed: a review or merge is
+ * and autoMerge (head and method), noAutoMerge, review (head, event and
+ * body, and review to send the pending one), thread (path, line, side,
+ * startLine and startSide, body, and review, or head to begin one), reply
+ * (target: the thread, and body), resolve and unresolve (target), and
+ * discard (target: the pending review). Head is the head commit the page showed: a review or merge is
  * not sent when the pull request has moved on, and the answer is 409 with
  * headMoved.
  */
@@ -779,6 +782,19 @@ export interface PullWrite {
   head?: string;
   method?: string;
   event?: string;
+  /**
+   * Review is the viewer's pending review.
+   */
+  review?: string;
+  /**
+   * Path, Line, Side, StartLine and StartSide place a comment on lines of
+   * the diff at Head; StartLine is left out for one line.
+   */
+  path?: string;
+  line?: number /* int */;
+  side?: string;
+  startLine?: number /* int */;
+  startSide?: string;
 }
 /**
  * Checks are the checks of a pull request's head commit. State is their
@@ -829,6 +845,20 @@ export interface Threads {
   total: number /* int */;
   fetchedAt: string;
   refreshing: boolean;
+  /**
+   * Pending is the viewer's review begun and not sent, if any: its
+   * comments are in Threads, whose Review is its ID.
+   */
+  pending?: PendingReview;
+}
+/**
+ * PendingReview is a review the viewer has begun and not sent. Commit is
+ * the commit it is of; Comments counts its comments.
+ */
+export interface PendingReview {
+  id: string;
+  commit: string;
+  comments: number /* int */;
 }
 /**
  * Thread is a conversation on lines of a pull request's diff. Line is the
@@ -839,6 +869,7 @@ export interface Thread {
   id: string;
   path: string;
   side: string;
+  startSide?: string;
   line?: number /* int */;
   startLine?: number /* int */;
   originalLine?: number /* int */;
@@ -858,6 +889,9 @@ export interface Thread {
    * Total counts every comment, also those not in Comments.
    */
   total: number /* int */;
+  canReply: boolean;
+  canResolve: boolean;
+  canUnresolve: boolean;
 }
 /**
  * Diff is GET /api/diff?repo=&number=&head=: the files a pull request

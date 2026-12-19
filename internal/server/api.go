@@ -561,8 +561,11 @@ type PullCan struct {
 // title, body, comment, editComment, deleteComment, labels, assignees,
 // milestone, close, reopen and react, with the same fields, or reviewers
 // (add and remove: logins, or org/team for a team), ready, draft, merge
-// and autoMerge (head and method), noAutoMerge, and review (head, event
-// and body). Head is the head commit the page showed: a review or merge is
+// and autoMerge (head and method), noAutoMerge, review (head, event and
+// body, and review to send the pending one), thread (path, line, side,
+// startLine and startSide, body, and review, or head to begin one), reply
+// (target: the thread, and body), resolve and unresolve (target), and
+// discard (target: the pending review). Head is the head commit the page showed: a review or merge is
 // not sent when the pull request has moved on, and the answer is 409 with
 // headMoved.
 type PullWrite struct {
@@ -580,6 +583,15 @@ type PullWrite struct {
 	Head    string   `json:"head,omitempty"`
 	Method  string   `json:"method,omitempty"`
 	Event   string   `json:"event,omitempty"`
+	// Review is the viewer's pending review.
+	Review string `json:"review,omitempty"`
+	// Path, Line, Side, StartLine and StartSide place a comment on lines of
+	// the diff at Head; StartLine is left out for one line.
+	Path      string `json:"path,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Side      string `json:"side,omitempty"`
+	StartLine int    `json:"startLine,omitempty"`
+	StartSide string `json:"startSide,omitempty"`
 }
 
 // Checks are the checks of a pull request's head commit. State is their
@@ -622,6 +634,17 @@ type Threads struct {
 	Total      int    `json:"total"`
 	FetchedAt  string `json:"fetchedAt"`
 	Refreshing bool   `json:"refreshing"`
+	// Pending is the viewer's review begun and not sent, if any: its
+	// comments are in Threads, whose Review is its ID.
+	Pending *PendingReview `json:"pending,omitempty"`
+}
+
+// PendingReview is a review the viewer has begun and not sent. Commit is
+// the commit it is of; Comments counts its comments.
+type PendingReview struct {
+	ID       string `json:"id"`
+	Commit   string `json:"commit"`
+	Comments int    `json:"comments"`
 }
 
 // Thread is a conversation on lines of a pull request's diff. Line is the
@@ -631,6 +654,7 @@ type Thread struct {
 	ID           string `json:"id"`
 	Path         string `json:"path"`
 	Side         string `json:"side"`
+	StartSide    string `json:"startSide,omitempty"`
 	Line         int    `json:"line,omitempty"`
 	StartLine    int    `json:"startLine,omitempty"`
 	OriginalLine int    `json:"originalLine,omitempty"`
@@ -643,7 +667,10 @@ type Thread struct {
 	Review   string       `json:"review,omitempty"`
 	Comments []IssueEvent `json:"comments"`
 	// Total counts every comment, also those not in Comments.
-	Total int `json:"total"`
+	Total        int  `json:"total"`
+	CanReply     bool `json:"canReply"`
+	CanResolve   bool `json:"canResolve"`
+	CanUnresolve bool `json:"canUnresolve"`
 }
 
 // Diff is GET /api/diff?repo=&number=&head=: the files a pull request

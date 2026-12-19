@@ -66,11 +66,12 @@ func TestPullAndThreads(t *testing.T) {
 	if got, when, ok, err := s.Pull("octo-org/tool#3"); err != nil || !ok || got.HeadOID != "abc" || !when.Equal(at) {
 		t.Errorf("%+v %v %v %v", got, when, ok, err)
 	}
-	if err := s.PutThreads("octo-org/tool#3", []model.Thread{{ID: "T_1", Path: "a.go"}}, 1, at); err != nil {
+	rt := model.ReviewThreads{Threads: []model.Thread{{ID: "T_1", Path: "a.go"}}, Total: 1, Pending: &model.PendingReview{ID: "PRR_1", Commit: "abc"}}
+	if err := s.PutThreads("octo-org/tool#3", rt, at); err != nil {
 		t.Fatal(err)
 	}
-	if ts, total, _, ok, err := s.Threads("octo-org/tool#3"); err != nil || !ok || total != 1 || ts[0].ID != "T_1" {
-		t.Errorf("%+v %d %v %v", ts, total, ok, err)
+	if got, _, ok, err := s.Threads("octo-org/tool#3"); err != nil || !ok || got.Total != 1 || got.Threads[0].ID != "T_1" || got.Pending.ID != "PRR_1" {
+		t.Errorf("%+v %v %v", got, ok, err)
 	}
 	if _, _, ok, _ := s.Pull("octo-org/tool#4"); ok {
 		t.Error("found one not kept")

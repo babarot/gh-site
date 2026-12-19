@@ -105,8 +105,43 @@ func (c *Client) WritePull(ctx context.Context, repo string, number int, w model
 		if w.Head == "" {
 			return model.Pull{}, errors.New("write review: no head")
 		}
+		if w.Review != "" {
+			// the pending review, with its comments: it is of the commit
+			// it was begun at
+			m.add(`submitPullRequestReview(input: {pullRequestReviewId: ` + m.v("review", "ID!", w.Review) +
+				`, event: ` + m.v("event", "PullRequestReviewEvent!", w.Event) + `, body: ` + m.v("body", "String", nullable(w.Body)) + `}) ` + done)
+			break
+		}
 		m.add(`addPullRequestReview(input: {` + pr + `, commitOID: ` + m.v("head", "GitObjectID", w.Head) +
 			`, event: ` + m.v("event", "PullRequestReviewEvent", w.Event) + `, body: ` + m.v("body", "String", nullable(w.Body)) + `}) ` + done)
+	case model.OpThread:
+		review := w.Review
+		if review == "" {
+			// a review is begun, pending, of the commit whose diff the
+			// comment is on
+			var err error
+			if review, err = c.beginReview(ctx, w.ID, w.Head); err != nil {
+				return model.Pull{}, fmt.Errorf("write thread to %s#%d: %w", repo, number, err)
+			}
+		}
+		args := `pullRequestReviewId: ` + m.v("review", "ID!", review) + `, path: ` + m.v("path", "String!", w.Path) +
+			`, line: ` + m.v("line", "Int!", w.Line) + `, side: ` + m.v("side", "DiffSide", w.Side) + `, body: ` + m.v("body", "String!", w.Body)
+		if w.StartLine > 0 {
+			args += `, startLine: ` + m.v("startLine", "Int", w.StartLine) + `, startSide: ` + m.v("startSide", "DiffSide", w.StartSide)
+		}
+		m.add(`addPullRequestReviewThread(input: {` + args + `}) ` + done)
+	case model.OpReply:
+		// to the pending review, when there is one: GitHub puts it there
+		m.add(`addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: ` + m.v("target", "ID!", w.Target) +
+			`, body: ` + m.v("body", "String!", w.Body) + `}) ` + done)
+	case model.OpResolve, model.OpUnresolve:
+		f := "resolveReviewThread"
+		if w.Op == model.OpUnresolve {
+			f = "unresolveReviewThread"
+		}
+		m.add(f + `(input: {threadId: ` + m.v("target", "ID!", w.Target) + `}) ` + done)
+	case model.OpDiscard:
+		m.add(`deletePullRequestReview(input: {pullRequestReviewId: ` + m.v("target", "ID!", w.Target) + `}) ` + done)
 	default:
 		return model.Pull{}, fmt.Errorf("write: no such change %q to a pull request", w.Op)
 	}
@@ -235,4 +270,25 @@ func HeadModified(err error) bool {
 		}
 	}
 	return false
+}
+
+// beginReview makes a pending review of the pull request pr, of the
+// commit head, and returns its ID.
+func (c *Client) beginReview(ctx context.Context, pr, head string) (string, error) {
+	if head == "" {
+		return "", errors.New("no head to begin a review at")
+	}
+	var resp struct {
+		M0 *struct {
+			PullRequestReview *struct{ ID string }
+		}
+	}
+	q := `mutation($id: ID!, $head: GitObjectID) { m0: addPullRequestReview(input: {pullRequestId: $id, commitOID: $head}) { pullRequestReview { id } } }`
+	if err := c.mutate(ctx, q, map[string]any{"id": pr, "head": head}, &resp); err != nil {
+		return "", err
+	}
+	if resp.M0 == nil || resp.M0.PullRequestReview == nil {
+		return "", errors.New("no review was begun")
+	}
+	return resp.M0.PullRequestReview.ID, nil
 }

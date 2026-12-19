@@ -1068,6 +1068,50 @@ body {
   font-size: 14px;
 }
 
+.thread-tools {
+  padding: 8px 12px;
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.line-form {
+  margin: 8px 0;
+  padding: 8px;
+  font-family: var(--fontStack-sansSerif);
+  white-space: normal;
+  background: var(--bgColor-default);
+  border: 1px solid var(--borderColor-accent-emphasis);
+  border-radius: 6px;
+}
+
+.line-form-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.diff-num-btn {
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.diff-num-btn:hover {
+  color: var(--fgColor-accent);
+  text-decoration: underline;
+}
+
+td.diff-num.diff-chosen,
+.diff-add td.diff-num.diff-chosen,
+.diff-del td.diff-num.diff-chosen {
+  color: var(--fgColor-default);
+  background: var(--bgColor-attention-muted);
+}
+
 .merge-box {
   margin: 8px 0 16px;
   padding: 12px 16px;
@@ -1521,4 +1565,59 @@ td.diff-empty {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
+}
+
+/* Primer's flash is in a part of Primer CSS not loaded: its look, here */
+.flash {
+  padding: 12px 16px;
+  color: var(--fgColor-default);
+  background: var(--bgColor-accent-muted);
+  border: 1px solid var(--borderColor-accent-muted);
+  border-radius: 6px;
+}
+
+.flash-warn {
+  background: var(--bgColor-attention-muted);
+  border-color: var(--borderColor-attention-muted);
+}
+
+.flash-error {
+  background: var(--bgColor-danger-muted);
+  border-color: var(--borderColor-danger-muted);
+}
+
+/* a suggested change in a comment, as GitHub renders it */
+.markdown-body .blob-code-deletion,
+.markdown-body .blob-num-deletion {
+  background: var(--diffBlob-deletionLine-bgColor);
+}
+
+.markdown-body .blob-code-addition,
+.markdown-body .blob-num-addition {
+  background: var(--diffBlob-additionLine-bgColor);
+}
+
+.markdown-body .blob-code-marker-deletion::before {
+  content: "- ";
+}
+
+.markdown-body .blob-code-marker-addition::before {
+  content: "+ ";
+}
+
+.markdown-body .js-suggested-changes-blob .blob-code-inner {
+  font-family: var(--fontStack-monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.markdown-body .js-suggested-changes-blob .blob-num {
+  width: 1%;
+  min-width: 24px;
+}
+
+.markdown-body .js-suggested-changes-blob table {
+  display: table;
+  width: 100%;
+  margin: 0;
 }

@@ -303,9 +303,10 @@ type Reviewer struct {
 // line on Side (LEFT, the base; RIGHT, the head) of the diff it was put
 // on, StartLine the first of a range; both are 0 when it is outdated.
 type Thread struct {
-	ID                 string
-	Path               string
-	Side               string
+	ID   string
+	Path string
+	// Side and StartSide are LEFT or RIGHT: the old lines or the new.
+	Side, StartSide    string
 	Line, StartLine    int
 	OriginalLine       int
 	Outdated, Resolved bool
@@ -317,6 +318,24 @@ type Thread struct {
 	Comments []Event
 	// Total counts every comment, also those not in Comments.
 	Total int
+	// CanReply, CanResolve and CanUnresolve are the viewer's.
+	CanReply, CanResolve, CanUnresolve bool
+}
+
+// ReviewThreads are the review threads of a pull request, and the
+// viewer's pending review, whose comments are in them too.
+type ReviewThreads struct {
+	Threads []Thread
+	// Total counts every thread, also those not in Threads.
+	Total   int
+	Pending *PendingReview
+}
+
+// PendingReview is a review the viewer has begun and not sent: only the
+// viewer sees it. Commit is the commit it is of.
+type PendingReview struct {
+	ID, Commit string
+	Comments   int
 }
 
 // Diff is the change of a pull request at a head commit, file by file.
@@ -391,6 +410,13 @@ type Write struct {
 	// Method is a merge's (MERGE, SQUASH, REBASE), Event a review's
 	// (APPROVE, REQUEST_CHANGES, COMMENT).
 	Method, Event string
+	// Review is the viewer's pending review, to add to or to send.
+	Review string
+	// Path, Line, Side, StartLine and StartSide place a comment on lines
+	// of a diff; StartLine is 0 for one line.
+	Path            string
+	Line, StartLine int
+	Side, StartSide string
 }
 
 // Option is one of what a field of an issue may be set to: a label, an
@@ -430,5 +456,10 @@ const (
 	OpMerge       = "merge"       // Head, Method
 	OpAutoMerge   = "autoMerge"   // Head, Method
 	OpNoAutoMerge = "noAutoMerge" // turns auto-merge off
-	OpReview      = "review"      // Head, Event, Body
+	OpReview      = "review"      // Head, Event, Body; Review to send the pending one
+	OpThread      = "thread"      // Path, Line, Side, StartLine, StartSide, Body; Review, or Head to begin one
+	OpReply       = "reply"       // Target (the thread), Body
+	OpResolve     = "resolve"     // Target (the thread)
+	OpUnresolve   = "unresolve"   // Target (the thread)
+	OpDiscard     = "discard"     // Target (the pending review)
 )

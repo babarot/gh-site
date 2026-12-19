@@ -115,8 +115,8 @@ func TestDiffTooLarge(t *testing.T) {
 
 func TestThreadsReadEveryPage(t *testing.T) {
 	page := func(id, more, cursor string) string {
-		return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":2,"pageInfo":{"hasNextPage":` + more + `,"endCursor":"` + cursor + `"},"nodes":[
-		  {"id":"` + id + `","path":"a.go","diffSide":"RIGHT","line":3,"startLine":null,"originalLine":3,"isOutdated":false,"isResolved":true,"resolvedBy":{"login":"hubot"},
+		return `{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[{"id":"PRR_9","commit":{"oid":"` + headA + `"},"comments":{"totalCount":1}}]},"reviewThreads":{"totalCount":2,"pageInfo":{"hasNextPage":` + more + `,"endCursor":"` + cursor + `"},"nodes":[
+		  {"id":"` + id + `","path":"a.go","diffSide":"RIGHT","line":3,"startLine":3,"viewerCanReply":true,"originalLine":3,"isOutdated":false,"isResolved":true,"resolvedBy":{"login":"hubot"},
 		   "comments":{"totalCount":1,"nodes":[{"id":"C_` + id + `","createdAt":"2030-01-01T00:00:00Z","author":{"login":"hubot"},"bodyHTML":"<p>Why?</p>","diffHunk":"@@ -1 +1 @@","pullRequestReview":{"id":"R_1"},"reactionGroups":[]}]}}]}}},"rateLimit":{"cost":1}}}`
 	}
 	g := newGitHub(t, func(n int, w http.ResponseWriter, _ *http.Request, body string) {
@@ -130,9 +130,14 @@ func TestThreadsReadEveryPage(t *testing.T) {
 		_, _ = io.WriteString(w, page("T_2", "false", ""))
 	})
 	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
-	ts, total, err := c.Threads(context.Background(), "octo-org/tool", 7)
-	if err != nil || total != 2 || len(ts) != 2 || ts[1].ID != "T_2" || ts[0].Review != "R_1" || ts[0].Comments[0].Kind != "PullRequestReviewComment" || !ts[0].Resolved || ts[0].Line != 3 {
-		t.Fatalf("%+v %d %v", ts, total, err)
+	rt, err := c.Threads(context.Background(), "octo-org/tool", 7)
+	ts := rt.Threads
+	if err != nil || rt.Total != 2 || len(ts) != 2 || ts[1].ID != "T_2" || ts[0].Review != "R_1" || ts[0].Comments[0].Kind != "PullRequestReviewComment" || !ts[0].Resolved || ts[0].Line != 3 {
+		t.Fatalf("%+v %v", rt, err)
+	}
+	// one line is no range; the pending review is the viewer's
+	if ts[0].StartLine != 0 || !ts[0].CanReply || rt.Pending == nil || rt.Pending.ID != "PRR_9" || rt.Pending.Commit != headA {
+		t.Errorf("%+v %+v", ts[0], rt.Pending)
 	}
 }
 

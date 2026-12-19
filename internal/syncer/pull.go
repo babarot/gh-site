@@ -35,6 +35,7 @@ var ErrHeadMoved = errors.New("new commits were pushed after you looked: nothing
 type ThreadsView struct {
 	Threads    []model.Thread
 	Total      int
+	Pending    *model.PendingReview
 	FetchedAt  time.Time
 	Refreshing bool
 }
@@ -112,13 +113,13 @@ func (s *Syncer) readPull(ctx context.Context, repo string, number int) (PullVie
 // which takes the longest for a large one.
 func (s *Syncer) Threads(ctx context.Context, repo string, number int) (ThreadsView, error) {
 	key := store.IssueKey(repo, number)
-	ts, total, at, ok, err := s.store.Threads(key)
+	rt, at, ok, err := s.store.Threads(key)
 	if err != nil {
 		s.log.Warn("read review threads from the cache", logging.KeyItem, key, logging.KeyErr, err.Error())
 		ok = false
 	}
 	if ok {
-		v := ThreadsView{Threads: ts, Total: total, FetchedAt: at}
+		v := ThreadsView{Threads: rt.Threads, Total: rt.Total, Pending: rt.Pending, FetchedAt: at}
 		if s.now().Sub(at) >= DetailTTL {
 			v.Refreshing = true
 			s.background("threads "+key, "threads", func(ctx context.Context) error {
@@ -148,10 +149,11 @@ func (s *Syncer) Threads(ctx context.Context, repo string, number int) (ThreadsV
 
 func (s *Syncer) readThreads(ctx context.Context, repo string, number int) (ThreadsView, error) {
 	start := time.Now()
-	ts, total, err := s.gh.Threads(ctx, repo, number)
+	rt, err := s.gh.Threads(ctx, repo, number)
 	if err != nil {
 		return ThreadsView{}, err
 	}
+	ts := rt.Threads
 	for i := range ts {
 		for j := range ts[i].Comments {
 			ts[i].Comments[j].BodyHTML = sanitize.Attachments(ts[i].Comments[j].BodyHTML)
@@ -159,11 +161,11 @@ func (s *Syncer) readThreads(ctx context.Context, repo string, number int) (Thre
 	}
 	at := s.now()
 	key := store.IssueKey(repo, number)
-	if err := s.store.PutThreads(key, ts, total, at); err != nil {
+	if err := s.store.PutThreads(key, rt, at); err != nil {
 		return ThreadsView{}, err
 	}
 	s.log.Info("review threads read", logging.KeyItem, key, "threads", len(ts), logging.KeyDurationMS, time.Since(start).Milliseconds())
-	return ThreadsView{Threads: ts, Total: total, FetchedAt: at}, nil
+	return ThreadsView{Threads: ts, Total: rt.Total, Pending: rt.Pending, FetchedAt: at}, nil
 }
 
 // Diff returns the diff of the pull request repo#number at head, without
@@ -302,6 +304,24 @@ func (s *Syncer) WritePull(ctx context.Context, repo string, number int, w model
 		}
 	}
 	p, err := s.gh.WritePull(ctx, repo, number, w)
+	if threaded(w) {
+		// what was made of it is in the threads: read them, at once when
+		// it was made, for the page asking for them after its answer
+		if err == nil {
+			if _, terr := s.readThreads(ctx, repo, number); terr != nil {
+				s.log.Warn("read review threads after a write", logging.KeyItem, key, logging.KeyErr, terr.Error())
+			}
+			s.pub.Publish(ChangedThreads, key)
+		} else {
+			s.background("threads "+key, "threads", func(ctx context.Context) error {
+				if _, err := s.readThreads(ctx, repo, number); err != nil {
+					return err
+				}
+				s.pub.Publish(ChangedThreads, key)
+				return nil
+			})
+		}
+	}
 	if headed[w.Op] && github.HeadModified(err) {
 		// GitHub saw the push before the head read above did
 		s.log.Info("pull request write refused by GitHub", logging.KeyItem, key, "op", w.Op, logging.KeyErr, err.Error())
@@ -369,4 +389,16 @@ func (s *Syncer) readAgain(repo string, number int) {
 		s.pub.Publish(ChangedIssue, key)
 		return nil
 	})
+}
+
+// threaded says whether w changes the review threads or the pending
+// review.
+func threaded(w model.Write) bool {
+	switch w.Op {
+	case model.OpThread, model.OpReply, model.OpResolve, model.OpUnresolve, model.OpDiscard:
+		return true
+	case model.OpReview:
+		return w.Review != ""
+	}
+	return false
 }

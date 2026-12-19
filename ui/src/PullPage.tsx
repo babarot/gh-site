@@ -25,10 +25,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { api, APIFailure } from "./api";
-import { DiffView, ThreadBox } from "./Diff";
+import { DiffView, PendingContext, ThreadBox } from "./Diff";
 import { useDraft } from "./drafts";
 import { Editor } from "./Editor";
-import type { Check, IssueEvent, Option, Pull, PullWrite, Thread, Threads } from "./gen/server";
+import type { Check, IssueEvent, Option, PendingReview, Pull, PullWrite, Thread, Threads } from "./gen/server";
 import { type Change, Comment, CommentBox, EventRow, SideSection, Title, useSending, useWrites, WritesContext } from "./IssuePage";
 import { githubURL, LabelChip } from "./ItemRow";
 import { Blank } from "./ListPage";
@@ -127,10 +127,18 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
         head: c.head,
         method: c.method,
         event: c.event,
+        review: c.review,
+        path: c.path,
+        line: c.line,
+        side: c.side,
+        startLine: c.startLine,
+        startSide: c.startSide,
       };
+      const onThreads = ["thread", "reply", "resolve", "unresolve", "discard"].includes(c.op) || (c.op === "review" && !!c.review);
       try {
         const next = await api.pullWrite(w);
         qc.setQueryData(key, next);
+        if (onThreads) void qc.invalidateQueries({ queryKey: ["threads", `${it.repo}#${it.number}`] });
         if (next.warning) setError(next.warning);
         return next;
       } catch (err) {
@@ -157,91 +165,93 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
   };
   return (
     <WritesContext.Provider value={{ run, busy: busy > 0 }}>
-      <article className="issue">
-        <header className="issue-head">
-          <div className="issue-crumb color-fg-muted f6">
-            <Link to={`/github.com/${it.repo}/pulls`} className="Link--secondary">
-              {it.repo}
-            </Link>
-          </div>
-          <Title item={it} canUpdate={p.can.update} />
-          <div className="issue-meta">
-            <span className={`state ${cls}`}>
-              {icon} {label}
-            </span>
-            <span className="color-fg-muted f6">
-              <b className="color-fg-default">{p.merged ? p.mergedBy || it.author : it.author}</b>{" "}
-              {p.merged ? (
-                <>
-                  merged {commits} into <Branch name={p.baseRef} /> from <Branch name={head} /> {ago(p.mergedAt ?? it.updatedAt)}
-                </>
-              ) : (
-                <>
-                  wants to merge {commits} into <Branch name={p.baseRef} /> from <Branch name={head} />
-                </>
-              )}
-              {p.refreshing && " · refreshing…"}
-              {busy > 0 && " · saving…"}
-            </span>
-            <span className="flex-auto" />
-            {open && <ReviewButton p={p} head={tab === "files" ? diffHead : p.headOid} />}
-            <button className="btn btn-sm" type="button" onClick={copy}>
-              <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
-            </button>
-            <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
-              <LinkExternalIcon size={14} /> GitHub
-            </a>
-          </div>
-          <nav className="pull-tabs" aria-label="Pull request">
-            <NavLink to={base} end className="pull-tab">
-              <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
-            </NavLink>
-            <NavLink to={`${base}/checks`} className="pull-tab">
-              <CheckIcon size={16} /> Checks <span className="Counter">{p.checks.total}</span>
-            </NavLink>
-            <NavLink to={`${base}/files`} className="pull-tab">
-              <FileDiffIcon size={16} /> Files changed <span className="Counter">{p.changedFiles}</span>
-            </NavLink>
-            <span className="flex-auto" />
-            <span className="f6 pull-stat">
-              <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span>{" "}
-              <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span>
-            </span>
-          </nav>
-        </header>
-        {error && (
-          <div className="flash flash-error mb-3 d-flex" role="alert">
-            <span className="flex-auto">{error}</span>
-            <button type="button" className="btn-octicon" aria-label="Dismiss" onClick={() => setError(null)}>
-              <XIcon />
-            </button>
-          </div>
-        )}
-        {tab === "conversation" && (
-          <div className="issue-grid">
-            <div className="issue-main">
-              <Comment
-                repo={it.repo}
-                id={it.id}
-                body
-                actor={it.author}
-                at={it.createdAt}
-                html={p.bodyHTML}
-                canEdit={p.can.update}
-                reactions={p.reactions}
-                canReact={p.can.react}
-              />
-              <PullEvents p={p} threads={threads?.threads ?? []} />
-              {threadsError && <p className="color-fg-danger f6">Could not read the review comments: {threadsError}</p>}
-              <MergeBox p={p} base={base} />
-              <CommentBox item={it} canClose={p.can.close && !p.merged} canReopen={p.can.reopen && !p.merged} />
+    <PendingContext.Provider value={threads?.pending}>
+        <article className="issue">
+          <header className="issue-head">
+            <div className="issue-crumb color-fg-muted f6">
+              <Link to={`/github.com/${it.repo}/pulls`} className="Link--secondary">
+                {it.repo}
+              </Link>
             </div>
-            <PullSide p={p} />
-          </div>
-        )}
-        {tab === "checks" && <ChecksList p={p} />}
-        {tab === "files" && <DiffView p={p} threads={threads?.threads} head={diffHead} onHead={setDiffHead} />}
-      </article>
+            <Title item={it} canUpdate={p.can.update} />
+            <div className="issue-meta">
+              <span className={`state ${cls}`}>
+                {icon} {label}
+              </span>
+              <span className="color-fg-muted f6">
+                <b className="color-fg-default">{p.merged ? p.mergedBy || it.author : it.author}</b>{" "}
+                {p.merged ? (
+                  <>
+                    merged {commits} into <Branch name={p.baseRef} /> from <Branch name={head} /> {ago(p.mergedAt ?? it.updatedAt)}
+                  </>
+                ) : (
+                  <>
+                    wants to merge {commits} into <Branch name={p.baseRef} /> from <Branch name={head} />
+                  </>
+                )}
+                {p.refreshing && " · refreshing…"}
+                {busy > 0 && " · saving…"}
+              </span>
+              <span className="flex-auto" />
+              {open && <ReviewButton p={p} head={tab === "files" ? diffHead : p.headOid} pending={threads?.pending} />}
+              <button className="btn btn-sm" type="button" onClick={copy}>
+                <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
+              </button>
+              <a className="btn btn-sm" href={githubURL(it)} target="_blank" rel="noreferrer">
+                <LinkExternalIcon size={14} /> GitHub
+              </a>
+            </div>
+            <nav className="pull-tabs" aria-label="Pull request">
+              <NavLink to={base} end className="pull-tab">
+                <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
+              </NavLink>
+              <NavLink to={`${base}/checks`} className="pull-tab">
+                <CheckIcon size={16} /> Checks <span className="Counter">{p.checks.total}</span>
+              </NavLink>
+              <NavLink to={`${base}/files`} className="pull-tab">
+                <FileDiffIcon size={16} /> Files changed <span className="Counter">{p.changedFiles}</span>
+              </NavLink>
+              <span className="flex-auto" />
+              <span className="f6 pull-stat">
+                <span className="color-fg-success">+{p.additions.toLocaleString("en-US")}</span>{" "}
+                <span className="color-fg-danger">−{p.deletions.toLocaleString("en-US")}</span>
+              </span>
+            </nav>
+          </header>
+          {error && (
+            <div className="flash flash-error mb-3 d-flex" role="alert">
+              <span className="flex-auto">{error}</span>
+              <button type="button" className="btn-octicon" aria-label="Dismiss" onClick={() => setError(null)}>
+                <XIcon />
+              </button>
+            </div>
+          )}
+          {tab === "conversation" && (
+            <div className="issue-grid">
+              <div className="issue-main">
+                <Comment
+                  repo={it.repo}
+                  id={it.id}
+                  body
+                  actor={it.author}
+                  at={it.createdAt}
+                  html={p.bodyHTML}
+                  canEdit={p.can.update}
+                  reactions={p.reactions}
+                  canReact={p.can.react}
+                />
+                <PullEvents p={p} threads={threads?.threads ?? []} />
+                {threadsError && <p className="color-fg-danger f6">Could not read the review comments: {threadsError}</p>}
+                <MergeBox p={p} base={base} />
+                <CommentBox item={it} canClose={p.can.close && !p.merged} canReopen={p.can.reopen && !p.merged} />
+              </div>
+              <PullSide p={p} />
+            </div>
+          )}
+          {tab === "checks" && <ChecksList p={p} />}
+          {tab === "files" && <DiffView p={p} threads={threads?.threads} pending={threads?.pending} head={diffHead} onHead={setDiffHead} />}
+        </article>
+    </PendingContext.Provider>
     </WritesContext.Provider>
   );
 }
@@ -253,7 +263,7 @@ const events: [string, string, string][] = [
 ];
 
 // ReviewButton sends a review of the commit head: the one the page shows.
-function ReviewButton({ p, head }: { p: Pull; head: string }) {
+function ReviewButton({ p, head, pending }: { p: Pull; head: string; pending?: PendingReview }) {
   const it = p.item;
   const { run, busy } = useWrites();
   const [open, setOpen] = useState(false);
@@ -264,10 +274,11 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
   const sending = useSending();
   // GitHub takes neither from the pull request's author
   const own = p.mine;
-  const needsText = event !== "APPROVE";
+  // the pending review's comments say something already
+  const needsText = event !== "APPROVE" && !pending;
   const submit = () =>
     void sending.run(async () => {
-      const next = await run({ op: "review", event, body: text.trim() ? text : undefined, head: seen });
+      const next = await run({ op: "review", review: pending?.id, event, body: text.trim() ? text : undefined, head: seen });
       if (next) {
         drop();
         setOpen(false);
@@ -284,7 +295,7 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
           setOpen((o) => !o);
         }}
       >
-        Review changes <TriangleDownIcon />
+        Review changes{pending ? ` (${pending.comments})` : ""} <TriangleDownIcon />
       </button>
       {open && (
         <Popover title="Finish your review" onClose={() => setOpen(false)}>
@@ -304,6 +315,12 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
                 );
               })}
             </fieldset>
+            {pending && (
+              <p className="f6 color-fg-muted mt-2 mb-0">
+                Your {pending.comments} pending {pending.comments === 1 ? "comment is" : "comments are"} sent with it, as of{" "}
+                <code>{pending.commit.slice(0, 7)}</code>.
+              </p>
+            )}
             {seen !== head && (
               <p className="flash flash-warn f6 mt-2 mb-0">
                 New commits were pushed since this form was opened. The review is of <code>{seen.slice(0, 7)}</code>, and is not sent while the
