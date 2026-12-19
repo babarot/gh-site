@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/babarot/gh-site/internal/conversation"
+	"github.com/babarot/gh-site/internal/mcpserver"
 	"github.com/babarot/gh-site/internal/state"
 )
 
@@ -43,15 +44,35 @@ func summaryOf(c state.Conversation) ConversationSummary {
 	return ConversationSummary{ID: c.ID, Agent: c.Agent, Repo: c.Repo, Title: c.Title, CreatedAt: stamp(c.Created), UpdatedAt: stamp(c.Updated)}
 }
 
-func partOf(p conversation.Part) Part {
-	return Part{Kind: p.Kind, Text: p.Text, HTML: p.HTML, ToolID: p.ToolID, Tool: p.Tool, Input: string(p.Input), Result: p.Result, Done: p.Done, IsError: p.IsError, Job: p.Job, Dismissed: p.Dismissed}
+func partOf(p conversation.Part, at time.Time) Part {
+	return Part{Kind: p.Kind, Text: p.Text, HTML: p.HTML, ToolID: p.ToolID, Tool: p.Tool, Input: string(p.Input), Result: p.Result, Done: p.Done,
+		IsError: p.IsError, Proposal: proposalIn(p, at), Job: p.Job, Dismissed: p.Dismissed}
+}
+
+// proposalIn is the proposal the part made, if it is a call of
+// propose_actions that made one.
+func proposalIn(p conversation.Part, at time.Time) *Proposal {
+	if p.Tool != "propose_actions" || !p.Done || p.IsError {
+		return nil
+	}
+	var r mcpserver.ProposeResult
+	if json.Unmarshal([]byte(p.Result), &r) != nil || r.Proposal.Op == "" || len(r.Proposal.Items) == 0 {
+		return nil
+	}
+	q := r.Proposal
+	out := Proposal{ID: r.ID, Op: q.Op, Label: q.Label, Body: q.Body, Project: q.Project, Field: q.Field, Option: q.Option, Summary: q.Summary,
+		Items: make([]ProposedItem, 0, len(q.Items)), CreatedAt: at.UTC().Format(time.RFC3339)}
+	for _, it := range q.Items {
+		out.Items = append(out.Items, ProposedItem{Repo: it.Repo, Number: it.Number, ID: it.ID, PR: it.PR, Title: it.Title, Head: it.Head})
+	}
+	return &out
 }
 
 func turnOf(t conversation.Turn) Turn {
 	out := Turn{Seq: t.Seq, Prompt: t.Prompt, Context: t.Context, Parts: make([]Part, len(t.Parts)), State: t.State, Error: t.Error,
 		Notes: t.Notes, StartedAt: stamp(t.Started), EndedAt: stamp(t.Ended)}
 	for i, p := range t.Parts {
-		out.Parts[i] = partOf(p)
+		out.Parts[i] = partOf(p, t.Started)
 	}
 	return out
 }
@@ -319,7 +340,7 @@ func (s *Server) turnStream(w http.ResponseWriter, r *http.Request) {
 				out.Turn = &t
 			}
 			if d.Part != nil {
-				p := partOf(*d.Part)
+				p := partOf(*d.Part, t.Started)
 				out.Part = &p
 			}
 			if !send(out) {

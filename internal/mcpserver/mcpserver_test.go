@@ -258,7 +258,7 @@ func TestProposalsGoToTheirConversation(t *testing.T) {
 	conv, _ := s.Open("c1")
 	inside, outside := connect(t, srv.URL, conv), connect(t, srv.URL, "outside-token")
 
-	var out proposeOut
+	var out ProposeResult
 	call(t, inside, "propose_actions", map[string]any{"op": "approveMerge", "summary": "green and small",
 		"items": []map[string]any{{"repo": "octo-org/tool", "number": 2, "head_ref_oid": head}}}, &out)
 	call(t, outside, "propose_actions", map[string]any{"op": "addLabel", "label": "triage",

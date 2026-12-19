@@ -1353,7 +1353,7 @@ describe("Ask AI", () => {
         { repo: "octo-org/tool", number: 9, id: "I_9", pr: false, title: "It crashes too" },
       ],
     };
-    const part = { kind: "tool", toolId: "t2", tool: "propose_actions", input: '{"op":"addLabel"}', done: true, result: JSON.stringify({ id: "p-1", items: 2, note: "Shown", proposal }) };
+    const part = { kind: "tool", toolId: "t2", tool: "propose_actions", input: '{"op":"addLabel"}', done: true, result: "{}", proposal: { ...proposal, id: "p-1", createdAt: "2030-01-02T00:00:00Z" } };
     let decided: object | null = null;
     const turn = { ...done, parts: [part] };
     localStorage.setItem("gh-site:ai-conversation", "c-1");

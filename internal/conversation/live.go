@@ -29,6 +29,11 @@ type live struct {
 	closed bool
 	// done is closed once the turn has ended and been kept.
 	done chan struct{}
+	// saving is held from taking the turn to keeping it, so that an older
+	// copy is never kept after a newer one; kept is set once the ended
+	// turn is kept, after which it is not kept from here again.
+	saving sync.Mutex
+	kept   bool
 }
 
 func (l *live) snapshot() Turn {

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { matchPath, useLocation, useSearchParams } from "react-router";
 import { api, followTurn } from "./api";
-import type { About, Conversation, Part, Turn, TurnDelta, View } from "./gen/server";
+import type { About, Conversation, Part, Proposal, Turn, TurnDelta, View } from "./gen/server";
 import { BulkDialog, opLabels } from "./Bulk";
 import { ItemLink } from "./ItemRow";
 import { Markdown } from "./Markdown";
@@ -388,7 +388,7 @@ function found(p: Part): Found[] {
 
 function ToolView({ part, conversation }: { part: Part; conversation: string }) {
   const [all, setAll] = useState(false);
-  const proposal = proposed(part);
+  const proposal = part.proposal;
   if (proposal) return <ProposalCard part={part} proposal={proposal} conversation={conversation} />;
   const items = found(part);
   const shown = all ? items : items.slice(0, 5);
@@ -423,34 +423,10 @@ function ToolView({ part, conversation }: { part: Part; conversation: string }) 
   );
 }
 
-// Proposed is what propose_actions kept, as gh-site answered the AI.
-type Proposed = {
-  op: string;
-  label?: string;
-  body?: string;
-  project?: string;
-  field?: string;
-  option?: string;
-  summary?: string;
-  items: { repo: string; number: number; id: string; pr: boolean; title: string; head_ref_oid?: string }[];
-};
-
-// proposed is the proposal a propose_actions call made, if it made one.
-function proposed(p: Part): Proposed | null {
-  if (p.tool !== "propose_actions" || !p.done || p.isError || !p.result) return null;
-  try {
-    const r = JSON.parse(p.result) as { proposal?: Proposed };
-    if (r.proposal && typeof r.proposal.op === "string" && Array.isArray(r.proposal.items) && r.proposal.items.length > 0) return r.proposal;
-  } catch {
-    // cut, or not JSON
-  }
-  return null;
-}
-
 // ProposalCard is a change the AI proposed: nothing of it is made until
 // the user reviews it, may leave items out or change what it writes, and
 // runs it as a bulk job; or dismisses it.
-function ProposalCard({ part, proposal: p, conversation }: { part: Part; proposal: Proposed; conversation: string }) {
+function ProposalCard({ part, proposal: p, conversation }: { part: Part; proposal: Proposal; conversation: string }) {
   const queries = useQueryClient();
   const [open, setOpen] = useState(false);
   // ran is the job started here: followed even when keeping it failed
@@ -507,7 +483,7 @@ function ProposalCard({ part, proposal: p, conversation }: { part: Part; proposa
         <BulkDialog
           op={p.op}
           job={job}
-          items={p.items.map((it) => ({ repo: it.repo, number: it.number, id: it.id, pr: it.pr, head: it.head_ref_oid || undefined, steps: [] }))}
+          items={p.items.map((it) => ({ repo: it.repo, number: it.number, id: it.id, pr: it.pr, head: it.head || undefined, steps: [] }))}
           args={{ label: p.label, body: p.body, project: p.project, field: p.field, option: p.option }}
           titles={new Map(p.items.map((it) => [`${it.repo}#${it.number}`, it.title]))}
           onJob={(id) => {

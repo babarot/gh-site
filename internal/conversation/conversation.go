@@ -374,17 +374,23 @@ func (m *Manager) Decide(id, toolID, job string) error {
 	}
 	if l != nil {
 		found := false
-		l.update(func(t *Turn) []Delta {
-			i := mark(t)
-			if i < 0 {
-				return nil
+		l.saving.Lock()
+		if !l.kept {
+			l.update(func(t *Turn) []Delta {
+				i := mark(t)
+				if i < 0 {
+					return nil
+				}
+				found = true
+				p := t.Parts[i]
+				return []Delta{{Type: "part", Index: i, Part: &p}}
+			})
+			if found {
+				m.save(id, l.snapshot())
 			}
-			found = true
-			p := t.Parts[i]
-			return []Delta{{Type: "part", Index: i, Part: &p}}
-		})
+		}
+		l.saving.Unlock()
 		if found {
-			m.save(id, l.snapshot())
 			return nil
 		}
 	}
@@ -440,6 +446,17 @@ func (m *Manager) save(id string, t Turn) {
 	}
 }
 
+// persist keeps the live turn l as it is now; last, when it has ended.
+func (m *Manager) persist(id string, l *live, last bool) {
+	l.saving.Lock()
+	defer l.saving.Unlock()
+	if l.kept {
+		return
+	}
+	m.save(id, l.snapshot())
+	l.kept = last
+}
+
 func (m *Manager) end(id string, l *live) {
 	m.mu.Lock()
 	if m.live[id] == l {
@@ -481,8 +498,8 @@ func (m *Manager) run(ctx context.Context, a agent.Agent, c state.Conversation, 
 			}
 		}
 	})
+	m.persist(c.ID, l, true)
 	t := l.snapshot()
-	m.save(c.ID, t)
 	c.Updated = t.Ended
 	m.keep(c)
 	m.end(c.ID, l)
@@ -533,7 +550,7 @@ func (m *Manager) turn(ctx context.Context, a agent.Agent, c *state.Conversation
 		}
 		emitted = true
 		if l.apply(e) {
-			m.save(c.ID, l.snapshot())
+			m.persist(c.ID, l, false)
 		}
 	}
 	_, err = a.Turn(ctx, req, emit)

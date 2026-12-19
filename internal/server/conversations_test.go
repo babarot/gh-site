@@ -38,7 +38,9 @@ func (f *fakeConversations) Get(id string) (conversation.Conversation, error) {
 	}
 	c, _ := f.Start("claude", "")
 	c.Turns = []conversation.Turn{{Prompt: "Is #2 safe?", State: conversation.Done, Started: at, Ended: at,
-		Parts: []conversation.Part{{Kind: "tool", Tool: "get_item", Input: json.RawMessage(`{"number":2}`), Done: true}}}}
+		Parts: []conversation.Part{{Kind: "tool", Tool: "get_item", Input: json.RawMessage(`{"number":2}`), Done: true},
+			{Kind: "tool", ToolID: "t1", Tool: "propose_actions", Done: true, Job: "mk1-2",
+				Result: `{"id":"p-1","items":1,"note":"Shown","proposal":{"op":"merge","items":[{"repo":"octo-org/tool","number":5,"id":"PR_5","pr":true,"title":"Bump","head_ref_oid":"0123456789abcdef0123456789abcdef01234567"}]}}`}}}}
 	return c, nil
 }
 
@@ -86,6 +88,14 @@ func TestConversationAPI(t *testing.T) {
 	}
 	if w := s.do(t, req{target: "/api/conversations/c-1", cookie: testToken}); !strings.Contains(w.Body.String(), `"input":"{\"number\":2}"`) {
 		t.Errorf("get %s", w.Body)
+	}
+	var got Conversation
+	_ = json.Unmarshal(s.do(t, req{target: "/api/conversations/c-1", cookie: testToken}).Body.Bytes(), &got)
+	if p := got.Turns[0].Parts[1].Proposal; p == nil || p.ID != "p-1" || p.Op != "merge" || p.Items[0].Head != "0123456789abcdef0123456789abcdef01234567" || got.Turns[0].Parts[1].Job != "mk1-2" {
+		t.Errorf("proposal %+v", got.Turns[0].Parts[1])
+	}
+	if got.Turns[0].Parts[0].Proposal != nil {
+		t.Error("get_item made a proposal")
 	}
 	if w := s.do(t, req{target: "/api/conversations/c-2", cookie: testToken}); w.Code != http.StatusNotFound {
 		t.Errorf("none: %d", w.Code)

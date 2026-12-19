@@ -228,27 +228,31 @@ type proposeIn struct {
 	Summary string       `json:"summary,omitempty" jsonschema:"one line for the user: why"`
 }
 
-type proposeOut struct {
+// ProposeResult is what propose_actions answers. A conversation's page
+// reads it from the tool's result to show the proposal.
+type ProposeResult struct {
 	ID    string `json:"id"`
 	Items int    `json:"items"`
 	Note  string `json:"note"`
 	// Proposal is what was kept, as gh-site read it: what a conversation's
 	// page shows, not what the AI says of it.
-	Proposal proposalOut `json:"proposal"`
+	Proposal ProposalResult `json:"proposal"`
 }
 
-type proposalOut struct {
-	Op      string            `json:"op"`
-	Label   string            `json:"label,omitempty"`
-	Body    string            `json:"body,omitempty"`
-	Project string            `json:"project,omitempty"`
-	Field   string            `json:"field,omitempty"`
-	Option  string            `json:"option,omitempty"`
-	Summary string            `json:"summary,omitempty"`
-	Items   []proposedItemOut `json:"items"`
+// ProposalResult is a proposal as gh-site kept it.
+type ProposalResult struct {
+	Op      string               `json:"op"`
+	Label   string               `json:"label,omitempty"`
+	Body    string               `json:"body,omitempty"`
+	Project string               `json:"project,omitempty"`
+	Field   string               `json:"field,omitempty"`
+	Option  string               `json:"option,omitempty"`
+	Summary string               `json:"summary,omitempty"`
+	Items   []ProposedItemResult `json:"items"`
 }
 
-type proposedItemOut struct {
+// ProposedItemResult is an item of a proposal.
+type ProposedItemResult struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
 	ID     string `json:"id"`
@@ -283,7 +287,7 @@ func (s *Server) addTools(srv *mcp.Server, c caller) {
 		Description: "The user gh-site is logged in as, and their organizations."}, s.viewer)
 	add(s, srv, c, &mcp.Tool{Name: "propose_actions",
 		Description: "Propose a change to issues or pull requests. Nothing is changed: the user sees the proposal in gh-site, reviews it and runs it there. Pass each pull request's head_ref_oid from get_item for approve and merge."},
-		func(ctx context.Context, c caller, in proposeIn) (proposeOut, error) {
+		func(ctx context.Context, c caller, in proposeIn) (ProposeResult, error) {
 			return s.proposeTool(ctx, c, in)
 		})
 	add(s, srv, c, &mcp.Tool{Name: "approve_tool_use",
@@ -562,39 +566,39 @@ func (s *Server) viewer(ctx context.Context, _ caller, _ struct{}) (viewerOut, e
 	return viewerOut{Login: v.Login, Name: v.Name, Orgs: v.Orgs}, nil
 }
 
-func (s *Server) proposeTool(ctx context.Context, c caller, in proposeIn) (proposeOut, error) {
+func (s *Server) proposeTool(ctx context.Context, c caller, in proposeIn) (ProposeResult, error) {
 	switch {
 	case !slices.Contains(proposalOps, in.Op):
-		return proposeOut{}, fmt.Errorf("no such op %q: it is one of %s", in.Op, strings.Join(proposalOps, ", "))
+		return ProposeResult{}, fmt.Errorf("no such op %q: it is one of %s", in.Op, strings.Join(proposalOps, ", "))
 	case len(in.Items) == 0 || len(in.Items) > maxProposed:
-		return proposeOut{}, fmt.Errorf("propose 1 to %d items; propose more in parts", maxProposed)
+		return ProposeResult{}, fmt.Errorf("propose 1 to %d items; propose more in parts", maxProposed)
 	case (in.Op == "addLabel" || in.Op == "removeLabel") && strings.TrimSpace(in.Label) == "":
-		return proposeOut{}, errors.New("give the label")
+		return ProposeResult{}, errors.New("give the label")
 	case in.Op == "comment" && strings.TrimSpace(in.Body) == "":
-		return proposeOut{}, errors.New("give the comment's body")
+		return ProposeResult{}, errors.New("give the comment's body")
 	case in.Op == "setField" && (in.Project == "" || in.Field == "" || in.Option == ""):
-		return proposeOut{}, errors.New("give the project, field and option")
+		return ProposeResult{}, errors.New("give the project, field and option")
 	}
 	pinned := slices.Contains(pinnedOps, in.Op)
 	p := Proposal{Conversation: c.conversation, Op: in.Op, Label: strings.TrimSpace(in.Label), Body: in.Body,
 		Project: in.Project, Field: in.Field, Option: in.Option, Summary: in.Summary}
 	for _, it := range in.Items {
 		if err := checkItem(it.Repo, it.Number); err != nil {
-			return proposeOut{}, err
+			return ProposeResult{}, err
 		}
 		if pinned && !oid.MatchString(it.HeadRefOid) {
-			return proposeOut{}, fmt.Errorf("%s#%d: give the head_ref_oid get_item gave, so what runs is what you read", it.Repo, it.Number)
+			return ProposeResult{}, fmt.Errorf("%s#%d: give the head_ref_oid get_item gave, so what runs is what you read", it.Repo, it.Number)
 		}
 		v, err := s.b.Issue(ctx, it.Repo, it.Number)
 		if err != nil {
-			return proposeOut{}, fmt.Errorf("%s#%d: %w", it.Repo, it.Number, err)
+			return ProposeResult{}, fmt.Errorf("%s#%d: %w", it.Repo, it.Number, err)
 		}
 		is := v.Issue
 		if pinned && !is.PR {
-			return proposeOut{}, fmt.Errorf("%s#%d is an issue: %s is of pull requests", it.Repo, it.Number, in.Op)
+			return ProposeResult{}, fmt.Errorf("%s#%d is an issue: %s is of pull requests", it.Repo, it.Number, in.Op)
 		}
 		if in.Op == "setField" && is.PR {
-			return proposeOut{}, fmt.Errorf("%s#%d is a pull request: setField is of issues", it.Repo, it.Number)
+			return ProposeResult{}, fmt.Errorf("%s#%d is a pull request: setField is of issues", it.Repo, it.Number)
 		}
 		pi := ProposedItem{Repo: is.Repo, Number: is.Number, ID: is.ID, PR: is.PR, Title: is.Title}
 		if pinned {
@@ -607,11 +611,11 @@ func (s *Server) proposeTool(ctx context.Context, c caller, in proposeIn) (propo
 	if c.external {
 		where = "in gh-site's Proposals"
 	}
-	out := proposalOut{Op: p.Op, Label: p.Label, Body: p.Body, Project: p.Project, Field: p.Field, Option: p.Option, Summary: p.Summary}
+	out := ProposalResult{Op: p.Op, Label: p.Label, Body: p.Body, Project: p.Project, Field: p.Field, Option: p.Option, Summary: p.Summary}
 	for _, it := range p.Items {
-		out.Items = append(out.Items, proposedItemOut(it))
+		out.Items = append(out.Items, ProposedItemResult(it))
 	}
-	return proposeOut{ID: p.ID, Items: len(p.Items), Note: "Shown to the user " + where + ". Nothing was changed: the user reviews it, and runs it or not.", Proposal: out}, nil
+	return ProposeResult{ID: p.ID, Items: len(p.Items), Note: "Shown to the user " + where + ". Nothing was changed: the user reviews it, and runs it or not.", Proposal: out}, nil
 }
 
 // approve is the --permission-prompt-tool of a Claude Code gh-site

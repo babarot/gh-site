@@ -932,8 +932,11 @@ type Part struct {
 	Result  string `json:"result,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	IsError bool   `json:"isError,omitempty"`
-	// Job is the bulk job a proposal the part made was run as; Dismissed,
-	// that the user dismissed it.
+	// Proposal is the change a call of propose_actions proposed, read from
+	// what gh-site answered it.
+	Proposal *Proposal `json:"proposal,omitempty"`
+	// Job is the bulk job the proposal was run as; Dismissed, that the
+	// user dismissed it.
 	Job       string `json:"job,omitempty"`
 	Dismissed bool   `json:"dismissed,omitempty"`
 }

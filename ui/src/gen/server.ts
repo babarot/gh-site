@@ -1223,8 +1223,13 @@ export interface Part {
   done?: boolean;
   isError?: boolean;
   /**
-   * Job is the bulk job a proposal the part made was run as; Dismissed,
-   * that the user dismissed it.
+   * Proposal is the change a call of propose_actions proposed, read from
+   * what gh-site answered it.
+   */
+  proposal?: Proposal;
+  /**
+   * Job is the bulk job the proposal was run as; Dismissed, that the
+   * user dismissed it.
    */
   job?: string;
   dismissed?: boolean;
