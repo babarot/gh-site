@@ -5,6 +5,7 @@ import type {
   BulkJob,
   BulkPlan,
   BulkRequest,
+  Proposals,
   Error as APIError,
   Diff,
   DiffFile,
@@ -111,6 +112,8 @@ export const api = {
   startBulk: (r: BulkRequest) => send<BulkJob>("POST", "/api/bulk", r),
   bulkJob: (id: string) => get<BulkJob>(`/api/bulk/${encodeURIComponent(id)}`),
   cancelBulk: (id: string) => send<BulkJob>("DELETE", `/api/bulk/${encodeURIComponent(id)}`),
+  proposals: () => get<Proposals>("/api/proposals"),
+  dismissProposal: (id: string) => send<null>("DELETE", `/api/proposals/${encodeURIComponent(id)}`),
   diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
     get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),
 };

@@ -118,6 +118,10 @@ type Server struct {
 	Inbox InboxBackend
 	// Bulk runs the changes made to many items at once.
 	Bulk BulkRunner
+	// MCP serves the MCP tools at /mcp; it checks the token it is sent.
+	MCP http.Handler
+	// Proposals are the changes an AI proposed through MCP.
+	Proposals ProposalBackend
 	// ReadOnOpen is whether opening an issue or pull request marks its
 	// notifications read.
 	ReadOnOpen bool
@@ -160,6 +164,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/bulk", s.startBulk)
 	mux.HandleFunc("GET /api/bulk/{id}", s.bulkJobView)
 	mux.HandleFunc("DELETE /api/bulk/{id}", s.cancelBulk)
+	mux.HandleFunc("GET /api/proposals", s.proposals)
+	mux.HandleFunc("DELETE /api/proposals/{id}", s.dismissProposal)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
 	mux.HandleFunc("GET /api/pull", s.pull)
@@ -190,6 +196,16 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hosts[r.Host] {
 			http.Error(w, "unknown host", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == mcpPath {
+			// an AI's CLI, with a token of its own instead of the cookie;
+			// the handler checks it, and turns away a browser's page
+			if s.MCP == nil {
+				http.NotFound(w, r)
+				return
+			}
+			s.MCP.ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")

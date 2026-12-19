@@ -37,12 +37,23 @@ func sessionToken() (string, error) {
 		}
 		return t, nil
 	}
-	b, err := os.ReadFile(tokenPath())
+	return tokenAt(tokenPath())
+}
+
+// mcpTokenPath is the file of the token an AI outside gh-site sends to
+// /mcp: gh site mcp reads it.
+func mcpTokenPath() string {
+	return filepath.Join(logging.StateDir(), "mcp-token")
+}
+
+// tokenAt is the token in the file at path, made when there is none.
+func tokenAt(path string) (string, error) {
+	b, err := os.ReadFile(path)
 	if err == nil {
 		t := strings.TrimSpace(string(b))
 		if tokenPattern.MatchString(t) {
 			// Only the user may read it, whatever made it otherwise
-			if err := os.Chmod(tokenPath(), 0o600); err != nil {
+			if err := os.Chmod(path, 0o600); err != nil {
 				return "", err
 			}
 			return t, nil
@@ -50,22 +61,27 @@ func sessionToken() (string, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	return writeToken()
+	return writeTokenAt(path)
 }
 
 // writeToken puts a new token in the file and returns it.
 func writeToken() (string, error) {
+	return writeTokenAt(tokenPath())
+}
+
+// writeTokenAt puts a new token in the file at path and returns it.
+func writeTokenAt(path string) (string, error) {
 	b := make([]byte, 32)
 	rand.Read(b)
 	t := hex.EncodeToString(b)
-	if err := os.MkdirAll(filepath.Dir(tokenPath()), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
-	tmp := tokenPath() + ".tmp"
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(t+"\n"), 0o600); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, tokenPath()); err != nil {
+	if err := os.Rename(tmp, path); err != nil {
 		return "", err
 	}
 	return t, nil

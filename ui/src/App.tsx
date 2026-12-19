@@ -6,6 +6,7 @@ import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
 import { Home } from "./Home";
 import { Inbox } from "./Inbox";
+import { ProposalsPage } from "./Proposals";
 import { PullPage } from "./PullPage";
 import { IssuePage } from "./IssuePage";
 import { NewIssue } from "./NewIssue";
@@ -60,6 +61,7 @@ function Shell({ version }: { version: string }) {
           if (e.type === "threads" && e.issue) void queries.invalidateQueries({ queryKey: ["threads", e.issue] });
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
+          if (e.type === "proposals" && !e.conversation) void queries.invalidateQueries({ queryKey: ["proposals"] });
           if (e.type === "bulk" && e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")
@@ -72,7 +74,7 @@ function Shell({ version }: { version: string }) {
         // what changed while the stream was down is read again
         () =>
           void queries.invalidateQueries({
-            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue", "pull", "threads", "inbox", "bulk"].includes(q.queryKey[0] as string),
+            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue", "pull", "threads", "inbox", "bulk", "proposals"].includes(q.queryKey[0] as string),
           }),
       ),
     [queries],
@@ -96,6 +98,7 @@ function Shell({ version }: { version: string }) {
               <Route path="/" element={<Home login={viewer.data?.login} />} />
               <Route path="/repos" element={<Repos login={viewer.data?.login} />} />
               <Route path="/inbox" element={<Inbox login={viewer.data?.login} />} />
+              <Route path="/proposals" element={<ProposalsPage />} />
               <Route path="/github.com/notifications" element={<Navigate to="/inbox" replace />} />
               <Route path="/github.com/:owner/:name" element={<ToPulls />} />
               <Route path="/github.com/:owner/:name/pulls" element={<RepoPage tab="pulls" login={viewer.data?.login} />} />

@@ -36,9 +36,10 @@ var layers = []layer{
 	{"internal/inbox", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/store"}, nil, "The user's GitHub notifications: read them every so often, and mark them read or done"},
 	{"internal/syncer", 3, []string{"internal/model", "internal/logging", "internal/sched", "internal/diff", "internal/github", "internal/store", "internal/sanitize"}, nil, "What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages"},
 	{"internal/bulk", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/github", "internal/syncer"}, nil, "Runs one change on many issues and pull requests in the background: the plan of each item, its steps, and stopping it"},
+	{"internal/mcpserver", 4, []string{"internal/model", "internal/logging", "internal/sched", "internal/inbox", "internal/syncer"}, []string{"github.com/modelcontextprotocol/go-sdk", "golang.org/x/net/html"}, "The MCP tools an AI's CLI calls to read what gh-site reads and to propose changes, served at /mcp behind a token, and the stdio relay of gh site mcp"},
 	{"internal/webui", 5, nil, nil, "The built web UI, embedded into the binary (its source is ui/)"},
-	{"internal/server", 5, []string{"internal/logging", "internal/model", "internal/sched", "internal/github", "internal/sanitize", "internal/syncer", "internal/inbox", "internal/bulk"}, nil, "The web server: the UI, the API, the events, and the checks that keep other sites out"},
-	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/config", "internal/sched", "internal/github", "internal/store", "internal/state", "internal/syncer", "internal/inbox", "internal/bulk", "internal/webui", "internal/server"},
+	{"internal/server", 5, []string{"internal/logging", "internal/model", "internal/sched", "internal/github", "internal/sanitize", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver"}, nil, "The web server: the UI, the API, the events, and the checks that keep other sites out"},
+	{"internal/app", 6, []string{"internal/version", "internal/logging", "internal/config", "internal/sched", "internal/github", "internal/store", "internal/state", "internal/syncer", "internal/inbox", "internal/bulk", "internal/mcpserver", "internal/webui", "internal/server"},
 		[]string{"github.com/spf13/cobra", "github.com/cli/go-gh/v2"}, "Putting it together: commands and flags, the log, the token, and running the server in the background"},
 	{"", 7, []string{"internal/app"}, nil, "Calls app.Run"},
 }
@@ -58,7 +59,7 @@ type layer struct {
 // process, and the packages allowed to use each.
 var reach = map[string][]string{
 	"net":      {"internal/app", "internal/server"},
-	"net/http": {"internal/app", "internal/github", "internal/server"},
+	"net/http": {"internal/app", "internal/github", "internal/mcpserver", "internal/server"},
 	"os/exec":  {"internal/app"},
 	"syscall":  {"internal/app", "internal/server"},
 }

@@ -118,6 +118,11 @@ export interface Event {
    * Job is the ID of a bulk job that moved on, with "bulk".
    */
   job?: string;
+  /**
+   * Conversation is the one whose proposals changed, with "proposals";
+   * empty for those of an AI outside gh-site.
+   */
+  conversation?: string;
 }
 /**
  * View is a list in the sidebar, defined by a GitHub search query.
@@ -1084,4 +1089,40 @@ export interface BulkJob {
   state: string;
   startedAt: string;
   endedAt?: string;
+}
+/**
+ * ProposedItem is an issue or a pull request of a proposal, as the AI read
+ * it: Head is the commit of a pull request it read.
+ */
+export interface ProposedItem {
+  repo: string;
+  number: number /* int */;
+  id: string;
+  pr: boolean;
+  title: string;
+  head?: string;
+}
+/**
+ * Proposal is a change an AI proposed through MCP, for the user to review
+ * and run as a bulk job. Op, Label, Body, Project, Field and Option are as
+ * a BulkRequest's.
+ */
+export interface Proposal {
+  id: string;
+  op: string;
+  label?: string;
+  body?: string;
+  project?: string;
+  field?: string;
+  option?: string;
+  summary?: string;
+  items: ProposedItem[];
+  createdAt: string;
+}
+/**
+ * Proposals is GET /api/proposals: what an AI outside gh-site proposed,
+ * newest first.
+ */
+export interface Proposals {
+  proposals: Proposal[];
 }

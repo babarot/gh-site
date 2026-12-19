@@ -78,12 +78,29 @@ const itemStates: Record<string, string> = {
   canceled: "Canceled",
 };
 
-function Items({ items, op, titles, showState }: { items: BulkItem[]; op: string; titles: Map<string, string>; showState: boolean }) {
+function Items(props: {
+  items: BulkItem[];
+  op: string;
+  titles: Map<string, string>;
+  showState: boolean;
+  // left are the items left out of what runs, when they can be.
+  left?: Set<number>;
+  onLeave?: (i: number, out: boolean) => void;
+}) {
+  const { items, op, titles, showState, left, onLeave } = props;
   return (
     <ul className="bulk-items">
       {items.map((it, i) => (
-        <li key={i} className={`bulk-item bulk-item-${it.state || "pending"}`}>
+        <li key={i} className={`bulk-item bulk-item-${it.state || "pending"}${left?.has(i) ? " bulk-item-left" : ""}`}>
           <div className="bulk-item-head">
+            {onLeave && it.state !== "skipped" && (
+              <input
+                type="checkbox"
+                checked={!left?.has(i)}
+                onChange={(e) => onLeave(i, !e.target.checked)}
+                aria-label={`Include ${itemName(it, titles)}`}
+              />
+            )}
             <span className="bulk-item-name">{itemName(it, titles)}</span>
             {it.thread ? null : (
               <span className="color-fg-muted f6">
@@ -203,11 +220,14 @@ export function BulkDialog(props: {
   // skipped are items left out before asking the server, with why.
   skipped?: BulkItem[];
   job?: string;
+  // args are what the change is made with, to begin with: a proposal's.
+  args?: Partial<BulkRequest>;
   onJob: (id: string) => void;
   onClose: () => void;
 }) {
   const { op, items, titles, onJob, onClose } = props;
-  const [args, setArgs] = useState<Partial<BulkRequest>>({});
+  const [args, setArgs] = useState<Partial<BulkRequest>>(props.args ?? {});
+  const [left, setLeft] = useState<Set<number>>(new Set());
   const [plan, setPlan] = useState<BulkItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -242,7 +262,7 @@ export function BulkDialog(props: {
     if (!plan) return;
     setBusy(true);
     setError(null);
-    api.startBulk(request(plan.filter((p) => p.state !== "skipped" && p.steps.length > 0))).then(
+    api.startBulk(request(plan.filter((p, i) => p.state !== "skipped" && p.steps.length > 0 && !left.has(i)))).then(
       (j) => {
         setBusy(false);
         onJob(j.id);
@@ -254,7 +274,7 @@ export function BulkDialog(props: {
     );
   };
 
-  const runnable = plan?.filter((p) => p.state !== "skipped" && p.steps.length > 0).length ?? 0;
+  const runnable = plan?.filter((p, i) => p.state !== "skipped" && p.steps.length > 0 && !left.has(i)).length ?? 0;
   const label = opLabels[op] ?? op;
   return (
     <div className="bulk-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -277,10 +297,26 @@ export function BulkDialog(props: {
                 </div>
               )}
               {busy && !plan && <p className="color-fg-muted">Reading each one as it is now…</p>}
-              {plan && <Items items={plan} op={op} titles={titles} showState={false} />}
+              {plan && (
+                <Items
+                  items={plan}
+                  op={op}
+                  titles={titles}
+                  showState={false}
+                  left={left}
+                  onLeave={(i, out) =>
+                    setLeft((s) => {
+                      const next = new Set(s);
+                      if (out) next.add(i);
+                      else next.delete(i);
+                      return next;
+                    })
+                  }
+                />
+              )}
             </div>
             <div className="bulk-dialog-foot">
-              {plan && runnable < plan.length && <span className="f6 color-fg-muted mr-auto">{plan.length - runnable} skipped</span>}
+              {plan && runnable < plan.length && <span className="f6 color-fg-muted mr-auto">{plan.length - runnable} not run</span>}
               <button className="btn" type="button" onClick={onClose}>
                 Cancel
               </button>

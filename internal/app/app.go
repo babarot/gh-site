@@ -21,6 +21,7 @@ import (
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/inbox"
 	"github.com/babarot/gh-site/internal/logging"
+	"github.com/babarot/gh-site/internal/mcpserver"
 	"github.com/babarot/gh-site/internal/sched"
 	"github.com/babarot/gh-site/internal/server"
 	"github.com/babarot/gh-site/internal/state"
@@ -124,7 +125,7 @@ opens its page in the browser. Run it again to open the page again.`,
 	root.Flags().BoolVar(&o.noOpen, "no-open", false, "print the URL instead of opening it")
 	root.Flags().BoolVar(&o.foreground, "foreground", false, "run the server in this terminal until Ctrl-C")
 	root.Flags().BoolVar(&o.resetToken, "reset-token", false, "make a new token, so the URLs given before stop working")
-	root.AddCommand(stopCommand(&o, stdout, stderr), statusCommand(&o, stdout, stderr), serveCommand(&o, stderr))
+	root.AddCommand(stopCommand(&o, stdout, stderr), statusCommand(&o, stdout, stderr), serveCommand(&o, stderr), mcpCommand(&o, stderr))
 	return root
 }
 
@@ -242,6 +243,13 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		}
 		return err
 	}
+	mcpToken, err := tokenAt(mcpTokenPath())
+	if err != nil {
+		for _, l := range ls {
+			l.Close()
+		}
+		return err
+	}
 	pidFile := pidPath(port)
 	if err := writePID(pidFile); err != nil {
 		for _, l := range ls {
@@ -293,6 +301,8 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 	s.Inbox, s.ReadOnOpen = in, cfg.ReadOnOpen
 	go in.Run(ctx)
 	s.Bulk = bulk.New(ctx, sy, in, s, log)
+	ms := mcpserver.New(sy, local, in, s, log, mcpToken, version.String())
+	s.MCP, s.Proposals = ms.Handler(), ms
 	sy.SearchOnly = cfg.SearchOnly
 	s.Backend = sy
 	for _, v := range cfg.Views {

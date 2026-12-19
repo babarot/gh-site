@@ -1,4 +1,5 @@
-import { FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
+import { CopilotIcon, FilterIcon, GitPullRequestIcon, HomeIcon, InboxIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-react";
+import { useProposals } from "./Proposals";
 import { NavLink, useSearchParams } from "react-router";
 import { useFavorites } from "./favorites";
 import type { View } from "./gen/server";
@@ -23,6 +24,7 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
   const unread = useUnread();
   // the unread in the scope shown
   const inbox = [...unread.repos].reduce((n, [r, c]) => n + (inScope(r, scope, login) ? c : 0), 0);
+  const proposals = useProposals().data?.proposals.length ?? 0;
   const urlScope = params.get("scope");
   const suffix = urlScope ? `?${new URLSearchParams({ scope: urlScope })}` : "";
   return (
@@ -39,6 +41,14 @@ export function Sidebar({ views, login }: { views: View[]; login?: string }) {
             </span>
           )}
         </NavLink>
+        {proposals > 0 && (
+          <NavLink to={`/proposals${suffix}`} end className={cls}>
+            <CopilotIcon size={14} className="nv-icon" /> Proposals
+            <span className="Counter ml-1" aria-label={`${proposals} proposals`}>
+              {proposals}
+            </span>
+          </NavLink>
+        )}
         <NavLink to={`/repos${suffix}`} end className={cls}>
           <RepoIcon size={14} className="nv-icon" /> Repositories
         </NavLink>

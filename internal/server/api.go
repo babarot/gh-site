@@ -84,6 +84,9 @@ type Event struct {
 	Issue string `json:"issue,omitempty"`
 	// Job is the ID of a bulk job that moved on, with "bulk".
 	Job string `json:"job,omitempty"`
+	// Conversation is the one whose proposals changed, with "proposals";
+	// empty for those of an AI outside gh-site.
+	Conversation string `json:"conversation,omitempty"`
 }
 
 // View is a list in the sidebar, defined by a GitHub search query.
@@ -823,4 +826,37 @@ type BulkJob struct {
 	State     string `json:"state"`
 	StartedAt string `json:"startedAt"`
 	EndedAt   string `json:"endedAt,omitempty"`
+}
+
+// ProposedItem is an issue or a pull request of a proposal, as the AI read
+// it: Head is the commit of a pull request it read.
+type ProposedItem struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	ID     string `json:"id"`
+	PR     bool   `json:"pr"`
+	Title  string `json:"title"`
+	Head   string `json:"head,omitempty"`
+}
+
+// Proposal is a change an AI proposed through MCP, for the user to review
+// and run as a bulk job. Op, Label, Body, Project, Field and Option are as
+// a BulkRequest's.
+type Proposal struct {
+	ID        string         `json:"id"`
+	Op        string         `json:"op"`
+	Label     string         `json:"label,omitempty"`
+	Body      string         `json:"body,omitempty"`
+	Project   string         `json:"project,omitempty"`
+	Field     string         `json:"field,omitempty"`
+	Option    string         `json:"option,omitempty"`
+	Summary   string         `json:"summary,omitempty"`
+	Items     []ProposedItem `json:"items"`
+	CreatedAt string         `json:"createdAt"`
+}
+
+// Proposals is GET /api/proposals: what an AI outside gh-site proposed,
+// newest first.
+type Proposals struct {
+	Proposals []Proposal `json:"proposals"`
 }
