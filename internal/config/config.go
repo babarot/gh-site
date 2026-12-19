@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -64,6 +66,21 @@ type View struct {
 	Query   string
 	// Limit is the most items the list holds.
 	Limit int
+	// Action is the change its list offers first for what is chosen in
+	// it, as one of Actions' values; empty for none. It is never made
+	// without the user confirming it.
+	Action string
+}
+
+// Actions are what a view's action may be in the file, and the change of
+// the API each names.
+var Actions = map[string]string{
+	"approve-and-merge": "approveMerge",
+	"approve":           "approve",
+	"merge":             "merge",
+	"assign-me":         "assign",
+	"close":             "close",
+	"reopen":            "reopen",
 }
 
 // DefaultPort is the port when neither the file nor --port sets one.
@@ -122,6 +139,8 @@ type fileView struct {
 	Name  string `toml:"name"`
 	Query string `toml:"query"`
 	Limit int    `toml:"limit"`
+	// Action is one of Actions' keys.
+	Action string `toml:"action"`
 }
 
 // Load reads the config file at path. A missing file is no error: it gives
@@ -180,6 +199,11 @@ func Load(path string) (Config, error) {
 		case fv.Limit < 0 || fv.Limit > MaxLimit:
 			return c, fmt.Errorf("%s (%s): limit %d is not between 1 and %d", where, name, fv.Limit, MaxLimit)
 		}
+		action, ok := Actions[fv.Action]
+		if fv.Action != "" && !ok {
+			names := slices.Sorted(maps.Keys(Actions))
+			return c, fmt.Errorf("%s (%s): action %q is not one of %s", where, name, fv.Action, strings.Join(names, ", "))
+		}
 		limit := fv.Limit
 		if limit == 0 {
 			limit = DefaultLimit
@@ -192,7 +216,7 @@ func Load(path string) (Config, error) {
 			id = fmt.Sprintf("%s-%d", base, n)
 		}
 		taken[id] = true
-		c.Views = append(c.Views, View{ID: id, Section: SectionSaved, Name: name, Query: query, Limit: limit})
+		c.Views = append(c.Views, View{ID: id, Section: SectionSaved, Name: name, Query: query, Limit: limit, Action: action})
 	}
 	return c, nil
 }

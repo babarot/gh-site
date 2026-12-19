@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/babarot/gh-site/internal/bulk"
 	"github.com/babarot/gh-site/internal/sched"
 )
 
@@ -89,6 +90,8 @@ func (s *Server) Publish(kind, key string) {
 		e.List = key
 	case "issue", "threads":
 		e.Issue = key
+	case bulk.Changed:
+		e.Job = key
 	}
 	s.events().send(e)
 }

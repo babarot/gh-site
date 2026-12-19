@@ -2,6 +2,7 @@ import { BellIcon, CheckIcon, CommentDiscussionIcon, EyeIcon, TagIcon } from "@p
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Notification } from "./gen/server";
+import { BulkDialog, LastJob } from "./Bulk";
 import { useInbox, useMarkInbox } from "./unread";
 import { itemPath, StateIcon } from "./ItemRow";
 import { inScope, useScope } from "./scope";
@@ -44,6 +45,9 @@ export function Inbox({ login }: { login?: string }) {
   const [params, setParams] = useSearchParams();
   const [scope] = useScope();
   const [hide, setHide] = useState(readHide);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [dialog, setDialog] = useState<{ op: string; job?: string } | null>(null);
+  const [lastJob, setLastJob] = useState<string | null>(null);
   const unreadOnly = params.get("only") === "unread";
   const toggleHide = () => {
     setHide(!hide);
@@ -62,6 +66,15 @@ export function Inbox({ login }: { login?: string }) {
   const all = (inbox.data?.notifications ?? []).filter((n) => inScope(n.repo, scope, login) && !(hide && (n.state === "MERGED" || n.state === "CLOSED")));
   const unread = all.filter((n) => n.unread);
   const shown = unreadOnly ? unread : all;
+  const picked = shown.filter((n) => chosen.has(n.id));
+  const choose = (id: string, on: boolean) =>
+    setChosen((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const titles = new Map(all.map((n) => [n.id, n.title]));
   return (
     <div className="inbox">
       <h2 className="f3 text-normal mb-1">Inbox</h2>
@@ -73,6 +86,26 @@ export function Inbox({ login }: { login?: string }) {
       )}
       <div className="inbox-box">
         <div className="inbox-head">
+          <input
+            type="checkbox"
+            aria-label="Select all"
+            checked={picked.length > 0 && picked.length === shown.length}
+            ref={(el) => {
+              if (el) el.indeterminate = picked.length > 0 && picked.length < shown.length;
+            }}
+            onChange={(e) => setChosen(new Set(e.target.checked ? shown.map((n) => n.id) : []))}
+          />
+          {picked.length > 0 && (
+            <>
+              <span className="f6">{picked.length} selected</span>
+              <button type="button" className="btn btn-sm" onClick={() => setDialog({ op: "read" })}>
+                Mark as read
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setDialog({ op: "done" })}>
+                Done
+              </button>
+            </>
+          )}
           <button type="button" className={`inbox-tab${unreadOnly ? "" : " on"}`} aria-pressed={!unreadOnly} onClick={() => only(false)}>
             All <span className="Counter">{all.length}</span>
           </button>
@@ -88,6 +121,11 @@ export function Inbox({ login }: { login?: string }) {
             </button>
           )}
         </div>
+        {lastJob && (
+          <div className="inbox-note">
+            <LastJob id={lastJob} onOpen={() => setDialog({ op: "", job: lastJob })} />
+          </div>
+        )}
         {inbox.isPending && <div className="inbox-note color-fg-muted">Loading…</div>}
         {inbox.isError && <div className="inbox-note color-fg-danger">Could not read the inbox: {inbox.error.message}</div>}
         {inbox.data && !inbox.data.fetchedAt && <div className="inbox-note color-fg-muted">Reading notifications from GitHub…</div>}
@@ -96,7 +134,13 @@ export function Inbox({ login }: { login?: string }) {
         )}
         <ul className="inbox-rows">
           {shown.map((n) => (
-            <Row key={n.id} n={n} busy={mark.isPending} onRead={() => mark.mutate({ op: "read", ids: [n.id] })} onDone={() => mark.mutate({ op: "done", ids: [n.id] })} />
+            <Row
+              key={n.id}
+              n={n}
+              selected={chosen.has(n.id)}
+              onSelect={(on) => choose(n.id, on)}
+              busy={mark.isPending}
+              onRead={() => mark.mutate({ op: "read", ids: [n.id] })} onDone={() => mark.mutate({ op: "done", ids: [n.id] })} />
           ))}
         </ul>
         {inbox.data?.more && (
@@ -109,6 +153,20 @@ export function Inbox({ login }: { login?: string }) {
           </div>
         )}
       </div>
+      {dialog && (
+        <BulkDialog
+          op={dialog.op}
+          job={dialog.job}
+          items={picked.map((n) => ({ thread: n.id, steps: [] }))}
+          titles={titles}
+          onJob={(id) => {
+            setLastJob(id);
+            setChosen(new Set());
+            setDialog({ op: dialog.op, job: id });
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
@@ -120,10 +178,12 @@ function Subject({ n }: { n: Notification }) {
   return <BellIcon className="color-fg-muted" aria-label={n.kind} />;
 }
 
-function Row({ n, busy, onRead, onDone }: { n: Notification; busy: boolean; onRead: () => void; onDone: () => void }) {
+function Row(props: { n: Notification; selected: boolean; onSelect: (on: boolean) => void; busy: boolean; onRead: () => void; onDone: () => void }) {
+  const { n, busy, onRead, onDone } = props;
   const title = <span className={n.unread ? "text-bold" : ""}>{n.title}</span>;
   return (
     <li className={`inbox-row${n.unread ? " unread" : ""}`}>
+      <input type="checkbox" className="inbox-check" checked={props.selected} onChange={(e) => props.onSelect(e.target.checked)} aria-label={`Select ${n.title}`} />
       <span className={n.unread ? "unread-dot" : "read-dot"} aria-label={n.unread ? "Unread" : undefined} />
       <span className="inbox-icon">
         <Subject n={n} />

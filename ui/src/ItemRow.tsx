@@ -93,11 +93,21 @@ export function LabelChip({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function ItemRow({ row, status, unread }: { row: Row; status?: PRStatus; unread?: boolean }) {
+export function ItemRow(props: { row: Row; status?: PRStatus; unread?: boolean; selected?: boolean; onSelect?: (on: boolean) => void }) {
+  const { row, status, unread, selected, onSelect } = props;
   const it = row.item;
   const review = status?.review ? reviews[status.review] : undefined;
   return (
     <li className={row.stale ? "Box-row irow stale" : "Box-row irow"} data-id={it.id} data-pr={it.pr ? "1" : undefined}>
+      {onSelect && (
+        <input
+          className="irow-check"
+          type="checkbox"
+          checked={!!selected}
+          onChange={(e) => onSelect(e.target.checked)}
+          aria-label={`Select ${it.repo}#${it.number}`}
+        />
+      )}
       <span className="irow-icon">
         {unread && <span className="unread-dot irow-dot" aria-label="Unread" />}
         <StateIcon item={it} />

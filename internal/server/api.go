@@ -82,6 +82,8 @@ type Event struct {
 	// Issue is the owner/name#number of an issue or pull request that
 	// changed, or with "threads", whose review threads changed.
 	Issue string `json:"issue,omitempty"`
+	// Job is the ID of a bulk job that moved on, with "bulk".
+	Job string `json:"job,omitempty"`
 }
 
 // View is a list in the sidebar, defined by a GitHub search query.
@@ -94,6 +96,9 @@ type View struct {
 	Query   string `json:"query"`
 	// Limit is the most items the list holds.
 	Limit int `json:"limit"`
+	// Action is the bulk op the list offers first for what is chosen in
+	// it; empty for none.
+	Action string `json:"action,omitempty"`
 }
 
 // Views is GET /api/views: the lists in the sidebar, in order.
@@ -759,4 +764,63 @@ type InboxMark struct {
 	IDs    []string `json:"ids,omitempty"`
 	Repo   string   `json:"repo,omitempty"`
 	Number int      `json:"number,omitempty"`
+}
+
+// BulkStep is one write, or the wait for checks, of a bulk item.
+type BulkStep struct {
+	// Name is approve, wait or merge, or the op of a job of one write.
+	Name string `json:"name"`
+	// State is pending, running, done, failed or canceled.
+	State string `json:"state"`
+}
+
+// BulkItem is an issue, a pull request or a notification thread of a bulk
+// job: as asked for, as planned, and as it went.
+type BulkItem struct {
+	Repo   string `json:"repo,omitempty"`
+	Number int    `json:"number,omitempty"`
+	// ID is the issue's or pull request's node ID.
+	ID string `json:"id,omitempty"`
+	PR bool   `json:"pr,omitempty"`
+	// Head is the commit a pull request was chosen at.
+	Head string `json:"head,omitempty"`
+	// Thread is a notification thread's ID, for read and done.
+	Thread string `json:"thread,omitempty"`
+	// Method is how a pull request is merged.
+	Method string     `json:"method,omitempty"`
+	Steps  []BulkStep `json:"steps"`
+	// State is pending, running, waiting, done, skipped, failed or
+	// canceled; Result says why one was skipped or failed.
+	State  string `json:"state,omitempty"`
+	Result string `json:"result,omitempty"`
+}
+
+// BulkRequest is POST /api/bulk/plan and POST /api/bulk: an op and its
+// items. Label, Body, and Project, Field and Option are what the op is
+// made with.
+type BulkRequest struct {
+	Op      string     `json:"op"`
+	Items   []BulkItem `json:"items"`
+	Label   string     `json:"label,omitempty"`
+	Body    string     `json:"body,omitempty"`
+	Project string     `json:"project,omitempty"`
+	Field   string     `json:"field,omitempty"`
+	Option  string     `json:"option,omitempty"`
+}
+
+// BulkPlan is what POST /api/bulk/plan answers: each item's steps, or why
+// it is skipped.
+type BulkPlan struct {
+	Items []BulkItem `json:"items"`
+}
+
+// BulkJob is a bulk job as it is now.
+type BulkJob struct {
+	ID    string     `json:"id"`
+	Op    string     `json:"op"`
+	Items []BulkItem `json:"items"`
+	// State is running, done or canceled.
+	State     string `json:"state"`
+	StartedAt string `json:"startedAt"`
+	EndedAt   string `json:"endedAt,omitempty"`
 }

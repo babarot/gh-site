@@ -60,6 +60,7 @@ function Shell({ version }: { version: string }) {
           if (e.type === "threads" && e.issue) void queries.invalidateQueries({ queryKey: ["threads", e.issue] });
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "inbox") void queries.invalidateQueries({ queryKey: ["inbox"] });
+          if (e.type === "bulk" && e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")
             void queries.invalidateQueries({ predicate: (q) => ["favorites", "home", "repos"].includes(q.queryKey[0] as string) });
@@ -71,7 +72,7 @@ function Shell({ version }: { version: string }) {
         // what changed while the stream was down is read again
         () =>
           void queries.invalidateQueries({
-            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue", "pull", "threads", "inbox"].includes(q.queryKey[0] as string),
+            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue", "pull", "threads", "inbox", "bulk"].includes(q.queryKey[0] as string),
           }),
       ),
     [queries],

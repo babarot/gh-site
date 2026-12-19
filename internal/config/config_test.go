@@ -35,6 +35,7 @@ query = "is:open is:pr user:octocat author:renovate[bot]"
 name = "Renovate: my repos"
 query = "is:open is:pr author:renovate[bot]"
 limit = 30
+action = "approve-and-merge"
 
 [[views]]
 name = "レビュー"
@@ -49,7 +50,7 @@ query = "is:open is:pr"
 	saved := c.Views[len(Defaults()):]
 	want := []View{
 		{ID: "renovate-my-repos", Section: SectionSaved, Name: "Renovate · my repos", Query: "is:open is:pr user:octocat author:renovate[bot]", Limit: DefaultLimit},
-		{ID: "renovate-my-repos-2", Section: SectionSaved, Name: "Renovate: my repos", Query: "is:open is:pr author:renovate[bot]", Limit: 30},
+		{ID: "renovate-my-repos-2", Section: SectionSaved, Name: "Renovate: my repos", Query: "is:open is:pr author:renovate[bot]", Limit: 30, Action: "approveMerge"},
 		{ID: "view", Section: SectionSaved, Name: "レビュー", Query: "is:open is:pr", Limit: DefaultLimit},
 	}
 	if len(saved) != len(want) {
@@ -77,6 +78,7 @@ func TestMistakesSayWhere(t *testing.T) {
 		{"[[views]]\nname = \"A\"\n", "views[0] (A): no query"},
 		{"[[views]]\nname = \"A\"\nquery = \"is:pr\"\nlimit = 5000\n", "limit 5000"},
 		{"port = 70000\n", "port 70000"},
+		{"[[views]]\nname = \"A\"\nquery = \"is:pr\"\naction = \"merge-all\"\n", `action "merge-all" is not one of approve, approve-and-merge, assign-me`},
 	} {
 		_, err := Load(write(t, tc.body))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

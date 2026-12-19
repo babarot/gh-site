@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/babarot/gh-site/internal/bulk"
 	"github.com/babarot/gh-site/internal/config"
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/inbox"
@@ -291,10 +292,11 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 	in := inbox.New(gh, cache, s, log)
 	s.Inbox, s.ReadOnOpen = in, cfg.ReadOnOpen
 	go in.Run(ctx)
+	s.Bulk = bulk.New(ctx, sy, in, s, log)
 	sy.SearchOnly = cfg.SearchOnly
 	s.Backend = sy
 	for _, v := range cfg.Views {
-		s.Views = append(s.Views, server.View{ID: v.ID, Section: v.Section, Name: v.Name, Query: v.Query, Limit: v.Limit})
+		s.Views = append(s.Views, server.View{ID: v.ID, Section: v.Section, Name: v.Name, Query: v.Query, Limit: v.Limit, Action: v.Action})
 	}
 	sc.OnChange(s.PublishRateLimit)
 	if idle > 0 {

@@ -114,6 +114,10 @@ export interface Event {
    * changed, or with "threads", whose review threads changed.
    */
   issue?: string;
+  /**
+   * Job is the ID of a bulk job that moved on, with "bulk".
+   */
+  job?: string;
 }
 /**
  * View is a list in the sidebar, defined by a GitHub search query.
@@ -133,6 +137,11 @@ export interface View {
    * Limit is the most items the list holds.
    */
   limit: number /* int */;
+  /**
+   * Action is the bulk op the list offers first for what is chosen in
+   * it; empty for none.
+   */
+  action?: string;
 }
 /**
  * Views is GET /api/views: the lists in the sidebar, in order.
@@ -995,4 +1004,84 @@ export interface InboxMark {
   ids?: string[];
   repo?: string;
   number?: number /* int */;
+}
+/**
+ * BulkStep is one write, or the wait for checks, of a bulk item.
+ */
+export interface BulkStep {
+  /**
+   * Name is approve, wait or merge, or the op of a job of one write.
+   */
+  name: string;
+  /**
+   * State is pending, running, done, failed or canceled.
+   */
+  state: string;
+}
+/**
+ * BulkItem is an issue, a pull request or a notification thread of a bulk
+ * job: as asked for, as planned, and as it went.
+ */
+export interface BulkItem {
+  repo?: string;
+  number?: number /* int */;
+  /**
+   * ID is the issue's or pull request's node ID.
+   */
+  id?: string;
+  pr?: boolean;
+  /**
+   * Head is the commit a pull request was chosen at.
+   */
+  head?: string;
+  /**
+   * Thread is a notification thread's ID, for read and done.
+   */
+  thread?: string;
+  /**
+   * Method is how a pull request is merged.
+   */
+  method?: string;
+  steps: BulkStep[];
+  /**
+   * State is pending, running, waiting, done, skipped, failed or
+   * canceled; Result says why one was skipped or failed.
+   */
+  state?: string;
+  result?: string;
+}
+/**
+ * BulkRequest is POST /api/bulk/plan and POST /api/bulk: an op and its
+ * items. Label, Body, and Project, Field and Option are what the op is
+ * made with.
+ */
+export interface BulkRequest {
+  op: string;
+  items: BulkItem[];
+  label?: string;
+  body?: string;
+  project?: string;
+  field?: string;
+  option?: string;
+}
+/**
+ * BulkPlan is what POST /api/bulk/plan answers: each item's steps, or why
+ * it is skipped.
+ */
+export interface BulkPlan {
+  items: BulkItem[];
+}
+/**
+ * BulkJob is a bulk job as it is now.
+ */
+export interface BulkJob {
+  id: string;
+  op: string;
+  items: BulkItem[];
+  /**
+   * State is running, done or canceled.
+   */
+  state: string;
+  startedAt: string;
+  endedAt?: string;
 }

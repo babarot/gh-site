@@ -81,6 +81,17 @@ func (s *Syncer) Pull(ctx context.Context, repo string, number int) (PullView, e
 	return v, nil
 }
 
+// ReadPull reads the pull request repo#number from GitHub, whatever is
+// kept, and tells the open pages: for a write about to be decided on what
+// it is now.
+func (s *Syncer) ReadPull(ctx context.Context, repo string, number int) (PullView, error) {
+	v, err := s.readPull(ctx, repo, number)
+	if err == nil {
+		s.pub.Publish(ChangedIssue, store.IssueKey(repo, number))
+	}
+	return v, err
+}
+
 func (s *Syncer) readPull(ctx context.Context, repo string, number int) (PullView, error) {
 	start := time.Now()
 	began := s.now()

@@ -2,6 +2,9 @@
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
 import type {
+  BulkJob,
+  BulkPlan,
+  BulkRequest,
   Error as APIError,
   Diff,
   DiffFile,
@@ -104,6 +107,10 @@ export const api = {
   diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
   inbox: () => get<Inbox>("/api/inbox"),
   markInbox: (m: InboxMark) => send<Inbox>("POST", "/api/inbox", m),
+  planBulk: (r: BulkRequest) => send<BulkPlan>("POST", "/api/bulk/plan", r),
+  startBulk: (r: BulkRequest) => send<BulkJob>("POST", "/api/bulk", r),
+  bulkJob: (id: string) => get<BulkJob>(`/api/bulk/${encodeURIComponent(id)}`),
+  cancelBulk: (id: string) => send<BulkJob>("DELETE", `/api/bulk/${encodeURIComponent(id)}`),
   diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
     get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),
 };

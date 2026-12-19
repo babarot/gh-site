@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BulkDialog, LastJob, opLabels, opsFor, type Chosen } from "./Bulk";
+import type { BulkItem } from "./gen/server";
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { api } from "./api";
@@ -40,6 +42,7 @@ export function ListPage({ views, login }: { views: View[]; login?: string }) {
       scope={scope}
       limit={limit}
       login={login}
+      action={view && q === view.query ? view.action : undefined}
       onQuery={(next) => setParams((p) => (next === view?.query ? p.delete("q") : p.set("q", next), p))}
     />
   );
@@ -53,6 +56,8 @@ export function SearchList(props: {
   scope: string;
   limit?: number;
   login?: string;
+  // action is the change offered first for what is chosen.
+  action?: string;
   onQuery: (q: string) => void;
 }) {
   const { heading, q, scope, login, onQuery } = props;
@@ -97,6 +102,24 @@ export function SearchList(props: {
   const statuses = useStatuses(listRef, list.data);
 
   const data = list.data;
+  const [chosen, setChosen] = useState<Map<string, Chosen>>(new Map());
+  const [dialog, setDialog] = useState<{ op: string; job?: string } | null>(null);
+  const [lastJob, setLastJob] = useState<string | null>(null);
+  const choose = (row: SearchResult["rows"][number], on: boolean) =>
+    setChosen((m) => {
+      const next = new Map(m);
+      const it = row.item;
+      if (on) next.set(it.id, { repo: it.repo, number: it.number, id: it.id, pr: it.pr, state: it.state, head: statuses[it.id]?.headOid ?? "" });
+      else next.delete(it.id);
+      return next;
+    });
+  const chooseAll = (on: boolean) => {
+    if (!on || !data) return setChosen(new Map());
+    const next = new Map<string, Chosen>();
+    for (const r of data.rows)
+      next.set(r.item.id, { repo: r.item.repo, number: r.item.number, id: r.item.id, pr: r.item.pr, state: r.item.state, head: statuses[r.item.id]?.headOid ?? "" });
+    setChosen(next);
+  };
   return (
     <div className="list">
       <div className="list-head">
@@ -104,6 +127,31 @@ export function SearchList(props: {
         <QueryForm q={q} onSubmit={onQuery} />
         {data && <ListInfo data={data} scope={scope} login={login} />}
       </div>
+      {data && data.rows.length > 0 && (
+        <BulkBar
+          chosen={[...chosen.values()]}
+          total={data.rows.length}
+          action={props.action}
+          lastJob={lastJob}
+          onAll={chooseAll}
+          onOp={(op) => setDialog({ op })}
+          onLastJob={() => lastJob && setDialog({ op: "", job: lastJob })}
+        />
+      )}
+      {dialog && (
+        <ChosenDialog
+          op={dialog.op}
+          job={dialog.job}
+          chosen={[...chosen.values()]}
+          titles={new Map(data?.rows.map((r) => [`${r.item.repo}#${r.item.number}`, r.item.title]))}
+          onJob={(id) => {
+            setLastJob(id);
+            setChosen(new Map());
+            setDialog({ op: dialog.op, job: id });
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {list.isPending && q !== "" && <p className="color-fg-muted p-3">Loading…</p>}
       {list.isError && (
         <div className="flash flash-error" role="alert">
@@ -112,7 +160,7 @@ export function SearchList(props: {
       )}
       {data && data.rows.length === 0 && <Blank title="Nothing here">No issue or pull request matches {data.query}.</Blank>}
       {data && data.rows.length > 0 && (
-        <Rows data={data} statuses={statuses} listRef={listRef} loading={loading} onPage={loadPage} />
+        <Rows data={data} statuses={statuses} listRef={listRef} loading={loading} onPage={loadPage} chosen={chosen} onChoose={choose} />
       )}
       {pageError && (
         <div className="flash flash-error mt-2" role="alert">
@@ -120,6 +168,83 @@ export function SearchList(props: {
         </div>
       )}
     </div>
+  );
+}
+
+// BulkBar chooses all, and offers the changes that can be made to what is
+// chosen: the first as a button, the rest in a menu.
+function BulkBar(props: {
+  chosen: Chosen[];
+  total: number;
+  action?: string;
+  lastJob: string | null;
+  onAll: (on: boolean) => void;
+  onOp: (op: string) => void;
+  onLastJob: () => void;
+}) {
+  const { chosen, total, lastJob, onAll, onOp } = props;
+  const ops = chosen.length ? opsFor(chosen, props.action) : { rest: [] };
+  return (
+    <div className="bulk-bar">
+      <label className="bulk-all">
+        <input
+          type="checkbox"
+          checked={chosen.length > 0 && chosen.length === total}
+          ref={(el) => {
+            if (el) el.indeterminate = chosen.length > 0 && chosen.length < total;
+          }}
+          onChange={(e) => onAll(e.target.checked)}
+          aria-label="Select all"
+        />
+        {chosen.length > 0 ? `${chosen.length} selected` : "Select"}
+      </label>
+      {chosen.length > 0 && (
+        <>
+          {ops.lead && (
+            <button className="btn btn-sm btn-primary" type="button" onClick={() => onOp(ops.lead!)}>
+              {opLabels[ops.lead]}
+            </button>
+          )}
+          <select className="form-select select-sm" aria-label="More actions" value="" onChange={(e) => e.target.value && onOp(e.target.value)}>
+            <option value="">{ops.lead ? "More…" : "Actions…"}</option>
+            {ops.rest.map((o) => (
+              <option key={o} value={o}>
+                {opLabels[o]}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {lastJob && (
+        <span className="bulk-last">
+          <LastJob id={lastJob} onOpen={props.onLastJob} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ChosenDialog turns what is chosen into a job's items: a pull request
+// whose head was not read is left out, as it cannot be pinned.
+function ChosenDialog(props: {
+  op: string;
+  job?: string;
+  chosen: Chosen[];
+  titles: Map<string, string>;
+  onJob: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { op, chosen } = props;
+  const pinned = ["approveMerge", "approve", "merge"].includes(op);
+  const items: BulkItem[] = [];
+  const skipped: BulkItem[] = [];
+  for (const c of chosen) {
+    const it: BulkItem = { repo: c.repo, number: c.number, id: c.id, pr: c.pr, steps: [] };
+    if (pinned && !c.head) skipped.push({ ...it, state: "skipped", result: "Its checks and head were not read yet: scroll to it, then choose it again" });
+    else items.push(pinned ? { ...it, head: c.head } : it);
+  }
+  return (
+    <BulkDialog op={op} items={items} skipped={skipped} titles={props.titles} job={props.job} onJob={props.onJob} onClose={props.onClose} />
   );
 }
 
@@ -162,15 +287,23 @@ function Rows(props: {
   listRef: React.RefObject<HTMLUListElement | null>;
   loading: number;
   onPage: (page: number) => void;
+  chosen: Map<string, Chosen>;
+  onChoose: (row: SearchResult["rows"][number], on: boolean) => void;
 }) {
-  const { data, statuses, listRef, loading, onPage } = props;
+  const { data, statuses, listRef, loading, onPage, chosen, onChoose } = props;
   const unread = useUnread();
   const firstStale = data.rows.findIndex((r) => r.stale);
   const lastPage = data.rows.at(-1)?.page ?? 1;
   const rows = data.rows.map((r, i) => (
     <Fragment key={r.item.id}>
       {i === firstStale && <WhenSeen onSeen={() => onPage(r.page)} />}
-      <ItemRow row={r} status={statuses[r.item.id]} unread={unread.items.has(`${r.item.repo}#${r.item.number}`)} />
+      <ItemRow
+        row={r}
+        status={statuses[r.item.id]}
+        unread={unread.items.has(`${r.item.repo}#${r.item.number}`)}
+        selected={chosen.has(r.item.id)}
+        onSelect={(on) => onChoose(r, on)}
+      />
     </Fragment>
   ));
   return (

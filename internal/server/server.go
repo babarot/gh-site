@@ -116,6 +116,8 @@ type Server struct {
 	GitHubHost string
 	// Inbox is the user's GitHub notifications.
 	Inbox InboxBackend
+	// Bulk runs the changes made to many items at once.
+	Bulk BulkRunner
 	// ReadOnOpen is whether opening an issue or pull request marks its
 	// notifications read.
 	ReadOnOpen bool
@@ -154,6 +156,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/opened", s.opened)
 	mux.HandleFunc("GET /api/inbox", s.inboxView)
 	mux.HandleFunc("POST /api/inbox", s.markInbox)
+	mux.HandleFunc("POST /api/bulk/plan", s.planBulk)
+	mux.HandleFunc("POST /api/bulk", s.startBulk)
+	mux.HandleFunc("GET /api/bulk/{id}", s.bulkJobView)
+	mux.HandleFunc("DELETE /api/bulk/{id}", s.cancelBulk)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
 	mux.HandleFunc("GET /api/pull", s.pull)
