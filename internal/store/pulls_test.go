@@ -22,13 +22,19 @@ func TestDiffs(t *testing.T) {
 		}
 	}
 	put("octo-org/tool#1", "aaa", now.Add(-8*24*time.Hour))
-	put("octo-org/tool#2", "aaa", now)
+	put("octo-org/tool#2", "aaa", now.Add(-3*time.Minute))
+	put("octo-org/tool#2", "ccc", now.Add(-2*time.Minute))
+	put("octo-org/tool#2", "ddd", now.Add(-time.Minute))
+	put("octo-org/tool#2", "bbb", now)
 	put("octo-org/tool#2", "bbb", now)
 	if _, ok, _ := s.Diff("octo-org/tool#1", "aaa"); ok {
 		t.Error("an old diff was kept")
 	}
-	if _, ok, _ := s.Diff("octo-org/tool#2", "aaa"); ok {
-		t.Error("the diff of another head was kept")
+	// the latest heads are kept, for pages still showing them
+	for head, want := range map[string]bool{"aaa": false, "ccc": true, "ddd": true, "bbb": true} {
+		if _, ok, _ := s.Diff("octo-org/tool#2", head); ok != want {
+			t.Errorf("%s kept: %v", head, ok)
+		}
 	}
 	d, ok, err := s.Diff("Octo-Org/tool#2", "bbb")
 	if err != nil || !ok || d.Base != "main" || len(d.Files) != 2 {

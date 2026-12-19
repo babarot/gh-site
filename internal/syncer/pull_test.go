@@ -66,14 +66,14 @@ func TestDiffStaysAtTheHeadSeen(t *testing.T) {
 	if f, err := s.DiffFile(ctx, "octo-org/tool", 7, b, 0); err != nil || f.Hunks[0].Lines[1].Text != "at "+b {
 		t.Fatalf("%+v %v", f, err)
 	}
-	// the head seen first is read again by its commit, not the latest
+	// the head seen first is still kept, for the page that shows it
 	f, err = s.DiffFile(ctx, "octo-org/tool", 7, a, 0)
 	if err != nil || f.Hunks[0].Lines[1].Text != "at "+a {
 		t.Fatalf("%+v %v", f, err)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	want := []string{"main..." + a, "main..." + b, "main..." + a}
+	want := []string{"main..." + a, "main..." + b}
 	if fmt.Sprint(g.compared) != fmt.Sprint(want) {
 		t.Errorf("compared %v", g.compared)
 	}

@@ -15,7 +15,7 @@ import (
 var pullJSON = `{"data":{"repository":{"pullRequest":{
   "id":"PR_1","number":7,"title":"Add a timeout","state":"MERGED","isDraft":false,"createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-02T00:00:00Z",
   "repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},"labels":{"nodes":[]},"assignees":{"nodes":[]},"comments":{"totalCount":1},
-  "bodyHTML":"<p>Waits.</p>","milestone":null,"baseRefName":"main","headRefName":"timeout","headRefOid":"` + headA + `",
+  "bodyHTML":"<p>Waits.</p>","milestone":null,"baseRefName":"main","baseRefOid":"` + baseB + `","headRefName":"timeout","headRefOid":"` + headA + `",
   "headRepository":{"nameWithOwner":"octocat/tool"},"merged":true,"mergedAt":"2030-01-02T00:00:00Z","mergedBy":{"login":"hubot"},
   "mergeCommit":{"oid":"m","parents":{"totalCount":2,"nodes":[{"oid":"` + baseP + `"},{"oid":"` + headA + `"}]}},
   "mergeable":"UNKNOWN","mergeStateStatus":"UNKNOWN","reviewDecision":"APPROVED","additions":3,"deletions":1,"changedFiles":2,"commits":{"totalCount":2},
@@ -34,6 +34,7 @@ var pullJSON = `{"data":{"repository":{"pullRequest":{
 var (
 	headA = strings.Repeat("a", 40)
 	baseP = strings.Repeat("p", 40)
+	baseB = strings.Repeat("c", 40)
 )
 
 func TestPull(t *testing.T) {
@@ -69,7 +70,7 @@ func TestPullDiffBaseWhenSquashed(t *testing.T) {
 	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) { _, _ = io.WriteString(w, body) })
 	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
 	p, err := c.Pull(context.Background(), "octo-org/tool", 7)
-	if err != nil || p.DiffBase != "main" {
+	if err != nil || p.DiffBase != baseB {
 		t.Errorf("%q %v", p.DiffBase, err)
 	}
 }
@@ -92,7 +93,7 @@ func TestDiffAsksByTheCommit(t *testing.T) {
 func TestDiffTooLarge(t *testing.T) {
 	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {
 		w.WriteHeader(http.StatusNotAcceptable)
-		_, _ = io.WriteString(w, `{"message":"Sorry, the diff exceeded the maximum number of files (300)."}`)
+		_, _ = io.WriteString(w, `{"message":"Sorry, this diff is taking too long to generate."}`)
 	})
 	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
 	if _, err := c.Diff(context.Background(), "octo-org/tool", "main", headA); !errors.Is(err, ErrDiffTooLarge) {

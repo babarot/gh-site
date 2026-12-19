@@ -70,7 +70,7 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!, $last: 
       isDraft ` + itemFields + `
       bodyHTML
       milestone { title }
-      baseRefName headRefName headRefOid headRepository { nameWithOwner }
+      baseRefName baseRefOid headRefName headRefOid headRepository { nameWithOwner }
       merged mergedAt mergedBy { login }
       mergeCommit { oid parents(first: 2) { totalCount nodes { oid } } }
       mergeable mergeStateStatus reviewDecision
@@ -112,6 +112,7 @@ type pullNode struct {
 	BodyHTML                 string
 	Milestone                *struct{ Title string }
 	BaseRefName, HeadRefName string
+	BaseRefOid               string
 	HeadRefOid               string
 	HeadRepository           *struct{ NameWithOwner string }
 	Merged                   bool
@@ -217,10 +218,14 @@ func (n *pullNode) pull() model.Pull {
 	if n.MergedAt != nil {
 		p.MergedAt = *n.MergedAt
 	}
-	// The base branch holds a merge commit's head: compared with it, the
-	// diff would be empty. The commit's first parent is the base before
-	// the merge.
-	p.DiffBase = n.BaseRefName
+	// The diff is compared with a commit, so it is the same however often
+	// it is read: the base branch's, as the pull request knows it. A merge
+	// commit's base branch holds the head, and the diff would be empty:
+	// the commit's first parent is the base before the merge.
+	p.DiffBase = n.BaseRefOid
+	if p.DiffBase == "" {
+		p.DiffBase = n.BaseRefName
+	}
 	if m := n.MergeCommit; n.Merged && m != nil && m.Parents.TotalCount == 2 && len(m.Parents.Nodes) == 2 {
 		p.DiffBase = m.Parents.Nodes[0].Oid
 	}

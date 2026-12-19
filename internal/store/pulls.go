@@ -9,9 +9,13 @@ import (
 	"github.com/babarot/gh-site/internal/model"
 )
 
-// DiffTTL is how long a diff not asked for again is kept. One is read
-// again from GitHub by its commit when it is gone.
-const DiffTTL = 7 * 24 * time.Hour
+// DiffTTL is how long a diff is kept, and DiffHeads how many heads of a
+// pull request. One gone is read again from GitHub by its commits, the
+// same.
+const (
+	DiffTTL   = 7 * 24 * time.Hour
+	DiffHeads = 3
+)
 
 // threadsKey names the review threads of a pull request in details.
 func threadsKey(key string) string { return key + "/threads" }
@@ -102,8 +106,8 @@ func (s *Store) DiffPatch(key, head string, i int) (patch []byte, ok bool, err e
 }
 
 // PutDiff keeps the diff of the pull request key at d.Head, with each
-// file's part, read at at. The diffs of its other heads, and those older
-// than DiffTTL, are let go.
+// file's part, read at at. Of its other heads, all but the latest
+// DiffHeads-1 are let go, and so are diffs older than DiffTTL.
 func (s *Store) PutDiff(key string, d model.Diff, patches [][]byte, at time.Time) error {
 	files := d.Files
 	if files == nil {
@@ -119,11 +123,14 @@ func (s *Store) PutDiff(key string, d model.Diff, patches [][]byte, at time.Time
 	}
 	defer func() { _ = tx.Rollback() }()
 	old := at.Add(-DiffTTL).Unix()
+	gone := `SELECT pr, head FROM diffs WHERE fetched_at < ?2
+		UNION ALL SELECT pr, head FROM (SELECT pr, head FROM diffs WHERE pr = ?1 AND head != ?3 ORDER BY fetched_at DESC, rowid DESC LIMIT -1 OFFSET ?4)
+		UNION ALL SELECT pr, head FROM diffs WHERE pr = ?1 AND head = ?3`
 	for _, q := range []string{
-		`DELETE FROM diff_files WHERE (pr = ?1) OR (pr, head) IN (SELECT pr, head FROM diffs WHERE fetched_at < ?2)`,
-		`DELETE FROM diffs WHERE pr = ?1 OR fetched_at < ?2`,
+		`DELETE FROM diff_files WHERE (pr, head) IN (` + gone + `)`,
+		`DELETE FROM diffs WHERE (pr, head) IN (` + gone + `)`,
 	} {
-		if _, err := tx.Exec(q, key, old); err != nil {
+		if _, err := tx.Exec(q, key, old, d.Head, DiffHeads-1); err != nil {
 			return err
 		}
 	}

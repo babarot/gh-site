@@ -227,8 +227,9 @@ type Pull struct {
 	BaseRef, HeadRef, HeadRepo string
 	// HeadOID is the commit the pull request's head was at when read.
 	HeadOID string
-	// DiffBase is what the diff compares HeadOID with: the base branch, or
-	// for one merged by a merge commit, that commit's first parent.
+	// DiffBase is the commit the diff compares HeadOID with: the base
+	// branch's, or for one merged by a merge commit, that commit's first
+	// parent.
 	DiffBase       string
 	Merged         bool
 	MergedAt       time.Time
