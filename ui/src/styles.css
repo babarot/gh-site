@@ -3401,14 +3401,13 @@ td.diff-empty {
 }
 
 .side-fold {
-  margin: 12px 0 0;
+  margin: 12px 0 16px;
   border: 1px solid var(--borderColor-default);
   border-radius: 6px;
 }
 
 .side-fold > summary {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 10px 12px;
@@ -3421,14 +3420,36 @@ td.diff-empty {
   display: none;
 }
 
+.side-fold-labels {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  /* fades out where more labels are past the edge */
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.side-fold-labels::-webkit-scrollbar {
+  display: none;
+}
+
+.side-fold-labels > * {
+  flex: none;
+}
+
 .side-fold-people {
   display: flex;
+  flex: none;
   gap: 4px;
   align-items: center;
 }
 
 .side-fold-chev {
-  margin-left: auto;
+  flex: none;
   color: var(--fgColor-muted);
 }
 

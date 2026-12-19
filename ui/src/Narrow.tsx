@@ -32,10 +32,14 @@ export function SideFold(props: { labels: Label[]; assignees: string[]; reviewer
   return (
     <details className="side-fold">
       <summary>
-        {none && <span className="color-fg-muted">{props.reviewers ? "No labels, assignees or reviewers" : "No labels or assignees"}</span>}
-        {labels.map((l) => (
-          <LabelChip key={l.name} name={l.name} color={l.color} />
-        ))}
+        {/* the labels scroll sideways in one line; the people and the
+            chevron stay at the right end */}
+        <span className="side-fold-labels">
+          {none && <span className="color-fg-muted">{props.reviewers ? "No labels, assignees or reviewers" : "No labels or assignees"}</span>}
+          {labels.map((l) => (
+            <LabelChip key={l.name} name={l.name} color={l.color} />
+          ))}
+        </span>
         {assignees.length > 0 && (
           <span className="side-fold-people" aria-label={`Assigned to ${assignees.join(", ")}`}>
             <PersonIcon size={14} className="color-fg-muted" />
