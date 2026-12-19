@@ -1,7 +1,7 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type { About, Agents, BulkJob, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
+import type { About, AboutInfo, Agents, BulkJob, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -49,6 +49,7 @@ export type SearchParams = { q: string; scope: string; limit: number; page: numb
 
 export const api = {
   session: () => get<Session>("/api/session"),
+  about: () => get<AboutInfo>("/api/about"),
   viewer: () => get<Viewer>("/api/viewer"),
   rateLimit: () => get<RateLimit>("/api/ratelimit"),
   views: () => get<Views>("/api/views"),

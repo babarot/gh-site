@@ -1,7 +1,8 @@
-import { CopilotIcon, MarkGithubIcon, SearchIcon } from "@primer/octicons-react";
+import { CopilotIcon, GearIcon, MarkGithubIcon, SearchIcon } from "@primer/octicons-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { RateLimit, Viewer } from "./gen/server";
+import { AboutPane } from "./About";
 import { RateLimitBadge } from "./RateLimitBadge";
 import { scopeLabel, useScope } from "./scope";
 
@@ -10,6 +11,7 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const [about, setAbout] = useState(false);
   const scopes = ["all", "me", ...(viewer?.orgs ?? []).map((o) => `org:${o}`)];
   if (!scopes.includes(scope)) scopes.push(scope);
 
@@ -56,6 +58,10 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
       </button>
       {viewer && <span className="login color-fg-muted">@{viewer.login}</span>}
       <RateLimitBadge limit={limit} />
+      <button className="btn-octicon hdr-gear" type="button" aria-label="About gh-site" title="About gh-site" onClick={() => setAbout(true)}>
+        <GearIcon />
+      </button>
+      {about && <AboutPane onClose={() => setAbout(false)} />}
     </header>
   );
 }

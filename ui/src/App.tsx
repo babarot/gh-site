@@ -40,10 +40,10 @@ export function App() {
       </div>
     );
   }
-  return <Shell version={session.data.version} />;
+  return <Shell />;
 }
 
-function Shell({ version }: { version: string }) {
+function Shell() {
   const queries = useQueryClient();
   const viewer = useQuery({ queryKey: ["viewer"], queryFn: api.viewer });
   const limit = useQuery({ queryKey: ["ratelimit"], queryFn: api.rateLimit });
@@ -132,7 +132,6 @@ function Shell({ version }: { version: string }) {
               <Route path="*" element={<p className="color-fg-muted">gh-site has no page here yet.</p>} />
             </Routes>
           )}
-          <footer className="foot color-fg-muted f6">gh-site {version}</footer>
         </main>
         {ai && <AskAI views={vs} onClose={() => setAI(false)} />}
       </div>

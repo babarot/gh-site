@@ -18,6 +18,31 @@ type Health struct {
 	Started string `json:"started"`
 }
 
+// AboutInfo is what GET /api/about answers: what the About pane shows.
+type AboutInfo struct {
+	Version string `json:"version"`
+	// Started is when the server started, in RFC 3339.
+	Started string `json:"started"`
+	// Config is the config file as the server read it when it started.
+	Config ConfigFile `json:"config"`
+	// Log is the log file.
+	Log string `json:"log"`
+	// State is the directory of what only this machine keeps.
+	State string `json:"state"`
+	// Cache is the directory of what was read from GitHub.
+	Cache string `json:"cache"`
+}
+
+// ConfigFile is the config file, which gh-site reads and never writes.
+type ConfigFile struct {
+	Path string `json:"path"`
+	// Found is false when there is no file: the defaults are used.
+	Found bool `json:"found"`
+	// Text is the file as it was read; changes to it take effect when the
+	// server starts again.
+	Text string `json:"text"`
+}
+
 // Session is what GET /api/session answers to a page that has the session
 // cookie. A page without it gets 401 and tells the user to open the URL gh
 // site prints.

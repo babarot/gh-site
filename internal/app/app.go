@@ -296,6 +296,7 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		Log:       log,
 		Local:     local, HomeItems: cfg.HomeItems, GitHubHost: gh.Host(),
 	}
+	s.About = about(cfg, filepath.Dir(cachePath))
 	sy := syncer.New(ctx, gh, cache, s, sc, log)
 	in := inbox.New(gh, cache, s, log)
 	s.Inbox, s.ReadOnOpen = in, cfg.ReadOnOpen
@@ -340,4 +341,20 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 // another.
 func portTaken(port int) error {
 	return fmt.Errorf("port %d is used by another program; stop it, or run gh site --port <port>", port)
+}
+
+// about is what the About pane shows of the files gh-site uses. The config
+// file is read again here only to show it: what the server runs with is
+// what config.Load read.
+func about(cfg config.Config, cache string) server.AboutInfo {
+	a := server.AboutInfo{
+		Config: server.ConfigFile{Path: cfg.Path},
+		Log:    logging.DefaultPath(),
+		State:  logging.StateDir(),
+		Cache:  cache,
+	}
+	if b, err := os.ReadFile(cfg.Path); err == nil {
+		a.Config.Found, a.Config.Text = true, string(b)
+	}
+	return a
 }

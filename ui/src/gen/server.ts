@@ -26,6 +26,47 @@ export interface Health {
   started: string;
 }
 /**
+ * AboutInfo is what GET /api/about answers: what the About pane shows.
+ */
+export interface AboutInfo {
+  version: string;
+  /**
+   * Started is when the server started, in RFC 3339.
+   */
+  started: string;
+  /**
+   * Config is the config file as the server read it when it started.
+   */
+  config: ConfigFile;
+  /**
+   * Log is the log file.
+   */
+  log: string;
+  /**
+   * State is the directory of what only this machine keeps.
+   */
+  state: string;
+  /**
+   * Cache is the directory of what was read from GitHub.
+   */
+  cache: string;
+}
+/**
+ * ConfigFile is the config file, which gh-site reads and never writes.
+ */
+export interface ConfigFile {
+  path: string;
+  /**
+   * Found is false when there is no file: the defaults are used.
+   */
+  found: boolean;
+  /**
+   * Text is the file as it was read; changes to it take effect when the
+   * server starts again.
+   */
+  text: string;
+}
+/**
  * Session is what GET /api/session answers to a page that has the session
  * cookie. A page without it gets 401 and tells the user to open the URL gh
  * site prints.

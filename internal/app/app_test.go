@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/babarot/gh-site/internal/config"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/server"
 )
@@ -318,5 +319,20 @@ func TestConfigFile(t *testing.T) {
 	out.Reset()
 	if code := Run([]string{"stop", "--port=" + itoa(portOf(t, l)+1)}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "not running") {
 		t.Errorf("stop with a broken file: %d %q", code, out.String())
+	}
+}
+
+func TestAbout(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	a := about(config.Config{Path: path}, "/c")
+	if a.Config.Found || a.Config.Text != "" || a.Config.Path != path || a.Cache != "/c" || a.Log == "" || a.State == "" {
+		t.Errorf("no file: %+v", a)
+	}
+	if err := os.WriteFile(path, []byte("port = 7745\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a := about(config.Config{Path: path}, "/c"); !a.Config.Found || a.Config.Text != "port = 7745\n" {
+		t.Errorf("a file: %+v", a.Config)
 	}
 }

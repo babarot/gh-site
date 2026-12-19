@@ -127,6 +127,9 @@ type Server struct {
 	// ReadOnOpen is whether opening an issue or pull request marks its
 	// notifications read.
 	ReadOnOpen bool
+	// About is what the About pane shows of the files; the server fills
+	// in the rest.
+	About AboutInfo
 
 	hubOnce sync.Once
 	hubv    *hub
@@ -147,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/session", s.session)
+	mux.HandleFunc("GET /api/about", s.about)
 	mux.HandleFunc("GET /api/events", s.stream)
 	mux.HandleFunc("GET /api/viewer", s.viewer)
 	mux.HandleFunc("GET /api/ratelimit", s.rateLimit)
@@ -315,6 +319,13 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) session(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, Session{Version: s.Version})
+}
+
+func (s *Server) about(w http.ResponseWriter, _ *http.Request) {
+	a := s.About
+	a.Version = s.Version
+	a.Started = s.Started.Format(time.RFC3339)
+	writeJSON(w, a)
 }
 
 // visible marks the reads of a request a page made as what the page shows.

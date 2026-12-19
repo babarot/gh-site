@@ -229,3 +229,16 @@ func portOf(t *testing.T, l net.Listener) int {
 	}
 	return a.Port
 }
+
+func TestAbout(t *testing.T) {
+	s := newServer(nil)
+	s.About = AboutInfo{Config: ConfigFile{Path: "/x/config.toml", Found: true, Text: "port = 7745\n"}, Log: "/l"}
+	if got := s.do(t, req{target: "/api/about"}).Code; got != http.StatusUnauthorized {
+		t.Errorf("without cookie: status %d, want 401", got)
+	}
+	w := s.do(t, req{target: "/api/about", cookie: testToken})
+	var a AboutInfo
+	if err := json.NewDecoder(w.Body).Decode(&a); err != nil || a.Version != s.Version || a.Started == "" || a.Config.Text != "port = 7745\n" || a.Log != "/l" {
+		t.Errorf("about %+v, %v", a, err)
+	}
+}

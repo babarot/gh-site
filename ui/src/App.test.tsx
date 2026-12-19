@@ -231,6 +231,34 @@ describe("App", () => {
   });
 });
 
+describe("About", () => {
+  it("opens from the gear with the version and the config file, which it only shows", async () => {
+    serve(
+      ...base,
+      search,
+      route("/api/about", {
+        version: "1.2.3 (abc1234)",
+        started: "2030-01-01T00:00:00Z",
+        config: { path: "/home/octocat/.config/gh-site/config.toml", found: true, text: "port = 7745\n" },
+        log: "/home/octocat/.local/state/gh-site/logs/gh-site.log",
+        state: "/home/octocat/.local/state/gh-site",
+        cache: "/home/octocat/.cache/gh-site",
+      }),
+    );
+    show();
+    await screen.findByText("Change 1");
+    // the version is no longer at the foot of every page
+    expect(screen.queryByText("gh-site 1.2.3")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "About gh-site" }));
+    const pane = await screen.findByRole("dialog", { name: "About gh-site" });
+    expect(await within(pane).findByText("1.2.3 (abc1234)")).toBeTruthy();
+    expect(within(pane).getByText("port = 7745", { exact: false })).toBeTruthy();
+    expect(within(pane).queryByRole("textbox")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "About gh-site" })).toBeNull();
+  });
+});
+
 describe("a list opened again", () => {
   it("asks the server again, which decides whether to read GitHub", async () => {
     serve(...base, search);
