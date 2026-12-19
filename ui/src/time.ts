@@ -8,5 +8,6 @@ export function ago(iso: string, now = Date.now()): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   if (s < 30 * 86400) return `${Math.floor(s / 86400)}d`;
-  return new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  // in English, as the rest of the page
+  return new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }

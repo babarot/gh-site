@@ -98,12 +98,16 @@ export interface RateLimit {
  * Event is one message of GET /api/events. Type says what changed:
  * "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
  * "list", which carries the query of the list that changed; "home";
- * "repos"; or "favorites".
+ * "repos"; "favorites"; or "issue", which carries the issue.
  */
 export interface Event {
   type: string;
   rateLimit?: RateLimit;
   list?: string;
+  /**
+   * Issue is the owner/name#number of an issue that changed.
+   */
+  issue?: string;
 }
 /**
  * View is a list in the sidebar, defined by a GitHub search query.
@@ -346,4 +350,144 @@ export interface RepoRequest {
  */
 export interface OrderRequest {
   order: string[];
+}
+/**
+ * IssueRef is an issue or pull request another one points to.
+ */
+export interface IssueRef {
+  repo: string;
+  number: number /* int */;
+  pr: boolean;
+  title: string;
+  /**
+   * State is OPEN, CLOSED or MERGED.
+   */
+  state: string;
+  draft: boolean;
+}
+/**
+ * IssueEvent is one thing that happened to an issue. Kind is GitHub's type
+ * name (IssueComment, LabeledEvent, ...); which other fields are set
+ * depends on it.
+ */
+export interface IssueEvent {
+  id: string;
+  kind: string;
+  actor: string;
+  /**
+   * At is in RFC 3339.
+   */
+  at: string;
+  /**
+   * BodyHTML is a comment's body, made safe to show.
+   */
+  bodyHTML?: string;
+  edited?: boolean;
+  /**
+   * Association is the comment's author's to the repository: OWNER,
+   * MEMBER, CONTRIBUTOR, NONE, ...
+   */
+  association?: string;
+  label?: Label;
+  /**
+   * Subject is who was assigned, the milestone, the issue type, the lock
+   * reason or the repository transferred from.
+   */
+  subject?: string;
+  /**
+   * From and To are a renamed title, or a changed issue type.
+   */
+  from?: string;
+  to?: string;
+  ref?: IssueRef;
+  /**
+   * Commit is a referring or closing commit's short ID, CommitTitle its
+   * headline.
+   */
+  commit?: string;
+  commitTitle?: string;
+  willClose?: boolean;
+  /**
+   * Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.
+   */
+  reason?: string;
+}
+/**
+ * Timeline is a page of an issue's events, oldest first: GET
+ * /api/timeline?repo=&number=&before= answers with the page before.
+ */
+export interface Timeline {
+  events: IssueEvent[];
+  /**
+   * Total counts every event, also those not read yet.
+   */
+  total: number /* int */;
+  /**
+   * Before is the cursor of the events before these; empty when these
+   * are the first.
+   */
+  before?: string;
+}
+/**
+ * ProjectField is the value of a field of a Project. Color is a single
+ * select option's color name (GREEN, ...).
+ */
+export interface ProjectField {
+  field: string;
+  value: string;
+  color?: string;
+}
+/**
+ * ProjectItem is an issue's place in a Project.
+ */
+export interface ProjectItem {
+  project: string;
+  number: number /* int */;
+  url: string;
+  fields: ProjectField[];
+}
+/**
+ * Issue is GET /api/issue?repo=owner/name&number=: an issue as its page
+ * shows it. When the number is a pull request's, only Item is set, with pr.
+ */
+export interface Issue {
+  item: Item;
+  /**
+   * StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
+   * when GitHub gives none.
+   */
+  stateReason?: string;
+  /**
+   * BodyHTML is the body, made safe to show.
+   */
+  bodyHTML: string;
+  milestone?: string;
+  /**
+   * Type is the issue type; TypeColor its color name (RED, ...).
+   */
+  type?: string;
+  typeColor?: string;
+  parent?: IssueRef;
+  subIssues: IssueRef[];
+  /**
+   * SubTotal and SubDone count every sub-issue.
+   */
+  subTotal: number /* int */;
+  subDone: number /* int */;
+  projects: ProjectItem[];
+  /**
+   * ProjectsUnread is true when the token may not read Projects: gh auth
+   * refresh -s read:project lets it.
+   */
+  projectsUnread: boolean;
+  timeline: Timeline;
+  /**
+   * FetchedAt is when it was read from GitHub, in RFC 3339.
+   */
+  fetchedAt: string;
+  /**
+   * Refreshing is true while it is read again; an issue event tells when
+   * it was.
+   */
+  refreshing: boolean;
 }

@@ -54,6 +54,9 @@ func (g *gitHub) count() int {
 func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 	u, _ := url.Parse(g.srv.URL)
 	r = r.Clone(r.Context())
+	if r.Host == "" {
+		r.Host = r.URL.Host
+	}
 	r.URL.Scheme, r.URL.Host = u.Scheme, u.Host
 	return http.DefaultTransport.RoundTrip(r)
 }

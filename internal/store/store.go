@@ -22,7 +22,7 @@ import (
 
 // schemaVersion is the version of schema. A file of another version is
 // removed and made anew.
-const schemaVersion = 3
+const schemaVersion = 4
 
 const schema = `
 CREATE TABLE IF NOT EXISTS etags (
@@ -102,6 +102,12 @@ CREATE TABLE IF NOT EXISTS cards (
   prs        INTEGER NOT NULL,
   items      INTEGER NOT NULL,
   fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS details (
+  key        TEXT PRIMARY KEY COLLATE NOCASE,
+  updated_at INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL,
+  body       BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS list_members (
   list TEXT NOT NULL,

@@ -447,6 +447,260 @@ body {
   border-bottom-color: var(--underlineNav-borderColor-active, #fd8c73);
 }
 
+/* an issue */
+.issue-title {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--borderColor-default);
+}
+
+.state {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--fgColor-onEmphasis);
+  border-radius: 999px;
+}
+
+.state-open {
+  background: var(--bgColor-open-emphasis);
+}
+
+.state-done {
+  background: var(--bgColor-done-emphasis);
+}
+
+.state-skip {
+  background: var(--bgColor-neutral-emphasis);
+}
+
+.issue-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  gap: 24px;
+  align-items: start;
+}
+
+.tl {
+  position: relative;
+}
+
+.tl-comment {
+  margin-bottom: 16px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.tl-comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--bgColor-muted);
+  border-bottom: 1px solid var(--borderColor-default);
+  border-radius: 6px 6px 0 0;
+}
+
+.tl-comment-body {
+  padding: 16px;
+}
+
+.tl-comment-body .markdown-body {
+  font-size: 14px;
+}
+
+.markdown-body img {
+  max-width: 100%;
+}
+
+.tl-event {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0 12px 16px;
+  font-size: 14px;
+}
+
+.tl-badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--fgColor-muted);
+  background: var(--bgColor-muted);
+  border: 2px solid var(--bgColor-default);
+  border-radius: 50%;
+}
+
+.tl-event-text {
+  padding-top: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tl-ref {
+  display: inline;
+}
+
+.tl-ref:hover {
+  text-decoration: none;
+}
+
+.tl-more {
+  padding: 0 0 16px;
+  text-align: center;
+}
+
+.side-box {
+  padding: 12px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--borderColor-muted);
+}
+
+.side-box:first-child {
+  padding-top: 0;
+}
+
+.side-box-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fgColor-muted);
+}
+
+.side-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.side-project + .side-project {
+  margin-top: 10px;
+}
+
+.side-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.side-rel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.sub-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--bgColor-neutral-muted);
+  border-radius: 4px;
+}
+
+.sub-bar span {
+  display: block;
+  height: 100%;
+  background: var(--bgColor-done-emphasis);
+}
+
+.pill {
+  display: inline-block;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  border: 1px solid;
+  border-radius: 999px;
+}
+
+.pill-neutral {
+  color: var(--fgColor-muted);
+  border-color: var(--borderColor-default);
+}
+
+.pill-accent {
+  color: var(--fgColor-accent);
+  border-color: var(--borderColor-accent-emphasis);
+}
+
+.pill-success {
+  color: var(--fgColor-success);
+  border-color: var(--borderColor-success-emphasis);
+}
+
+.pill-attention {
+  color: var(--fgColor-attention);
+  border-color: var(--borderColor-attention-emphasis);
+}
+
+.pill-severe {
+  color: var(--fgColor-severe);
+  border-color: var(--borderColor-severe-emphasis);
+}
+
+.pill-danger {
+  color: var(--fgColor-danger);
+  border-color: var(--borderColor-danger-emphasis);
+}
+
+.pill-sponsors {
+  color: var(--fgColor-sponsors);
+  border-color: var(--borderColor-sponsors-emphasis);
+}
+
+.pill-done {
+  color: var(--fgColor-done);
+  border-color: var(--borderColor-done-emphasis);
+}
+
+/* code in a body, as GitHub colors it */
+.markdown-body .pl-c { color: var(--color-prettylights-syntax-comment); }
+.markdown-body .pl-c1,
+.markdown-body .pl-s .pl-v { color: var(--color-prettylights-syntax-constant); }
+.markdown-body .pl-e,
+.markdown-body .pl-en { color: var(--color-prettylights-syntax-entity); }
+.markdown-body .pl-smi,
+.markdown-body .pl-s .pl-s1 { color: var(--color-prettylights-syntax-storage-modifier-import); }
+.markdown-body .pl-ent { color: var(--color-prettylights-syntax-entity-tag); }
+.markdown-body .pl-k { color: var(--color-prettylights-syntax-keyword); }
+.markdown-body .pl-s,
+.markdown-body .pl-pds,
+.markdown-body .pl-s .pl-pse .pl-s1,
+.markdown-body .pl-sr { color: var(--color-prettylights-syntax-string); }
+.markdown-body .pl-v,
+.markdown-body .pl-smw { color: var(--color-prettylights-syntax-variable); }
+.markdown-body .pl-mh,
+.markdown-body .pl-mh .pl-en,
+.markdown-body .pl-ms { color: var(--color-prettylights-syntax-markup-heading); font-weight: 600; }
+.markdown-body .pl-mi { color: var(--color-prettylights-syntax-markup-italic); font-style: italic; }
+.markdown-body .pl-mb { color: var(--color-prettylights-syntax-markup-bold); font-weight: 600; }
+.markdown-body .pl-md { color: var(--color-prettylights-syntax-markup-deleted-text); background-color: var(--color-prettylights-syntax-markup-deleted-bg); }
+.markdown-body .pl-mi1 { color: var(--color-prettylights-syntax-markup-inserted-text); background-color: var(--color-prettylights-syntax-markup-inserted-bg); }
+.markdown-body .pl-ii { color: var(--color-prettylights-syntax-invalid-illegal-text); background-color: var(--color-prettylights-syntax-invalid-illegal-bg); }
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -529,6 +783,24 @@ body {
   .cards {
     grid-template-columns: 1fr;
     gap: 12px;
+  }
+
+  .issue-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .issue-side {
+    padding: 12px;
+    background: var(--bgColor-muted);
+    border-radius: 6px;
+  }
+
+  .issue-title {
+    font-size: 22px;
+  }
+
+  .tl-comment-body {
+    padding: 12px;
   }
 
   .card-title {

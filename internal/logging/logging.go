@@ -38,6 +38,9 @@ const (
 	// is not logged; KeyPage is a page of it, from 1.
 	KeyList = "list"
 	KeyPage = "page"
+	// KeyItem names an issue or pull request as owner/name#number, never by
+	// its title.
+	KeyItem = "item"
 )
 
 // Rotation defaults: the file is moved aside when it is over MaxSize at

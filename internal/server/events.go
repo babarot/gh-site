@@ -84,8 +84,11 @@ func (h *hub) send(e Event) {
 // says which, for a list its query.
 func (s *Server) Publish(kind, key string) {
 	e := Event{Type: kind}
-	if kind == "list" {
+	switch kind {
+	case "list":
 		e.List = key
+	case "issue":
+		e.Issue = key
 	}
 	s.events().send(e)
 }

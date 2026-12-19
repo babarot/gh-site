@@ -9,25 +9,33 @@ import {
   GitPullRequestIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
+  SkipIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { Link } from "react-router";
 import type { Item, PRStatus, Row } from "./gen/server";
 import { ago } from "./time";
 
-export function StateIcon({ item }: { item: Item }) {
+type Stated = Pick<Item, "pr" | "state" | "draft">;
+
+// StateIcon is an issue's or pull request's state, as GitHub draws it. An
+// issue closed as not planned or a duplicate is grey.
+export function StateIcon({ item, reason }: { item: Stated; reason?: string }) {
   if (item.pr) {
     if (item.state === "MERGED") return <GitMergeIcon className="color-fg-done" aria-label="Merged" />;
     if (item.state === "CLOSED") return <GitPullRequestClosedIcon className="color-fg-closed" aria-label="Closed" />;
     if (item.draft) return <GitPullRequestDraftIcon className="color-fg-muted" aria-label="Draft" />;
     return <GitPullRequestIcon className="color-fg-open" aria-label="Open" />;
   }
+  if (item.state === "CLOSED" && (reason === "NOT_PLANNED" || reason === "DUPLICATE"))
+    return <SkipIcon className="color-fg-muted" aria-label="Closed as not planned" />;
   if (item.state === "CLOSED") return <IssueClosedIcon className="color-fg-done" aria-label="Closed" />;
   return <IssueOpenedIcon className="color-fg-open" aria-label="Open" />;
 }
 
 // textOn picks black or white text for a label of color hex, as GitHub
 // does, by the color's lightness.
-function textOn(hex: string): string {
+export function textOn(hex: string): string {
   const n = parseInt(hex, 16);
   if (Number.isNaN(n)) return "inherit";
   const r = (n >> 16) & 255,
@@ -57,8 +65,39 @@ const reviews: Record<string, [string, string]> = {
   REVIEW_REQUIRED: ["Review required", "color-fg-muted"],
 };
 
-export function githubURL(item: Item): string {
+type Numbered = { repo: string; number: number; pr: boolean };
+
+export function githubURL(item: Numbered): string {
   return `https://github.com/${item.repo}/${item.pr ? "pull" : "issues"}/${item.number}`;
+}
+
+// itemPath is an issue's page in gh-site.
+export function itemPath(item: Numbered): string {
+  return `/github.com/${item.repo}/issues/${item.number}`;
+}
+
+// ItemLink opens an issue in gh-site; a pull request opens on GitHub until
+// gh-site has its page.
+export function ItemLink({ item, className, children }: { item: Numbered; className?: string; children: React.ReactNode }) {
+  if (item.pr)
+    return (
+      <a className={className} href={githubURL(item)} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    );
+  return (
+    <Link className={className} to={itemPath(item)}>
+      {children}
+    </Link>
+  );
+}
+
+export function LabelChip({ name, color }: { name: string; color: string }) {
+  return (
+    <span className="IssueLabel irow-label" style={{ backgroundColor: `#${color}`, color: textOn(color) }}>
+      {name}
+    </span>
+  );
 }
 
 export function ItemRow({ row, status }: { row: Row; status?: PRStatus }) {
@@ -70,9 +109,9 @@ export function ItemRow({ row, status }: { row: Row; status?: PRStatus }) {
         <StateIcon item={it} />
       </span>
       <div className="irow-main">
-        <a className="Link--primary text-bold irow-title" href={githubURL(it)} target="_blank" rel="noreferrer">
+        <ItemLink className="Link--primary text-bold irow-title" item={it}>
           {it.title}
-        </a>
+        </ItemLink>
         {it.labels.map((l) => (
           <span key={l.name} className="IssueLabel irow-label" style={{ backgroundColor: `#${l.color}`, color: textOn(l.color) }}>
             {l.name}

@@ -5,6 +5,7 @@ import { api, APIFailure, subscribe } from "./api";
 import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
 import { Home } from "./Home";
+import { IssuePage } from "./IssuePage";
 import { ListPage } from "./ListPage";
 import { RateLimitNotice } from "./RateLimitBadge";
 import { RepoPage } from "./RepoPage";
@@ -49,6 +50,7 @@ function Shell({ version }: { version: string }) {
         (e) => {
           if (e.type === "ratelimit" && e.rateLimit) queries.setQueryData(["ratelimit"], e.rateLimit);
           if (e.type === "viewer") void queries.invalidateQueries({ queryKey: ["viewer"] });
+          if (e.type === "issue" && e.issue) void queries.invalidateQueries({ queryKey: ["issue", e.issue] });
           if (e.type === "home") void queries.invalidateQueries({ queryKey: ["home"] });
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")
@@ -61,7 +63,7 @@ function Shell({ version }: { version: string }) {
         // what changed while the stream was down is read again
         () =>
           void queries.invalidateQueries({
-            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites"].includes(q.queryKey[0] as string),
+            predicate: (q) => ["ratelimit", "list", "home", "repos", "favorites", "issue"].includes(q.queryKey[0] as string),
           }),
       ),
     [queries],
@@ -87,6 +89,7 @@ function Shell({ version }: { version: string }) {
               <Route path="/github.com/:owner/:name" element={<ToPulls />} />
               <Route path="/github.com/:owner/:name/pulls" element={<RepoPage tab="pulls" login={viewer.data?.login} />} />
               <Route path="/github.com/:owner/:name/issues" element={<RepoPage tab="issues" login={viewer.data?.login} />} />
+              <Route path="/github.com/:owner/:name/issues/:number" element={<IssuePage />} />
               <Route path="/views/:id" element={<ListPage views={vs} login={viewer.data?.login} />} />
               <Route path="/search" element={<ListPage views={vs} login={viewer.data?.login} />} />
               <Route path="*" element={<p className="color-fg-muted">gh-site has no page here yet.</p>} />

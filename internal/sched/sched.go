@@ -54,11 +54,18 @@ type API int
 const (
 	GraphQL API = iota
 	REST
+	// Files are images and attachments from GitHub's hosts: they spend no
+	// points, and go beside the API reads, Files at once, so a page of
+	// pictures does not hold up the lists.
+	Files
 )
 
 func (a API) String() string {
-	if a == GraphQL {
+	switch a {
+	case GraphQL:
 		return "graphql"
+	case Files:
+		return "files"
 	}
 	return "rest"
 }
@@ -98,6 +105,8 @@ type Options struct {
 	// Reads is how many reads may run at once: well under GitHub's 100,
 	// leaving room for gh and the other tools on the same token.
 	Reads int
+	// Files is how many downloads of files may run at once.
+	Files int
 	// WriteGap is the least time between the end of one write and the start
 	// of the next.
 	WriteGap time.Duration
@@ -117,6 +126,7 @@ type Options struct {
 // Defaults.
 const (
 	DefaultReads        = 4
+	DefaultFiles        = 6
 	DefaultWriteGap     = time.Second
 	DefaultLowRemaining = 500
 	DefaultHourBudget   = 1000
@@ -127,6 +137,9 @@ const (
 func (o *Options) fill() {
 	if o.Reads <= 0 {
 		o.Reads = DefaultReads
+	}
+	if o.Files <= 0 {
+		o.Files = DefaultFiles
 	}
 	if o.WriteGap <= 0 {
 		o.WriteGap = DefaultWriteGap
@@ -157,10 +170,11 @@ type Scheduler struct {
 	waiting []*waiter
 	seq     uint64
 	reads   int
+	files   int
 	writing bool
 	// lastWrite is when the last write ended.
 	lastWrite time.Time
-	apis      [2]apiState
+	apis      [3]apiState
 	spent     []spend
 	// timer wakes dispatch when a pause ends or a write gap passes.
 	timer    *time.Timer
@@ -298,11 +312,15 @@ func (s *Scheduler) dispatchLocked() {
 		case w.req.Write && s.writing:
 		case w.req.Write && now.Before(s.lastWrite.Add(s.o.WriteGap)):
 			later(s.lastWrite.Add(s.o.WriteGap))
-		case !w.req.Write && s.reads >= s.o.Reads:
+		case w.req.API == Files && s.files >= s.o.Files:
+		case w.req.API != Files && !w.req.Write && s.reads >= s.o.Reads:
 		default:
-			if w.req.Write {
+			switch {
+			case w.req.API == Files:
+				s.files++
+			case w.req.Write:
 				s.writing = true
-			} else {
+			default:
 				s.reads++
 			}
 			s.sent++
@@ -331,10 +349,13 @@ func (s *Scheduler) wake() {
 // releaseLocked ends a request's turn and takes in what came back.
 func (s *Scheduler) releaseLocked(r Request, res Result) {
 	now := s.o.Now()
-	if r.Write {
+	switch {
+	case r.API == Files:
+		s.files--
+	case r.Write:
 		s.writing = false
 		s.lastWrite = now
-	} else {
+	default:
 		s.reads--
 	}
 	st := &s.apis[r.API]
@@ -449,7 +470,7 @@ func (s *Scheduler) statusLocked() Status {
 		}
 		return out
 	}
-	running := s.reads
+	running := s.reads + s.files
 	if s.writing {
 		running++
 	}

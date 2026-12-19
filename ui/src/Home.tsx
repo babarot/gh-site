@@ -14,7 +14,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "./api";
 import { useFavorites } from "./favorites";
 import type { Card, Item } from "./gen/server";
-import { githubURL, StateIcon } from "./ItemRow";
+import { ItemLink, StateIcon } from "./ItemRow";
 import { Blank } from "./ListPage";
 import { inScope, scopeLabel, useScope, withScope } from "./scope";
 import { ago } from "./time";
@@ -187,13 +187,13 @@ function RepoCard(props: {
             <div className="card-empty">No open issues or pull requests.</div>
           ) : (
             items.map((it) => (
-              <a key={it.id} className="card-row" href={githubURL(it)} target="_blank" rel="noreferrer">
+              <ItemLink key={it.id} className="card-row" item={it}>
                 <StateIcon item={it} />
                 <span className="card-title">{it.title}</span>
                 <span className="card-meta">
                   #{it.number} · {ago(it.updatedAt)}
                 </span>
-              </a>
+              </ItemLink>
             ))
           )}
           {more.isError && <div className="card-empty color-fg-danger">Could not read more: {more.error.message}</div>}

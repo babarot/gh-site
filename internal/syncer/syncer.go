@@ -26,6 +26,9 @@ type GitHub interface {
 	Repos(ctx context.Context, after string) (github.RepoPage, error)
 	Contributed(ctx context.Context) ([]string, error)
 	SearchRepos(ctx context.Context, q string) ([]model.Repo, error)
+	Issue(ctx context.Context, repo string, number int) (model.Issue, error)
+	OlderEvents(ctx context.Context, repo string, number int, before string) (model.Timeline, error)
+	File(ctx context.Context, url string) (github.File, error)
 }
 
 // Store is where the Syncer keeps what it read.
@@ -45,6 +48,8 @@ type Store interface {
 	ItemRepos() ([]string, error)
 	Contributed() ([]string, time.Time, bool, error)
 	PutContributed(repos []string, at time.Time) error
+	Issue(key string) (model.Issue, time.Time, bool, error)
+	PutIssue(is model.Issue, at time.Time) (bool, error)
 }
 
 // Publisher tells the open pages that something changed: its kind, and
@@ -62,6 +67,8 @@ const (
 	ChangedHome = "home"
 	// ChangedRepos is the repository list, as a page of it is read.
 	ChangedRepos = "repos"
+	// ChangedIssue comes with the issue's owner/name#number as its key.
+	ChangedIssue = "issue"
 )
 
 // ViewerTTL is how long the viewer read is used before it is read again in

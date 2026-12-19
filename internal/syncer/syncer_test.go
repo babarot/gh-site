@@ -64,6 +64,18 @@ func (g *fakeGitHub) Contributed(context.Context) ([]string, error) { return nil
 
 func (g *fakeGitHub) SearchRepos(context.Context, string) ([]model.Repo, error) { return nil, nil }
 
+func (g *fakeGitHub) Issue(context.Context, string, int) (model.Issue, error) {
+	return model.Issue{}, errors.New("no issues here")
+}
+
+func (g *fakeGitHub) OlderEvents(context.Context, string, int, string) (model.Timeline, error) {
+	return model.Timeline{}, errors.New("no issues here")
+}
+
+func (g *fakeGitHub) File(context.Context, string) (github.File, error) {
+	return github.File{}, errors.New("no files here")
+}
+
 type memStore struct {
 	*store.Store
 	mu sync.Mutex

@@ -250,3 +250,30 @@ func TestShorterWaitDoesNotCutALongerOne(t *testing.T) {
 		t.Errorf("paused until %v, want %v", got, long)
 	}
 }
+
+func TestFilesGoBesideTheReads(t *testing.T) {
+	s := New(Options{Reads: 1, Files: 1})
+	read := wait(t, s, Request{API: GraphQL, Priority: Visible})
+	// the reads are all taken, and a file still goes
+	file := wait(t, s, Request{API: Files, Priority: Visible})
+	got := make(chan struct{})
+	go func() {
+		wait(t, s, Request{API: Files, Priority: Visible})(Result{})
+		close(got)
+	}()
+	select {
+	case <-got:
+		t.Fatal("a second file went while one ran")
+	case <-time.After(50 * time.Millisecond):
+	}
+	file(Result{})
+	select {
+	case <-got:
+	case <-time.After(time.Second):
+		t.Fatal("the second file did not go")
+	}
+	read(Result{})
+	if st := s.Status(); st.Running != 0 || st.Sent != 3 {
+		t.Errorf("status %+v", st)
+	}
+}

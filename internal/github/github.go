@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -37,6 +38,14 @@ type Client struct {
 	sched *sched.Scheduler
 	cache Cache
 	log   *slog.Logger
+	// files fetches images and attachments, beside the API.
+	files *http.Client
+
+	mu sync.Mutex
+	// noProjects is set once GitHub said the token may not read Projects;
+	// it is tried again after projectsRetry.
+	noProjects time.Time
+	now        func() time.Time
 }
 
 // Options configure a Client.
@@ -109,7 +118,12 @@ func New(o Options) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{gql: gql, rest: rest, base: restBase(o.Host), host: o.Host, sched: o.Sched, cache: o.Cache, log: o.Log}, nil
+	c := &Client{gql: gql, rest: rest, base: restBase(o.Host), host: o.Host, sched: o.Sched, cache: o.Cache, log: o.Log, now: o.Now}
+	c.files = &http.Client{
+		Transport:     &fileTransport{next: next, sched: o.Sched, tokens: tr.tokens, host: o.Host, timeout: o.SendTimeout},
+		CheckRedirect: c.checkRedirect,
+	}
+	return c, nil
 }
 
 func restBase(host string) string {

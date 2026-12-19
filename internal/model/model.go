@@ -95,3 +95,93 @@ func Owner(repo string) string {
 	o, _, _ := strings.Cut(repo, "/")
 	return o
 }
+
+// Ref is an issue or pull request another one points to.
+type Ref struct {
+	Repo   string
+	Number int
+	PR     bool
+	Title  string
+	// State is OPEN, CLOSED or MERGED.
+	State string
+	Draft bool
+}
+
+// Issue is an issue as its page shows it.
+type Issue struct {
+	Item
+	// StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
+	// when GitHub gives none.
+	StateReason string
+	// BodyHTML is the body as GitHub drew it, not yet made safe to show.
+	BodyHTML  string
+	Milestone string
+	// Type is the issue type, with its color name; empty when none.
+	Type, TypeColor string
+	Parent          *Ref
+	SubIssues       []Ref
+	// SubTotal and SubDone count every sub-issue, also those not in
+	// SubIssues.
+	SubTotal, SubDone int
+	// Projects are the Projects the issue is in; nil when the token may
+	// not read them.
+	Projects []ProjectItem
+	// ProjectsUnread is true when the token may not read Projects.
+	ProjectsUnread bool
+	Timeline       Timeline
+}
+
+// ProjectItem is an issue's place in a Project.
+type ProjectItem struct {
+	Project string
+	Number  int
+	URL     string
+	Fields  []FieldValue
+}
+
+// FieldValue is the value of a Project's field. Color is set for a single
+// select's option.
+type FieldValue struct {
+	Field, Value, Color string
+}
+
+// Timeline is a page of what happened to an issue, oldest first.
+type Timeline struct {
+	Events []Event
+	// Total counts every event shown, also those not read yet.
+	Total int
+	// Before is the cursor of the events before these; empty when these
+	// are the first.
+	Before string
+}
+
+// Event is one thing that happened to an issue. Kind is GitHub's type name
+// (IssueComment, LabeledEvent, ...); which other fields are set depends on
+// it.
+type Event struct {
+	ID    string
+	Kind  string
+	Actor string
+	At    time.Time
+	// BodyHTML is a comment's body as GitHub drew it, not yet made safe.
+	BodyHTML string
+	Edited   bool
+	// Association is a comment's author's to the repository: OWNER,
+	// MEMBER, CONTRIBUTOR, NONE, ...
+	Association string
+	Label       *Label
+	// Subject is who was assigned, the milestone, the issue type, the lock
+	// reason or the repository transferred from.
+	Subject string
+	// From and To are a renamed title, or a changed issue type.
+	From, To string
+	// Ref is the issue or pull request that referred to this one, closed
+	// it, or was added as its parent or sub-issue.
+	Ref *Ref
+	// Commit is a referring or closing commit's short ID and headline.
+	Commit, CommitTitle string
+	// WillClose is set when the referring pull request closes this one.
+	WillClose bool
+	// Reason is a close's reason.
+	Reason string
+}

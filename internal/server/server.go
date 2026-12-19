@@ -32,6 +32,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
@@ -48,6 +49,9 @@ type Backend interface {
 	Repos() (syncer.Repos, error)
 	Active(n int) ([]string, error)
 	FindRepos(ctx context.Context, q string, n int) ([]model.Repo, error)
+	Issue(ctx context.Context, repo string, number int) (syncer.IssueView, error)
+	OlderEvents(ctx context.Context, repo string, number int, before string) (model.Timeline, error)
+	File(ctx context.Context, url string) (github.File, error)
 }
 
 // Local is what only this machine keeps: the favorites and what was opened.
@@ -98,9 +102,14 @@ type Server struct {
 	Local Local
 	// HomeItems is how many items a home card shows at first.
 	HomeItems int
+	// GitHubHost is the host whose issue links open in gh-site.
+	GitHubHost string
 
 	hubOnce sync.Once
 	hubv    *hub
+
+	filesOnce sync.Once
+	filesv    *fileCache
 }
 
 // CookieName is the session cookie's name. It names the port: a browser
@@ -128,6 +137,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/favorites", s.removeFavorite)
 	mux.HandleFunc("PUT /api/favorites", s.orderFavorites)
 	mux.HandleFunc("POST /api/opened", s.opened)
+	mux.HandleFunc("GET /api/issue", s.issue)
+	mux.HandleFunc("GET /api/timeline", s.timeline)
+	mux.HandleFunc("GET "+proxyPath, s.proxy)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(s.timed(mux))
 }
@@ -154,7 +166,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			return
 		}
 		api := strings.HasPrefix(r.URL.Path, "/api/")
-		if api && r.URL.Path != "/api/health" && !s.hasSession(r) {
+		if (api && r.URL.Path != "/api/health" || r.URL.Path == proxyPath) && !s.hasSession(r) {
 			fail(w, http.StatusUnauthorized, Error{Error: "no session; open the URL gh site prints", Unauthorized: true})
 			return
 		}

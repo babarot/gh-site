@@ -71,11 +71,13 @@ type RateLimit struct {
 // Event is one message of GET /api/events. Type says what changed:
 // "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
 // "list", which carries the query of the list that changed; "home";
-// "repos"; or "favorites".
+// "repos"; "favorites"; or "issue", which carries the issue.
 type Event struct {
 	Type      string     `json:"type"`
 	RateLimit *RateLimit `json:"rateLimit,omitempty"`
 	List      string     `json:"list,omitempty"`
+	// Issue is the owner/name#number of an issue that changed.
+	Issue string `json:"issue,omitempty"`
 }
 
 // View is a list in the sidebar, defined by a GitHub search query.
@@ -241,4 +243,104 @@ type RepoRequest struct {
 // new order.
 type OrderRequest struct {
 	Order []string `json:"order"`
+}
+
+// IssueRef is an issue or pull request another one points to.
+type IssueRef struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	PR     bool   `json:"pr"`
+	Title  string `json:"title"`
+	// State is OPEN, CLOSED or MERGED.
+	State string `json:"state"`
+	Draft bool   `json:"draft"`
+}
+
+// IssueEvent is one thing that happened to an issue. Kind is GitHub's type
+// name (IssueComment, LabeledEvent, ...); which other fields are set
+// depends on it.
+type IssueEvent struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Actor string `json:"actor"`
+	// At is in RFC 3339.
+	At string `json:"at"`
+	// BodyHTML is a comment's body, made safe to show.
+	BodyHTML string `json:"bodyHTML,omitempty"`
+	Edited   bool   `json:"edited,omitempty"`
+	// Association is the comment's author's to the repository: OWNER,
+	// MEMBER, CONTRIBUTOR, NONE, ...
+	Association string `json:"association,omitempty"`
+	Label       *Label `json:"label,omitempty"`
+	// Subject is who was assigned, the milestone, the issue type, the lock
+	// reason or the repository transferred from.
+	Subject string `json:"subject,omitempty"`
+	// From and To are a renamed title, or a changed issue type.
+	From string    `json:"from,omitempty"`
+	To   string    `json:"to,omitempty"`
+	Ref  *IssueRef `json:"ref,omitempty"`
+	// Commit is a referring or closing commit's short ID, CommitTitle its
+	// headline.
+	Commit      string `json:"commit,omitempty"`
+	CommitTitle string `json:"commitTitle,omitempty"`
+	WillClose   bool   `json:"willClose,omitempty"`
+	// Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.
+	Reason string `json:"reason,omitempty"`
+}
+
+// Timeline is a page of an issue's events, oldest first: GET
+// /api/timeline?repo=&number=&before= answers with the page before.
+type Timeline struct {
+	Events []IssueEvent `json:"events"`
+	// Total counts every event, also those not read yet.
+	Total int `json:"total"`
+	// Before is the cursor of the events before these; empty when these
+	// are the first.
+	Before string `json:"before,omitempty"`
+}
+
+// ProjectField is the value of a field of a Project. Color is a single
+// select option's color name (GREEN, ...).
+type ProjectField struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
+	Color string `json:"color,omitempty"`
+}
+
+// ProjectItem is an issue's place in a Project.
+type ProjectItem struct {
+	Project string         `json:"project"`
+	Number  int            `json:"number"`
+	URL     string         `json:"url"`
+	Fields  []ProjectField `json:"fields"`
+}
+
+// Issue is GET /api/issue?repo=owner/name&number=: an issue as its page
+// shows it. When the number is a pull request's, only Item is set, with pr.
+type Issue struct {
+	Item Item `json:"item"`
+	// StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
+	// when GitHub gives none.
+	StateReason string `json:"stateReason,omitempty"`
+	// BodyHTML is the body, made safe to show.
+	BodyHTML  string `json:"bodyHTML"`
+	Milestone string `json:"milestone,omitempty"`
+	// Type is the issue type; TypeColor its color name (RED, ...).
+	Type      string     `json:"type,omitempty"`
+	TypeColor string     `json:"typeColor,omitempty"`
+	Parent    *IssueRef  `json:"parent,omitempty"`
+	SubIssues []IssueRef `json:"subIssues"`
+	// SubTotal and SubDone count every sub-issue.
+	SubTotal int           `json:"subTotal"`
+	SubDone  int           `json:"subDone"`
+	Projects []ProjectItem `json:"projects"`
+	// ProjectsUnread is true when the token may not read Projects: gh auth
+	// refresh -s read:project lets it.
+	ProjectsUnread bool     `json:"projectsUnread"`
+	Timeline       Timeline `json:"timeline"`
+	// FetchedAt is when it was read from GitHub, in RFC 3339.
+	FetchedAt string `json:"fetchedAt"`
+	// Refreshing is true while it is read again; an issue event tells when
+	// it was.
+	Refreshing bool `json:"refreshing"`
 }

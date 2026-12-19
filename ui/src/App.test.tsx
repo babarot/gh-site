@@ -355,3 +355,83 @@ describe("Repositories", () => {
     expect(screen.getByRole("link", { name: /Pull requests/ }).getAttribute("aria-current")).toBe("page");
   });
 });
+
+describe("an issue", () => {
+  const ev = (id: string, kind: string, extra: object = {}) => ({ id, kind, actor: "hubot", at: "2030-01-02T00:00:00Z", ...extra });
+  const issue = (before = "") => ({
+    item: { ...row(12).item, id: "I_12", pr: false, title: "Crash on start", state: "CLOSED", author: "octocat" },
+    stateReason: "COMPLETED",
+    bodyHTML: '<p>It crashes. See <a href="/github.com/octo-org/tool/issues/3">#3</a></p>',
+    milestone: "v1.0",
+    type: "Bug",
+    typeColor: "RED",
+    parent: { repo: "octo-org/tool", number: 3, pr: false, title: "Stability", state: "OPEN", draft: false },
+    subIssues: [{ repo: "octo-org/tool", number: 13, pr: false, title: "Log the crash", state: "CLOSED", draft: false }],
+    subTotal: 2,
+    subDone: 1,
+    projects: [{ project: "Roadmap", number: 1, url: "https://github.com/orgs/octo-org/projects/1", fields: [{ field: "Status", value: "Done", color: "GREEN" }] }],
+    projectsUnread: false,
+    timeline: {
+      total: 60,
+      before,
+      events: [
+        ev("IC_1", "IssueComment", { bodyHTML: "<p>Same here.</p>", association: "MEMBER" }),
+        ev("LE_1", "LabeledEvent", { label: { name: "bug", color: "d73a4a" } }),
+        ev("CR_1", "CrossReferencedEvent", { willClose: true, ref: { repo: "octo-org/tool", number: 14, pr: true, title: "Fix the crash", state: "MERGED", draft: false } }),
+        ev("CE_1", "ClosedEvent", { reason: "COMPLETED" }),
+      ],
+    },
+    fetchedAt: "2030-01-05T00:00:00Z",
+    refreshing: false,
+  });
+
+  it("shows the body, the timeline and the side, and reads older events when asked", async () => {
+    serve(...base, route("/api/issue", issue("Y3Vyc29y")), route("/api/timeline", { total: 60, events: [ev("IC_0", "IssueComment", { bodyHTML: "<p>First!</p>" })] }));
+    show("/github.com/octo-org/tool/issues/12");
+    expect(await screen.findByRole("heading", { name: /Crash on start/ })).toBeTruthy();
+    expect(screen.getByText("It crashes.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Same here.")).toBeTruthy();
+    expect(screen.getByText("linked a pull request that will close this issue", { exact: false })).toBeTruthy();
+    expect(screen.getByText("closed this as completed", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Done")).toBeTruthy();
+    expect(screen.getByText("Sub-issues 1 of 2")).toBeTruthy();
+    expect(screen.getByText("Stability")).toBeTruthy();
+    // the pull request opens on GitHub, the issues in gh-site
+    expect(screen.getByText("Fix the crash").closest("a")?.getAttribute("href")).toBe("https://github.com/octo-org/tool/pull/14");
+    expect(screen.getByText("Log the crash").closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/issues/13");
+    const q = calls.find((u) => u.pathname === "/api/issue")!.searchParams;
+    expect([q.get("repo"), q.get("number")]).toEqual(["octo-org/tool", "12"]);
+    fireEvent.click(screen.getByRole("button", { name: /Load 50 older of 56 hidden/ }));
+    expect(await screen.findByText("First!")).toBeTruthy();
+    expect(calls.find((u) => u.pathname === "/api/timeline")?.searchParams.get("before")).toBe("Y3Vyc29y");
+  });
+
+  it("follows a link in the body without leaving the page", async () => {
+    serve(...base, route("/api/issue", issue()));
+    show("/github.com/octo-org/tool/issues/12");
+    await screen.findByRole("heading", { name: /Crash on start/ });
+    fireEvent.click(screen.getByText("#3"));
+    await vi.waitFor(() => expect(calls.filter((u) => u.pathname === "/api/issue").at(-1)?.searchParams.get("number")).toBe("3"));
+  });
+
+  it("reads the issue again when the server says it changed", async () => {
+    serve(...base, route("/api/issue", issue()));
+    show("/github.com/octo-org/tool/issues/12");
+    await screen.findByRole("heading", { name: /Crash on start/ });
+    const before = calls.filter((u) => u.pathname === "/api/issue").length;
+    await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#99" }));
+    expect(calls.filter((u) => u.pathname === "/api/issue").length).toBe(before);
+    await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#12" }));
+    expect(calls.filter((u) => u.pathname === "/api/issue").length).toBe(before + 1);
+  });
+
+  it("opens an issue from a list in gh-site", async () => {
+    serve(...base, (u) =>
+      u.pathname === "/api/search"
+        ? [200, { query: "q", scoped: false, rows: [{ ...row(5), item: { ...row(5).item, pr: false } }], total: 1, more: false, fetchedAt: "2030-01-03T00:00:00Z", refreshing: false }]
+        : undefined,
+    );
+    show("/views/issues-assigned");
+    expect((await screen.findByText("Change 5")).closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/issues/5");
+  });
+});

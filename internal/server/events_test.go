@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
 	"github.com/babarot/gh-site/internal/store"
@@ -59,6 +60,40 @@ func (b fakeBackend) Active(int) ([]string, error) {
 
 func (b fakeBackend) FindRepos(_ context.Context, q string, _ int) ([]model.Repo, error) {
 	return []model.Repo{{Name: "octo-org/" + q}}, b.err
+}
+
+func (b fakeBackend) Issue(_ context.Context, repo string, n int) (syncer.IssueView, error) {
+	if n == 404 {
+		return syncer.IssueView{}, fmt.Errorf("issue: %w", github.ErrNotFound)
+	}
+	at := time.Date(2030, 1, 5, 0, 0, 0, 0, time.UTC)
+	is := model.Issue{Item: model.Item{ID: "I_1", Repo: repo, Number: n, Title: "Crash", State: "OPEN", UpdatedAt: at, CreatedAt: at},
+		BodyHTML:  `<p>See <a href="https://github.com/octo-org/tool/issues/3">#3</a></p><script>alert(1)</script><img src="https://github.com/user-attachments/assets/5f3e">`,
+		Parent:    &model.Ref{Repo: repo, Number: 3, Title: "Stability", State: "OPEN"},
+		SubIssues: []model.Ref{{Repo: repo, Number: 13, Title: "Log it", State: "CLOSED"}}, SubTotal: 2, SubDone: 1,
+		Projects: []model.ProjectItem{{Project: "Roadmap", Number: 1, Fields: []model.FieldValue{{Field: "Status", Value: "Todo", Color: "GRAY"}}}},
+		Timeline: model.Timeline{Total: 70, Before: "Y3Vyc29y", Events: []model.Event{
+			{ID: "IC_1", Kind: "IssueComment", Actor: "hubot", At: at, BodyHTML: `<p onclick="x()">Same</p>`},
+			{ID: "LE_1", Kind: "LabeledEvent", Actor: "octocat", At: at, Label: &model.Label{Name: "bug", Color: "d73a4a"}},
+		}}}
+	if n == 14 {
+		is = model.Issue{Item: model.Item{ID: "PR_1", Repo: repo, Number: n, PR: true}}
+	}
+	return syncer.IssueView{Issue: is, FetchedAt: at, Refreshing: true}, b.err
+}
+
+func (b fakeBackend) OlderEvents(context.Context, string, int, string) (model.Timeline, error) {
+	return model.Timeline{Total: 70, Events: []model.Event{{ID: "IC_0", Kind: "IssueComment", Actor: "octocat", BodyHTML: "<b>first</b>"}}}, b.err
+}
+
+func (b fakeBackend) File(_ context.Context, u string) (github.File, error) {
+	switch u {
+	case "https://github.com/user-attachments/assets/5f3e":
+		return github.File{Body: []byte("\x89PNG"), Type: "image/png"}, nil
+	case "https://github.com/user-attachments/assets/gone":
+		return github.File{}, &github.HTTPError{Status: 404}
+	}
+	return github.File{}, github.ErrNotAllowed
 }
 
 func (b fakeBackend) Statuses(_ context.Context, ids []string) (map[string]model.PRStatus, error) {

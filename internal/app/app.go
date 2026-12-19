@@ -284,7 +284,7 @@ func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, rea
 		Version: version.String(), Build: buildID(), Started: time.Now(),
 		DevOrigin: os.Getenv("GH_SITE_DEV_ORIGIN"),
 		Log:       log,
-		Local:     local, HomeItems: cfg.HomeItems,
+		Local:     local, HomeItems: cfg.HomeItems, GitHubHost: gh.Host(),
 	}
 	sy := syncer.New(ctx, gh, cache, s, sc, log)
 	sy.SearchOnly = cfg.SearchOnly

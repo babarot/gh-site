@@ -6,7 +6,9 @@ import type {
   Event,
   Favorites,
   Home,
+  Issue,
   Repos,
+  Timeline,
   RateLimit,
   SearchResult,
   Session,
@@ -76,6 +78,9 @@ export const api = {
   removeFavorite: (repo: string) => send<Favorites>("DELETE", `/api/favorites?${new URLSearchParams({ repo })}`),
   orderFavorites: (order: string[]) => send<Favorites>("PUT", "/api/favorites", { order }),
   opened: (repo: string) => send<void>("POST", "/api/opened", { repo }),
+  issue: (repo: string, number: number) => get<Issue>(`/api/issue?${new URLSearchParams({ repo, number: String(number) })}`),
+  timeline: (repo: string, number: number, before: string) =>
+    get<Timeline>(`/api/timeline?${new URLSearchParams({ repo, number: String(number), before })}`),
 };
 
 // subscribe calls onEvent with each event the server sends, until the
