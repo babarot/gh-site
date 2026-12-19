@@ -1,0 +1,70 @@
+version: 2
+
+before:
+  hooks:
+    # The web UI is embedded into the binary. Vite writes it straight into
+    # internal/webui/dist, as mise run ui does
+    - sh -c "cd ui && npm ci && npm run build"
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    # The server runs detached in a session of its own and stops its AI
+    # CLIs by process group, which Windows has neither of
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    # The version itself is a constant tagpr keeps current
+    ldflags:
+      - -s -w
+
+archives:
+  # Raw binaries for gh extension install (requires {name}_{os}-{arch} pattern)
+  - id: gh-extension
+    formats: ["binary"]
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- .Os }}-
+      {{- .Arch }}
+
+  # For the Nix package, which needs an archive
+  - id: nix
+    formats: ["tar.gz"]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+changelog:
+  use: github-native
+
+release:
+  prerelease: auto
+  draft: false
+  # tagpr creates the release as a draft (release = draft in .tagpr). GoReleaser uploads the assets to that
+  # draft and then publishes it, since no asset can be added to a published immutable release
+  use_existing_draft: true
+  # A re-run after a failure partway through uploads to the same draft again
+  replace_existing_artifacts: true
+  # No go install: it would build gh-site without its web UI
+  footer: >-
+    ### Installation
+
+    - `gh extension install babarot/gh-site`
+
+    - [Nix](https://nixos.org/): `nix profile install github:babarot/nur-packages#gh-site`
+
+# Writes pkgs/gh-site/default.nix to babarot/nur-packages, which builds the
+# package from the tar.gz archives above
+nix:
+  - ids: [nix]
+    repository:
+      owner: babarot
+      name: nur-packages
+      token: "{{ .Env.NUR_GITHUB_TOKEN }}"
+    homepage: https://github.com/babarot/gh-site
+    description: A web UI for your GitHub issues and pull requests, served from your own machine
+    license: mit
+    main_program: gh-site

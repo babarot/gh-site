@@ -1,0 +1,10 @@
+# config file for the tagpr in git config format
+# vim: ft=ini
+[tagpr]
+	releaseBranch = main
+	vPrefix = true
+	versionFile = internal/version/version.go
+	changelog = true
+	majorLabels = tagpr:major
+	minorLabels = kind/breaking-change,kind/feature,kind/deprecation
+	release = draft

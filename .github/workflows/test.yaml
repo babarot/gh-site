@@ -1,11 +1,7 @@
 name: Test
 
-# While the repository is private, main is pushed to directly and this runs
-# on each push. Once it is public, Release runs it before it releases (and
-# the push trigger goes).
+# Release runs it on each push to main, before it releases.
 on:
-  push:
-    branches: [main]
   pull_request:
     # What tagpr's pull request changes, released only once this passes on main
     paths-ignore:
