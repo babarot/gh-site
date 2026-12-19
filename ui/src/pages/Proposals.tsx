@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "./api";
-import { BulkDialog, opLabels } from "./Bulk";
-import type { Proposal } from "./gen/server";
-import { Blank } from "./Blank";
-import { useProposals } from "./useProposals";
-import { ItemLink } from "./ItemRow";
-import { ago } from "./time";
+import { api } from "../api";
+import { BulkDialog, opLabels } from "../Bulk";
+import type { Proposal } from "../gen/server";
+import { Blank } from "../Blank";
+import { useProposals } from "../useProposals";
+import { ItemLink } from "../ItemRow";
+import { ago } from "../time";
 
 // ProposalsPage lists what an AI outside gh-site proposed, for the user to
 // review and run, or dismiss. Nothing of it runs on its own.

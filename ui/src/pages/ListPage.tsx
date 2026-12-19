@@ -1,8 +1,8 @@
 import { useParams, useSearchParams } from "react-router";
-import { Blank } from "./Blank";
-import type { View } from "./gen/server";
-import { useScope } from "./scope";
-import { defaultLimit, SearchList } from "./SearchList";
+import { Blank } from "../Blank";
+import type { View } from "../gen/server";
+import { useScope } from "../scope";
+import { defaultLimit, SearchList } from "../SearchList";
 
 // sectionWords put a view's section before its name in its heading.
 const sectionWords: Record<string, string> = { pulls: "PRs · ", issues: "Issues · " };

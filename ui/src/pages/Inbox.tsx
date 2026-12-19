@@ -1,12 +1,12 @@
 import { BellIcon, CheckIcon, CommentDiscussionIcon, EyeIcon, TagIcon } from "@primer/octicons-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import type { Notification } from "./gen/server";
-import { BulkDialog, LastJob } from "./Bulk";
-import { useInbox, useMarkInbox } from "./unread";
-import { itemPath, StateIcon } from "./ItemRow";
-import { inScope, useScope } from "./scope";
-import { ago } from "./time";
+import type { Notification } from "../gen/server";
+import { BulkDialog, LastJob } from "../Bulk";
+import { useInbox, useMarkInbox } from "../unread";
+import { itemPath, StateIcon } from "../ItemRow";
+import { inScope, useScope } from "../scope";
+import { ago } from "../time";
 
 const hideKey = "gh-site:inbox-hide-closed";
 

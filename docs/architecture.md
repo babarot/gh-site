@@ -39,4 +39,4 @@ Standard library packages that reach outside the process:
 | `syscall` | `internal/app`, `internal/server`, `internal/agent` |
 <!-- layers:end -->
 
-The web UI is in `ui/` (Vite, React and TypeScript). It builds into `internal/webui/dist`, which the binary embeds. The types the server and the UI share are written in Go and generated into `ui/src/gen` by tygo (`mise run types`).
+The web UI is in `ui/` (Vite, React and TypeScript). It builds into `internal/webui/dist`, which the binary embeds. Its pages are in `ui/src/pages`, and only `ui/src/App.tsx`, which routes to them, imports one; what more than one file uses lives outside `pages/`. `ui/src/structure.test.ts` checks this. The types the server and the UI share are written in Go and generated into `ui/src/gen` by tygo (`mise run types`).

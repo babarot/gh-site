@@ -2,13 +2,13 @@ import { LockIcon, RepoIcon, SearchIcon } from "@primer/octicons-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api } from "./api";
-import { useFavorites } from "./favorites";
-import type { Repo } from "./gen/server";
-import { FavoriteButton } from "./FavoriteButton";
-import { repoPath } from "./paths";
-import { inScope, scopeLabel, useScope, withScope } from "./scope";
-import { ago } from "./time";
+import { api } from "../api";
+import { useFavorites } from "../favorites";
+import type { Repo } from "../gen/server";
+import { FavoriteButton } from "../FavoriteButton";
+import { repoPath } from "../paths";
+import { inScope, scopeLabel, useScope, withScope } from "../scope";
+import { ago } from "../time";
 
 // wait is how long typing pauses before the server is asked.
 const wait = 200;

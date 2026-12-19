@@ -2,14 +2,14 @@ import { GitPullRequestIcon, IssueOpenedIcon, RepoIcon } from "@primer/octicons-
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link, NavLink, useParams, useSearchParams } from "react-router";
-import { api } from "./api";
-import { useFavorites } from "./favorites";
-import { repoPath } from "./paths";
-import { listKey } from "./queries";
-import { SearchList } from "./SearchList";
-import { FavoriteButton } from "./FavoriteButton";
-import { TrustSelect } from "./Trust";
-import { withScope } from "./scope";
+import { api } from "../api";
+import { useFavorites } from "../favorites";
+import { repoPath } from "../paths";
+import { listKey } from "../queries";
+import { SearchList } from "../SearchList";
+import { FavoriteButton } from "../FavoriteButton";
+import { TrustSelect } from "../Trust";
+import { withScope } from "../scope";
 
 const limit = 100;
 

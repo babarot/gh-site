@@ -12,15 +12,15 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api } from "./api";
-import { useFavorites } from "./favorites";
-import type { Card, Item } from "./gen/server";
-import { useInbox, useMarkInbox, useUnread } from "./unread";
-import { Checks, ItemLink, StateIcon } from "./ItemRow";
-import { Blank } from "./Blank";
-import { repoPath } from "./paths";
-import { inScope, scopeLabel, useScope, withScope } from "./scope";
-import { ago } from "./time";
+import { api } from "../api";
+import { useFavorites } from "../favorites";
+import type { Card, Item } from "../gen/server";
+import { useInbox, useMarkInbox, useUnread } from "../unread";
+import { Checks, ItemLink, StateIcon } from "../ItemRow";
+import { Blank } from "../Blank";
+import { repoPath } from "../paths";
+import { inScope, scopeLabel, useScope, withScope } from "../scope";
+import { ago } from "../time";
 
 // refreshEvery is how often the cards ask the server again: as often as it
 // reads them from GitHub again.

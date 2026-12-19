@@ -5,16 +5,16 @@ import { api, APIFailure, subscribe } from "./api";
 import { AskAI, useAIPanel } from "./AskAI";
 import type { SearchResult } from "./gen/server";
 import { Header } from "./Header";
-import { Home } from "./Home";
-import { Inbox } from "./Inbox";
-import { ProposalsPage } from "./Proposals";
-import { PullPage } from "./PullPage";
-import { IssuePage } from "./IssuePage";
-import { NewIssue } from "./NewIssue";
-import { ListPage } from "./ListPage";
+import { Home } from "./pages/Home";
+import { Inbox } from "./pages/Inbox";
+import { ProposalsPage } from "./pages/Proposals";
+import { PullPage } from "./pages/PullPage";
+import { IssuePage } from "./pages/IssuePage";
+import { NewIssue } from "./pages/NewIssue";
+import { ListPage } from "./pages/ListPage";
 import { RateLimitNotice } from "./RateLimitBadge";
-import { RepoPage } from "./RepoPage";
-import { Repos } from "./Repos";
+import { RepoPage } from "./pages/RepoPage";
+import { Repos } from "./pages/Repos";
 import { Sidebar } from "./Sidebar";
 
 function message(err: unknown): string {

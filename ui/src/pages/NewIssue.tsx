@@ -2,14 +2,14 @@ import { GearIcon } from "@primer/octicons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api } from "./api";
-import { useDraft } from "./drafts";
-import { Editor } from "./Editor";
-import type { IssueRef, Option } from "./gen/server";
-import { LabelChip, StateIcon } from "./ItemRow";
-import { issueKey } from "./queries";
-import { useSending } from "./useSending";
-import { IssueFinder, Picker } from "./Picker";
+import { api } from "../api";
+import { useDraft } from "../drafts";
+import { Editor } from "../Editor";
+import type { IssueRef, Option } from "../gen/server";
+import { LabelChip, StateIcon } from "../ItemRow";
+import { issueKey } from "../queries";
+import { useSending } from "../useSending";
+import { IssueFinder, Picker } from "../Picker";
 
 // NewIssue writes an issue of a repository: its title, body, and what is
 // set beside them. The title and body are kept as drafts until it is made.

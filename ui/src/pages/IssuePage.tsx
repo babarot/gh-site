@@ -12,26 +12,26 @@ import {
   SkipIcon,
   XIcon,
 } from "@primer/octicons-react";
-import { FollowSections } from "./Following";
-import { DetailBar, SideFold, toComment, useNarrow } from "./Narrow";
-import { Avatar } from "./Avatar";
+import { FollowSections } from "../Following";
+import { DetailBar, SideFold, toComment, useNarrow } from "../Narrow";
+import { Avatar } from "../Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import { api } from "./api";
-import type { Issue, IssueEvent, Option, ProjectItem } from "./gen/server";
-import { useReadOnOpen } from "./unread";
-import { githubURL, LabelChip } from "./ItemRow";
-import { Blank } from "./Blank";
-import { Comment } from "./item/Comment";
-import { CommentBox } from "./item/CommentBox";
-import { SideSection } from "./item/SideSection";
-import { EventRow, RefLink } from "./item/Timeline";
-import { Title } from "./item/Title";
-import { type Change, useWrites, WritesContext } from "./item/writes";
-import { issueKey } from "./queries";
-import { IssueFinder, Picker } from "./Picker";
-import { ago } from "./time";
+import { api } from "../api";
+import type { Issue, IssueEvent, Option, ProjectItem } from "../gen/server";
+import { useReadOnOpen } from "../unread";
+import { githubURL, LabelChip } from "../ItemRow";
+import { Blank } from "../Blank";
+import { Comment } from "../item/Comment";
+import { CommentBox } from "../item/CommentBox";
+import { SideSection } from "../item/SideSection";
+import { EventRow, RefLink } from "../item/Timeline";
+import { Title } from "../item/Title";
+import { type Change, useWrites, WritesContext } from "../item/writes";
+import { issueKey } from "../queries";
+import { IssueFinder, Picker } from "../Picker";
+import { ago } from "../time";
 
 // refreshEvery is how often an issue on screen asks the server again: as
 // often as the server reads it from GitHub again.

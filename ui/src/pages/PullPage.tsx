@@ -22,32 +22,32 @@ import {
   XCircleFillIcon,
   XIcon,
 } from "@primer/octicons-react";
-import { FollowSections } from "./Following";
-import { DetailBar, SideFold, toComment, useNarrow } from "./Narrow";
-import { CommitList } from "./Commits";
-import { Avatar } from "./Avatar";
+import { FollowSections } from "../Following";
+import { DetailBar, SideFold, toComment, useNarrow } from "../Narrow";
+import { CommitList } from "../Commits";
+import { Avatar } from "../Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router";
-import { api, APIFailure } from "./api";
-import { DiffView, PendingContext, ThreadBox } from "./Diff";
-import { useDraft } from "./drafts";
-import { Editor } from "./Editor";
-import type { Check, IssueEvent, Option, PendingReview, Pull, PullWrite, Thread, Threads } from "./gen/server";
-import { Comment } from "./item/Comment";
-import { CommentBox } from "./item/CommentBox";
-import { SideSection } from "./item/SideSection";
-import { EventRow } from "./item/Timeline";
-import { Title } from "./item/Title";
-import { type Change, useWrites, WritesContext } from "./item/writes";
-import { pullKey } from "./queries";
-import { useSending } from "./useSending";
-import { useReadOnOpen } from "./unread";
-import { githubURL, LabelChip } from "./ItemRow";
-import { Blank } from "./Blank";
-import { Markdown } from "./Markdown";
-import { Picker, Popover } from "./Picker";
-import { ago } from "./time";
+import { api, APIFailure } from "../api";
+import { DiffView, PendingContext, ThreadBox } from "../Diff";
+import { useDraft } from "../drafts";
+import { Editor } from "../Editor";
+import type { Check, IssueEvent, Option, PendingReview, Pull, PullWrite, Thread, Threads } from "../gen/server";
+import { Comment } from "../item/Comment";
+import { CommentBox } from "../item/CommentBox";
+import { SideSection } from "../item/SideSection";
+import { EventRow } from "../item/Timeline";
+import { Title } from "../item/Title";
+import { type Change, useWrites, WritesContext } from "../item/writes";
+import { pullKey } from "../queries";
+import { useSending } from "../useSending";
+import { useReadOnOpen } from "../unread";
+import { githubURL, LabelChip } from "../ItemRow";
+import { Blank } from "../Blank";
+import { Markdown } from "../Markdown";
+import { Picker, Popover } from "../Picker";
+import { ago } from "../time";
 
 // refreshEvery is how often an open pull request is read again: its checks
 // and mergeability change without its updatedAt.
