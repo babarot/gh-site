@@ -97,6 +97,7 @@ export function DiffView({ p, threads }: { p: Pull; threads?: Thread[] }) {
               key={`${head}-${i}`}
               repo={it.repo}
               number={it.number}
+              base={diff.data.base}
               head={head}
               index={i}
               file={f}
@@ -157,8 +158,8 @@ function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, near];
 }
 
-function FileDiff(props: { repo: string; number: number; head: string; index: number; file: DiffFile; view: View; threads: Thread[] }) {
-  const { repo, number, head, index, file, view, threads } = props;
+function FileDiff(props: { repo: string; number: number; base: string; head: string; index: number; file: DiffFile; view: View; threads: Thread[] }) {
+  const { repo, number, base, head, index, file, view, threads } = props;
   const large = file.lines > largeFile;
   const [open, setOpen] = useState(true);
   const [asked, setAsked] = useState(!large);
@@ -166,7 +167,8 @@ function FileDiff(props: { repo: string; number: number; head: string; index: nu
   const readable = !file.binary && file.lines > 0;
   const hunks = useQuery({
     queryKey: ["diffFile", `${repo}#${number}`, head, index],
-    queryFn: () => api.diffFile(repo, number, head, index),
+    // asked by the commits the list was read with, so it is that list's
+    queryFn: () => api.diffFile(repo, number, base, head, index),
     enabled: readable && open && asked && near,
     staleTime: Infinity,
   });

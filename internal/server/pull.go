@@ -108,18 +108,20 @@ func (s *Server) diff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// diffFile is GET /api/diff/file?repo=&number=&head=&index=.
+// diffFile is GET /api/diff/file?repo=&number=&base=&head=&index=, where
+// base and head are those GET /api/diff answered with.
 func (s *Server) diffFile(w http.ResponseWriter, r *http.Request) {
 	repo, n, head, ok := diffParams(w, r)
 	if !ok {
 		return
 	}
+	base := r.URL.Query().Get("base")
 	i, err := strconv.Atoi(r.URL.Query().Get("index"))
-	if err != nil || head == "" {
-		fail(w, http.StatusBadRequest, Error{Error: "no head or index"})
+	if err != nil || head == "" || base == "" || len(base) > 255 {
+		fail(w, http.StatusBadRequest, Error{Error: "no base, head or index"})
 		return
 	}
-	f, err := s.Backend.DiffFile(visible(r), repo, n, head, i)
+	f, err := s.Backend.DiffFile(visible(r), repo, n, base, head, i)
 	if errors.Is(err, syncer.ErrNoSuchFile) {
 		fail(w, http.StatusNotFound, Error{Error: err.Error()})
 		return

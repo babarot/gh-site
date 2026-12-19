@@ -98,8 +98,8 @@ export const api = {
   pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
   threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
   diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
-  diffFile: (repo: string, number: number, head: string, index: number) =>
-    get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), head, index: String(index) })}`),
+  diffFile: (repo: string, number: number, base: string, head: string, index: number) =>
+    get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), base, head, index: String(index) })}`),
 };
 
 // OptionKind is what /api/options reads: fields are a Project's single

@@ -123,3 +123,16 @@ func TestThreadsReadEveryPage(t *testing.T) {
 		t.Fatalf("%+v %d %v", ts, total, err)
 	}
 }
+
+func TestDiffRefusesAPathOut(t *testing.T) {
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, _ string) {})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	for _, base := range []string{"../../user", "main/../x", "", "a?b"} {
+		if _, err := c.Diff(context.Background(), "octo-org/tool", base, headA); err == nil {
+			t.Errorf("%q was asked for", base)
+		}
+	}
+	if g.count() != 0 {
+		t.Errorf("%d requests", g.count())
+	}
+}

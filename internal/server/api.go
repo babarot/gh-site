@@ -584,7 +584,7 @@ type Thread struct {
 
 // Diff is GET /api/diff?repo=&number=&head=: the files a pull request
 // changes at the head commit, without their hunks, which GET /api/diff/file
-// gives one file at a time.
+// gives one file at a time, asked for with Base and Head.
 type Diff struct {
 	Head  string     `json:"head"`
 	Base  string     `json:"base"`

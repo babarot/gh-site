@@ -310,7 +310,7 @@ func (b fakeBackend) Diff(_ context.Context, _ string, n int, head string) (mode
 	return model.Diff{Head: head, Base: "main", Files: []model.DiffFile{{Path: "main.go", Status: "modified", Additions: 1, Lines: 2}}}, nil
 }
 
-func (b fakeBackend) DiffFile(_ context.Context, _ string, _ int, _ string, i int) (model.DiffFile, error) {
+func (b fakeBackend) DiffFile(_ context.Context, _ string, _ int, _, _ string, i int) (model.DiffFile, error) {
 	if i != 0 {
 		return model.DiffFile{}, syncer.ErrNoSuchFile
 	}

@@ -19,13 +19,18 @@ type fakePulls struct {
 	fakeGitHub
 	mu       sync.Mutex
 	head     string
+	base     string
 	compared []string
 }
 
 func (g *fakePulls) Pull(_ context.Context, repo string, n int) (model.Pull, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return model.Pull{Item: model.Item{ID: "PR_1", Repo: repo, Number: n, PR: true}, HeadOID: g.head, DiffBase: "main"}, nil
+	base := g.base
+	if base == "" {
+		base = "main"
+	}
+	return model.Pull{Item: model.Item{ID: "PR_1", Repo: repo, Number: n, PR: true}, HeadOID: g.head, DiffBase: base}, nil
 }
 
 func (g *fakePulls) Diff(_ context.Context, _, base, head string) ([]diff.File, error) {
@@ -58,22 +63,42 @@ func TestDiffStaysAtTheHeadSeen(t *testing.T) {
 	if _, err := s.readPull(ctx, "octo-org/tool", 7); err != nil {
 		t.Fatal(err)
 	}
-	f, err := s.DiffFile(ctx, "octo-org/tool", 7, a, 0)
+	f, err := s.DiffFile(ctx, "octo-org/tool", 7, "main", a, 0)
 	if err != nil || f.Hunks[0].Lines[1].Text != "at "+a {
 		t.Fatalf("%+v %v", f, err)
 	}
-	// the new head's diff is its own, read when asked for
-	if f, err := s.DiffFile(ctx, "octo-org/tool", 7, b, 0); err != nil || f.Hunks[0].Lines[1].Text != "at "+b {
+	// the new head's diff is its own, read when asked for, on a new base
+	g.mu.Lock()
+	g.base = "release"
+	g.mu.Unlock()
+	if _, err := s.readPull(ctx, "octo-org/tool", 7); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.DiffFile(ctx, "octo-org/tool", 7, "release", b, 0); err != nil || f.Hunks[0].Lines[1].Text != "at "+b {
 		t.Fatalf("%+v %v", f, err)
 	}
 	// the head seen first is still kept, for the page that shows it
-	f, err = s.DiffFile(ctx, "octo-org/tool", 7, a, 0)
+	f, err = s.DiffFile(ctx, "octo-org/tool", 7, "main", a, 0)
+	if err != nil || f.Hunks[0].Lines[1].Text != "at "+a {
+		t.Fatalf("%+v %v", f, err)
+	}
+	// let go after more pushes, it is read again by the commits it was
+	// read with, not the pull request's base now
+	for _, h := range []string{strings.Repeat("c", 40), strings.Repeat("d", 40)} {
+		if _, err := s.DiffFile(ctx, "octo-org/tool", 7, "release", h, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, _ := s.store.Diff("octo-org/tool#7", a); ok {
+		t.Fatal("the first head is still kept")
+	}
+	f, err = s.DiffFile(ctx, "octo-org/tool", 7, "main", a, 0)
 	if err != nil || f.Hunks[0].Lines[1].Text != "at "+a {
 		t.Fatalf("%+v %v", f, err)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	want := []string{"main..." + a, "main..." + b}
+	want := []string{"main..." + a, "release..." + b, "release..." + strings.Repeat("c", 40), "release..." + strings.Repeat("d", 40), "main..." + a}
 	if fmt.Sprint(g.compared) != fmt.Sprint(want) {
 		t.Errorf("compared %v", g.compared)
 	}
@@ -83,7 +108,7 @@ func TestDiffFileOutOfRange(t *testing.T) {
 	g := &fakePulls{head: strings.Repeat("a", 40)}
 	s, _ := newListSyncer(t, nil, make(pub, 8), logging.Discard())
 	s.gh = g
-	if _, err := s.DiffFile(context.Background(), "octo-org/tool", 7, "", 3); !errors.Is(err, ErrNoSuchFile) {
+	if _, err := s.DiffFile(context.Background(), "octo-org/tool", 7, "main", strings.Repeat("a", 40), 3); !errors.Is(err, ErrNoSuchFile) {
 		t.Errorf("%v", err)
 	}
 }

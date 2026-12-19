@@ -362,12 +362,26 @@ func (c *Client) Threads(ctx context.Context, repo string, number int) (threads 
 	return threads, total, nil
 }
 
+// isRef says whether s may name a commit or a branch in a URL's path: no
+// part of it may climb out of the compare.
+func isRef(s string) bool {
+	if s == "" || len(s) > 255 || strings.HasPrefix(s, "/") {
+		return false
+	}
+	for part := range strings.SplitSeq(s, "/") {
+		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, "?#\\") {
+			return false
+		}
+	}
+	return true
+}
+
 // Diff reads the change of a pull request at head, compared with base (a
 // branch or a commit), and cuts it by file. Asked for by the commit, it
 // does not change when the pull request is pushed to.
 func (c *Client) Diff(ctx context.Context, repo, base, head string) ([]diff.File, error) {
-	if base == "" || head == "" {
-		return nil, fmt.Errorf("diff of %s: no base or head", repo)
+	if !isRef(base) || !isRef(head) {
+		return nil, fmt.Errorf("diff of %s: %q...%q are not commits or branches", repo, base, head)
 	}
 	ref := func(s string) string { return strings.ReplaceAll(url.PathEscape(s), "%2F", "/") }
 	u := c.base + "repos/" + repo + "/compare/" + ref(base) + "..." + ref(head)

@@ -199,13 +199,25 @@ func (s *Syncer) readDiff(ctx context.Context, repo string, number int, base, he
 	})
 }
 
-// DiffFile returns file i of the diff of repo#number at head, with its
-// hunks.
-func (s *Syncer) DiffFile(ctx context.Context, repo string, number int, head string, i int) (model.DiffFile, error) {
+// DiffFile returns file i of the diff of repo#number between the commits
+// base and head, with its hunks: the diff Diff gave, read again by the
+// same commits when it was let go since.
+func (s *Syncer) DiffFile(ctx context.Context, repo string, number int, base, head string, i int) (model.DiffFile, error) {
 	key := store.IssueKey(repo, number)
-	d, err := s.Diff(ctx, repo, number, head)
+	d, ok, err := s.store.Diff(key, head)
 	if err != nil {
 		return model.DiffFile{}, err
+	}
+	if !ok || d.Base != base {
+		if err := s.readDiff(ctx, repo, number, base, head); err != nil {
+			return model.DiffFile{}, err
+		}
+		if d, ok, err = s.store.Diff(key, head); err != nil {
+			return model.DiffFile{}, err
+		}
+		if !ok {
+			return model.DiffFile{}, fmt.Errorf("diff of %s at %s: not kept", key, head)
+		}
 	}
 	if i < 0 || i >= len(d.Files) {
 		return model.DiffFile{}, ErrNoSuchFile

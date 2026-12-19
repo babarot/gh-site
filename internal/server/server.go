@@ -60,7 +60,7 @@ type Backend interface {
 	Pull(ctx context.Context, repo string, number int) (syncer.PullView, error)
 	Threads(ctx context.Context, repo string, number int) (syncer.ThreadsView, error)
 	Diff(ctx context.Context, repo string, number int, head string) (model.Diff, error)
-	DiffFile(ctx context.Context, repo string, number int, head string, i int) (model.DiffFile, error)
+	DiffFile(ctx context.Context, repo string, number int, base, head string, i int) (model.DiffFile, error)
 }
 
 // Local is what only this machine keeps: the favorites and what was opened.

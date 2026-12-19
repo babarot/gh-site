@@ -121,7 +121,7 @@ func TestPullAPI(t *testing.T) {
 		t.Errorf("%d %+v", code, large)
 	}
 	var f DiffFile
-	if code := get("/api/diff/file?repo=octo-org/tool&number=7&index=0&head="+head, &f); code != 200 || len(f.Hunks) != 1 {
+	if code := get("/api/diff/file?repo=octo-org/tool&number=7&base=main&index=0&head="+head, &f); code != 200 || len(f.Hunks) != 1 {
 		t.Fatalf("%d %+v", code, f)
 	}
 	if l := f.Hunks[0].Lines[1]; l.Kind != "+" || l.New != 2 {
@@ -129,14 +129,15 @@ func TestPullAPI(t *testing.T) {
 	}
 	for _, path := range []string{
 		"/api/diff?repo=octo-org/tool&number=7&head=main",
-		"/api/diff/file?repo=octo-org/tool&number=7&index=0",
-		"/api/diff/file?repo=octo-org/tool&number=7&index=x&head=" + head,
+		"/api/diff/file?repo=octo-org/tool&number=7&base=main&index=0",
+		"/api/diff/file?repo=octo-org/tool&number=7&index=0&head=" + head,
+		"/api/diff/file?repo=octo-org/tool&number=7&base=main&index=x&head=" + head,
 	} {
 		if code := get(path, nil); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", path, code)
 		}
 	}
-	if code := get("/api/diff/file?repo=octo-org/tool&number=7&index=5&head="+head, nil); code != http.StatusNotFound {
+	if code := get("/api/diff/file?repo=octo-org/tool&number=7&base=main&index=5&head="+head, nil); code != http.StatusNotFound {
 		t.Errorf("%d", code)
 	}
 }
