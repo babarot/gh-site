@@ -457,7 +457,7 @@ const (
 	OpAutoMerge   = "autoMerge"   // Head, Method
 	OpNoAutoMerge = "noAutoMerge" // turns auto-merge off
 	OpReview      = "review"      // Head, Event, Body; Review to send the pending one
-	OpThread      = "thread"      // Path, Line, Side, StartLine, StartSide, Body; Review, or Head to begin one
+	OpThread      = "thread"      // Head, Path, Line, Side, StartLine, StartSide, Body; Review, or none to begin one
 	OpReply       = "reply"       // Target (the thread), Body
 	OpResolve     = "resolve"     // Target (the thread)
 	OpUnresolve   = "unresolve"   // Target (the thread)

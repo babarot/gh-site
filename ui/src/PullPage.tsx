@@ -317,8 +317,7 @@ function ReviewButton({ p, head, pending }: { p: Pull; head: string; pending?: P
             </fieldset>
             {pending && (
               <p className="f6 color-fg-muted mt-2 mb-0">
-                Your {pending.comments} pending {pending.comments === 1 ? "comment is" : "comments are"} sent with it, as of{" "}
-                <code>{pending.commit.slice(0, 7)}</code>.
+                Your {pending.comments} pending {pending.comments === 1 ? "comment is" : "comments are"} sent with it.
               </p>
             )}
             {seen !== head && (

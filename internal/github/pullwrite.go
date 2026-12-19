@@ -118,7 +118,8 @@ func (c *Client) WritePull(ctx context.Context, repo string, number int, w model
 		review := w.Review
 		if review == "" {
 			// a review is begun, pending, of the commit whose diff the
-			// comment is on
+			// comment is on: the head, as the comment goes on the head's
+			// lines whatever commit its review is of
 			var err error
 			if review, err = c.beginReview(ctx, w.ID, w.Head); err != nil {
 				return model.Pull{}, fmt.Errorf("write thread to %s#%d: %w", repo, number, err)

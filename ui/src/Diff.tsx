@@ -67,9 +67,9 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
         ? { path, side, start: Math.min(s.start, line), end: Math.max(s.start, line) }
         : { path, side, start: line, end: line },
     );
-  // comments go to the pending review, which is of the commit it was begun
-  // at: on another commit's lines, they would be misplaced
-  const canComment = !pending || pending.commit === head;
+  // GitHub puts a comment on the lines of the head, whatever commit its
+  // review is of: the lines of an older diff are not commented on
+  const canComment = head === p.headOid;
   const review: Review = { pending, canComment, head, repo: it.repo, number: it.number, sel, pick, close: () => setSel(null) };
   const [view, setView] = useState<View>(readView);
   const diff = useQuery({
@@ -87,24 +87,16 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
     }
   };
   // threads are on the lines of the pull request's head as read: shown on
-  // this diff only when it is that head's; the pending review's, when it is
-  // of this diff's commit
-  const onLines = (threads ?? []).filter((t) => head === p.headOid || (pending && t.review === pending.id && pending.commit === head));
+  // this diff only when it is that head's
+  const onLines = head === p.headOid ? (threads ?? []) : [];
   return (
     <ReviewContext.Provider value={review}>
       <div className="diff">
         {pending && (
           <div className="flash mb-3 d-flex flex-items-center flex-wrap" role="status">
             <span className="flex-auto">
-              You have a pending review: {pending.comments} {pending.comments === 1 ? "comment" : "comments"}, of <code>{pending.commit.slice(0, 7)}</code>.
-              Send it with Review changes.
-              {pending.commit !== head && <> It is not of the commit shown, so lines here cannot be commented on.</>}
+              You have a pending review: {pending.comments} {pending.comments === 1 ? "comment" : "comments"}. Send it with Review changes.
             </span>
-            {pending.commit !== head && (
-              <button type="button" className="btn btn-sm mr-2" onClick={() => setHead(pending.commit)}>
-                Show its commit
-              </button>
-            )}
             {discarding ? (
               <>
                 <button type="button" className="btn btn-sm btn-danger mr-2" disabled={busy}
@@ -126,7 +118,7 @@ export function DiffView(props: { p: Pull; threads?: Thread[]; pending?: Pending
           <div className="flash flash-warn mb-3 d-flex flex-items-center" role="status">
             <span className="flex-auto">
               New commits were pushed since this diff was read. It shows <code>{head.slice(0, 7)}</code>; the head is now{" "}
-              <code>{p.headOid.slice(0, 7)}</code>.
+              <code>{p.headOid.slice(0, 7)}</code>. Lines are commented on in the new diff.
             </span>
             <button type="button" className="btn btn-sm" onClick={() => setHead(p.headOid)}>
               <SyncIcon size={14} /> Show the new diff
@@ -333,7 +325,7 @@ function Hunks({ path, hunks, view, threads }: { path: string; hunks: Hunk[]; vi
     hunks.flatMap((h) => h.lines).filter((l) => sel && l.k !== "-" && l.k !== "\\" && l.n && l.n >= sel.start && l.n <= sel.end).map((l) => l.t);
   const threadRow = (side: Side, n: number | undefined, key: string) => {
     const ts = n ? at.get(`${side}:${n}`) : undefined;
-    const form = sel && n && sel.side === side && sel.end === n;
+    const form = review?.canComment && sel && n && sel.side === side && sel.end === n;
     return (
       (ts || form) && (
         <tr key={key} className="diff-thread-row">
@@ -555,7 +547,8 @@ function LineForm({ path, sel, lines }: { path: string; sel: Selection; lines: s
       const next = await run({
         op: "thread",
         review: review.pending?.id,
-        head: review.pending ? undefined : review.head,
+        // sent only while the head is still this diff's
+        head: review.head,
         path,
         line: sel.end,
         side: sel.side,

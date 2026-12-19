@@ -175,7 +175,7 @@ var (
 // checkPull says what is wrong with a write to a pull request, before it
 // is sent.
 func checkPull(in PullWrite) string {
-	headed := in.Op == model.OpMerge || in.Op == model.OpAutoMerge || in.Op == model.OpReview
+	headed := in.Op == model.OpMerge || in.Op == model.OpAutoMerge || in.Op == model.OpReview || in.Op == model.OpThread
 	switch {
 	case !slices.Contains(pullOps, in.Op):
 		return "no such op: " + in.Op
@@ -212,8 +212,6 @@ func checkPull(in PullWrite) string {
 			return "line and side place the comment"
 		case in.StartLine != 0 && (in.StartLine < 1 || !slices.Contains(sides, in.StartSide) || in.StartSide == in.Side && in.StartLine >= in.Line):
 			return "startLine and startSide begin a range before line"
-		case in.Review == "" && !oid.MatchString(in.Head):
-			return "head is the commit of the diff, to begin a review at"
 		}
 	}
 	names := slices.Concat(in.Add, in.Remove)

@@ -164,6 +164,7 @@ func TestWritePullHeldWhenTheHeadMoved(t *testing.T) {
 		{Op: model.OpReview, ID: "PR_1", Head: a, Event: "APPROVE"},
 		{Op: model.OpMerge, ID: "PR_1", Head: a, Method: "SQUASH"},
 		{Op: model.OpAutoMerge, ID: "PR_1", Head: a},
+		{Op: model.OpThread, ID: "PR_1", Head: a, Path: "main.go", Line: 1, Side: "RIGHT", Body: "Why?"},
 	} {
 		if _, err := s.WritePull(ctx, "octo-org/tool", 7, w); !errors.Is(err, ErrHeadMoved) {
 			t.Errorf("%s: %v", w.Op, err)

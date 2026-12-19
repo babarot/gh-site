@@ -201,7 +201,7 @@ func TestPullWriteOnLines(t *testing.T) {
 	pr := `"repo":"octo-org/tool","number":7,"id":"PR_1",`
 	for _, body := range []string{
 		`{` + pr + `"op":"thread","head":"` + a + `","path":"main.go","line":5,"side":"RIGHT","startLine":3,"startSide":"RIGHT","body":"Why?"}`,
-		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":2,"side":"LEFT","body":"Gone?"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","head":"` + a + `","path":"main.go","line":2,"side":"LEFT","body":"Gone?"}`,
 		`{` + pr + `"op":"reply","target":"PRRT_1","body":"Because."}`,
 		`{` + pr + `"op":"resolve","target":"PRRT_1"}`,
 		`{` + pr + `"op":"unresolve","target":"PRRT_1"}`,
@@ -219,10 +219,10 @@ func TestPullWriteOnLines(t *testing.T) {
 	writes = writes[:0]
 	for _, body := range []string{
 		`{` + pr + `"op":"thread","path":"main.go","line":5,"side":"RIGHT","body":"no head nor review"}`,
-		`{` + pr + `"op":"thread","review":"PRR_1","line":5,"side":"RIGHT","body":"no path"}`,
-		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"UP","body":"x"}`,
-		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"RIGHT","startLine":7,"startSide":"RIGHT","body":"backwards"}`,
-		`{` + pr + `"op":"thread","review":"PRR_1","path":"main.go","line":5,"side":"RIGHT"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","head":"` + a + `","line":5,"side":"RIGHT","body":"no path"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","head":"` + a + `","path":"main.go","line":5,"side":"UP","body":"x"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","head":"` + a + `","path":"main.go","line":5,"side":"RIGHT","startLine":7,"startSide":"RIGHT","body":"backwards"}`,
+		`{` + pr + `"op":"thread","review":"PRR_1","head":"` + a + `","path":"main.go","line":5,"side":"RIGHT"}`,
 		`{` + pr + `"op":"reply","body":"to nothing"}`,
 		`{` + pr + `"op":"discard"}`,
 		`{` + pr + `"op":"review","review":"a b","head":"` + a + `","event":"COMMENT"}`,
@@ -233,5 +233,10 @@ func TestPullWriteOnLines(t *testing.T) {
 	}
 	if len(writes) != 0 {
 		t.Errorf("sent %+v", writes)
+	}
+	// a comment goes on the head's lines: none other is commented on
+	b := strings.Repeat("b", 40)
+	if w := post(`{` + pr + `"op":"thread","review":"PRR_1","head":"` + b + `","path":"main.go","line":5,"side":"RIGHT","body":"x"}`); w.Code != http.StatusConflict {
+		t.Errorf("moved: %d", w.Code)
 	}
 }

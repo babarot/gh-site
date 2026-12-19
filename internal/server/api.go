@@ -562,8 +562,10 @@ type PullCan struct {
 // milestone, close, reopen and react, with the same fields, or reviewers
 // (add and remove: logins, or org/team for a team), ready, draft, merge
 // and autoMerge (head and method), noAutoMerge, review (head, event and
-// body, and review to send the pending one), thread (path, line, side,
-// startLine and startSide, body, and review, or head to begin one), reply
+// body, and review to send the pending one), thread (head, path, line,
+// side, startLine and startSide, body, and review, or none to begin one:
+// GitHub puts it on the lines of the head, so it is sent only while the
+// head is the one given), reply
 // (target: the thread, and body), resolve and unresolve (target), and
 // discard (target: the pending review). Head is the head commit the page showed: a review or merge is
 // not sent when the pull request has moved on, and the answer is 409 with

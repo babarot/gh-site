@@ -268,8 +268,9 @@ func (s *Syncer) DiffFile(ctx context.Context, repo string, number int, base, he
 }
 
 // headed are the changes made only while the pull request's head is the
-// commit the viewer saw.
-var headed = map[string]bool{model.OpReview: true, model.OpMerge: true, model.OpAutoMerge: true}
+// commit the viewer saw. A comment on lines is one: GitHub puts it on the
+// lines of the head, whatever commit its review is of.
+var headed = map[string]bool{model.OpReview: true, model.OpMerge: true, model.OpAutoMerge: true, model.OpThread: true}
 
 // HeadIs returns ErrHeadMoved when the head of the pull request repo#number
 // is no longer head, as GitHub has it now.
@@ -369,11 +370,16 @@ func (s *Syncer) WritePull(ctx context.Context, repo string, number int, w model
 		s.pub.Publish(ChangedList, l)
 	}
 	v.Pull, v.FetchedAt = p, at
-	if w.Op == model.OpReview && p.HeadOID != w.Head && v.Warning == "" {
-		// GitHub has no way to refuse a review of an older commit: pushed
-		// between the head read above and the review, it was sent
-		v.Warning = fmt.Sprintf("New commits were pushed while the review was sent: it is of %.7s, and the pull request is now at %.7s. Look at the new changes.", w.Head, p.HeadOID)
-		s.log.Warn("pull request reviewed as it moved", logging.KeyItem, key)
+	if (w.Op == model.OpReview || w.Op == model.OpThread) && p.HeadOID != w.Head && v.Warning == "" {
+		// GitHub has no way to refuse a review or a comment on lines of an
+		// older commit: pushed between the head read above and the write,
+		// it was sent
+		if w.Op == model.OpReview {
+			v.Warning = fmt.Sprintf("New commits were pushed while the review was sent: it is of %.7s, and the pull request is now at %.7s. Look at the new changes.", w.Head, p.HeadOID)
+		} else {
+			v.Warning = fmt.Sprintf("New commits were pushed while the comment was sent: the pull request is now at %.7s, and the comment may be on other lines than those chosen at %.7s. Look at it in the new changes.", p.HeadOID, w.Head)
+		}
+		s.log.Warn("pull request written as it moved", logging.KeyItem, key, "op", w.Op)
 	}
 	return v, nil
 }
