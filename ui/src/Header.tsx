@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { RateLimit, Viewer } from "./gen/server";
 import { AboutPane } from "./About";
+import { Bell } from "./Bell";
 import { RateLimitBadge } from "./RateLimitBadge";
 import { scopeLabel, useScope } from "./scope";
 
@@ -82,6 +83,7 @@ export function Header({ viewer, limit, ai, onAI }: { viewer: Viewer | null; lim
       </button>
       {viewer && <span className="login color-fg-muted">@{viewer.login}</span>}
       <RateLimitBadge limit={limit} />
+      <Bell />
       <button className="btn-octicon hdr-gear" type="button" aria-label="About gh-site" title="About gh-site" onClick={() => setAbout(true)}>
         <GearIcon />
       </button>

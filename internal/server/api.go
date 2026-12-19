@@ -854,6 +854,13 @@ type BulkJob struct {
 	State     string `json:"state"`
 	StartedAt string `json:"startedAt"`
 	EndedAt   string `json:"endedAt,omitempty"`
+	// Seen is whether the job was looked at after it ended.
+	Seen bool `json:"seen"`
+}
+
+// BulkJobs are the jobs the server keeps, the newest first.
+type BulkJobs struct {
+	Jobs []BulkJob `json:"jobs"`
 }
 
 // ProposedItem is an issue or a pull request of a proposal, as the AI read

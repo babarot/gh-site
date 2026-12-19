@@ -231,6 +231,36 @@ describe("App", () => {
     expect(open.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("tells in the bell what gh-site does in the background, and marks what ended as seen", async () => {
+    const item = (n: number, state: string) => ({ repo: "octo-org/tool", number: n, pr: true, steps: [], state });
+    let seen = false;
+    const jobs: Handler = (u, init) => {
+      if (u.pathname === "/api/bulk/seen" && init?.method === "POST") return (seen = true), [204, null];
+      if (u.pathname !== "/api/bulk") return undefined;
+      return [
+        200,
+        {
+          jobs: [
+            { id: "j-2", op: "approveMerge", items: [item(1, "done"), item(2, "waiting")], state: "running", startedAt: "2030-01-02T00:00:00Z", seen: false },
+            { id: "j-1", op: "addLabel", items: [item(3, "done"), item(4, "failed")], state: "done", startedAt: "2030-01-01T00:00:00Z", endedAt: "2030-01-01T00:01:00Z", seen },
+          ],
+        },
+      ];
+    };
+    serve(...base, search, jobs, route("/api/bulk/j-1", { id: "j-1", op: "addLabel", items: [item(3, "done"), item(4, "failed")], state: "done", startedAt: "2030-01-01T00:00:00Z", seen: true }));
+    show();
+    const bell = await screen.findByRole("button", { name: "gh-site activity, 2 new" });
+    fireEvent.click(bell);
+    const pop = await screen.findByRole("dialog", { name: "gh-site activity" });
+    expect(within(pop).getByText("1 of 2 done")).toBeTruthy();
+    expect(within(pop).getByText("1 of 2 failed")).toBeTruthy();
+    await vi.waitFor(() => expect(sent).toContainEqual({ method: "POST", path: "/api/bulk/seen", body: undefined }));
+    // what ended is no longer new; what runs still counts
+    expect(await screen.findByRole("button", { name: "gh-site activity, 1 new" })).toBeTruthy();
+    fireEvent.click(within(pop).getByText("Add label"));
+    expect(await screen.findByText("Finished: 1 done, 1 failed")).toBeTruthy();
+  });
+
   it("says when the list cannot be read", async () => {
     serve(...base, route("/api/search", { error: "search: the query is not valid" }, 502));
     show();

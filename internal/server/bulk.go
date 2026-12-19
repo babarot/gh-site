@@ -17,6 +17,8 @@ type BulkRunner interface {
 	Start(op string, items []bulk.Item, args bulk.Args) (bulk.Job, error)
 	Job(id string) (bulk.Job, error)
 	Cancel(id string) (bulk.Job, error)
+	Jobs() []bulk.Job
+	See()
 }
 
 // jobID is a bulk job's ID.
@@ -87,7 +89,7 @@ func bulkItems(items []bulk.Item) []BulkItem {
 }
 
 func bulkJob(j bulk.Job) BulkJob {
-	out := BulkJob{ID: j.ID, Op: j.Op, Items: bulkItems(j.Items), State: j.State, StartedAt: j.Started.UTC().Format(time.RFC3339)}
+	out := BulkJob{ID: j.ID, Op: j.Op, Items: bulkItems(j.Items), State: j.State, StartedAt: j.Started.UTC().Format(time.RFC3339), Seen: j.Seen}
 	if !j.Ended.IsZero() {
 		out.EndedAt = j.Ended.UTC().Format(time.RFC3339)
 	}
@@ -121,6 +123,22 @@ func (s *Server) startBulk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, bulkJob(j))
+}
+
+// bulkJobs is GET /api/bulk: the jobs kept, the newest first, for the
+// header's bell.
+func (s *Server) bulkJobs(w http.ResponseWriter, r *http.Request) {
+	out := BulkJobs{Jobs: []BulkJob{}}
+	for _, j := range s.Bulk.Jobs() {
+		out.Jobs = append(out.Jobs, bulkJob(j))
+	}
+	writeJSON(w, out)
+}
+
+// seeBulk is POST /api/bulk/seen: the jobs that ended were looked at.
+func (s *Server) seeBulk(w http.ResponseWriter, r *http.Request) {
+	s.Bulk.See()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // bulkJobView is GET /api/bulk/{id}.

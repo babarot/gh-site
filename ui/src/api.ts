@@ -1,7 +1,7 @@
 // The API of the gh-site server. Its types come from the Go code
 // (internal/server/api.go) through tygo, in src/gen: write one here by hand
 // only when tygo cannot say it.
-import type { About, AboutInfo, Agents, BulkJob, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
+import type { About, AboutInfo, Agents, BulkJob, BulkJobs, BulkPlan, BulkRequest, Conversation, Conversations, Diff, DiffFile, Error as APIError, Event, Favorites, FoundIssues, Home, Inbox, InboxMark, Issue, IssueWrite, Markdown, Options, Proposals, Pull, PullWrite, RateLimit, RepoLevels, Repos, SearchResult, Session, Source, Statuses, Threads, Timeline, TrustedRepos, Turn, TurnDelta, Viewer, Views } from "./gen/server";
 
 // APIFailure is an answer of the server that is not a success.
 export class APIFailure extends Error {
@@ -82,6 +82,8 @@ export const api = {
   planBulk: (r: BulkRequest) => send<BulkPlan>("POST", "/api/bulk/plan", r),
   startBulk: (r: BulkRequest) => send<BulkJob>("POST", "/api/bulk", r),
   bulkJob: (id: string) => get<BulkJob>(`/api/bulk/${encodeURIComponent(id)}`),
+  bulkJobs: () => get<BulkJobs>("/api/bulk"),
+  seeBulk: () => send<void>("POST", "/api/bulk/seen"),
   cancelBulk: (id: string) => send<BulkJob>("DELETE", `/api/bulk/${encodeURIComponent(id)}`),
   proposals: () => get<Proposals>("/api/proposals"),
   agents: () => get<Agents>("/api/agents"),

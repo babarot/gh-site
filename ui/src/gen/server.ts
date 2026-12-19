@@ -1135,6 +1135,16 @@ export interface BulkJob {
   state: string;
   startedAt: string;
   endedAt?: string;
+  /**
+   * Seen is whether the job was looked at after it ended.
+   */
+  seen: boolean;
+}
+/**
+ * BulkJobs are the jobs the server keeps, the newest first.
+ */
+export interface BulkJobs {
+  jobs: BulkJob[];
 }
 /**
  * ProposedItem is an issue or a pull request of a proposal, as the AI read

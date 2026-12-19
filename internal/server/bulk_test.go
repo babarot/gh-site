@@ -16,6 +16,7 @@ type fakeBulk struct {
 	started  []bulk.Item
 	args     bulk.Args
 	canceled string
+	seen     bool
 }
 
 func (f *fakeBulk) Plan(_ context.Context, op string, items []bulk.Item, _ bulk.Args) ([]bulk.Item, error) {
@@ -36,6 +37,13 @@ func (f *fakeBulk) Job(id string) (bulk.Job, error) {
 	}
 	return bulk.Job{ID: id, Op: bulk.OpMerge, State: bulk.Done}, nil
 }
+
+func (f *fakeBulk) Jobs() []bulk.Job {
+	j, _ := f.Job("j-1")
+	return []bulk.Job{j}
+}
+
+func (f *fakeBulk) See() { f.seen = true }
 
 func (f *fakeBulk) Cancel(id string) (bulk.Job, error) {
 	f.canceled = id
@@ -86,6 +94,18 @@ func TestBulk(t *testing.T) {
 	}
 	if w := s.do(t, req{method: http.MethodDelete, target: "/api/bulk/j-1", cookie: testToken}); w.Code != http.StatusForbidden {
 		t.Errorf("cancel from no origin: %d", w.Code)
+	}
+	// the bell lists the jobs, and marks those ended as looked at
+	w := s.do(t, req{method: http.MethodGet, target: "/api/bulk", cookie: testToken})
+	var jobs BulkJobs
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &jobs) != nil || len(jobs.Jobs) != 1 || jobs.Jobs[0].ID != "j-1" || jobs.Jobs[0].Seen {
+		t.Errorf("jobs: %d %s", w.Code, w.Body)
+	}
+	if w := s.do(t, req{method: http.MethodPost, target: "/api/bulk/seen", origin: origin, cookie: testToken}); w.Code != http.StatusNoContent || !f.seen {
+		t.Errorf("seen: %d", w.Code)
+	}
+	if w := s.do(t, req{method: http.MethodGet, target: "/api/bulk"}); w.Code != http.StatusUnauthorized {
+		t.Errorf("jobs without the cookie: %d", w.Code)
 	}
 }
 

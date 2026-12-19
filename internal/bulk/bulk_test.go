@@ -435,3 +435,31 @@ func TestNotificationsMarked(t *testing.T) {
 		t.Errorf("marked %q", in.made)
 	}
 }
+
+func TestJobsListedNewestFirstAndSeenOnceEnded(t *testing.T) {
+	f := newFake()
+	f.pull("octo-org/tool", 1, func(p *model.Pull) { p.Checks.State = "PENDING" })
+	f.pull("octo-org/tool", 2, nil)
+	r := newRunner(t, f)
+	r.Poll = time.Hour
+	planned, _ := r.Plan(context.Background(), OpMerge, []Item{prItem("octo-org/tool", 2)}, Args{})
+	first, _ := r.Start(OpMerge, planned, Args{})
+	wait(t, r, first.ID)
+	planned, _ = r.Plan(context.Background(), OpApproveMerge, []Item{prItem("octo-org/tool", 1)}, Args{})
+	second, _ := r.Start(OpApproveMerge, planned, Args{})
+	jobs := r.Jobs()
+	if len(jobs) != 2 || jobs[0].ID != second.ID || jobs[1].ID != first.ID {
+		t.Fatalf("jobs = %v, want the second first", jobs)
+	}
+	r.See()
+	for _, j := range r.Jobs() {
+		if j.ID == first.ID && !j.Seen {
+			t.Error("the ended job is not seen")
+		}
+		if j.ID == second.ID && j.Seen {
+			t.Error("the running job was seen before it ended")
+		}
+	}
+	_, _ = r.Cancel(second.ID)
+	wait(t, r, second.ID)
+}

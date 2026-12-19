@@ -1527,9 +1527,21 @@ td.diff-empty {
 }
 
 @media (max-width: 767px) {
+  /* one row from 375px up: the mark, the scope, search, AI, points, the
+     bell and the gear */
   .hdr {
     flex-wrap: wrap;
-    gap: 10px 8px;
+    gap: 10px 6px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .hdr .scope {
+    width: 76px;
+  }
+
+  .hdr > .btn-octicon {
+    margin-left: 0;
   }
 
   /* the search is a button; tapped, its field covers the header's row */
@@ -2860,4 +2872,100 @@ td.diff-empty {
 
 .bulk-dialog-body > .step-cont {
   margin: 0 0 12px;
+}
+
+/* the header's bell: what gh-site does in the background */
+.hdr-bell {
+  position: relative;
+  display: inline-flex;
+}
+
+.hdr-bell > .btn-octicon {
+  position: relative;
+}
+
+.hdr-bell-count {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--fgColor-onEmphasis);
+  text-align: center;
+  background: var(--bgColor-accent-emphasis);
+  border-radius: 8px;
+}
+
+.hdr-bell .popover-box {
+  color: var(--fgColor-default);
+}
+
+/* the open bell's sheet comes above the bars of one by one */
+.hdr:has(.hdr-bell > [aria-expanded="true"]) {
+  z-index: 40;
+}
+
+@media (min-width: 768px) {
+  .hdr-bell .popover-box {
+    width: 340px;
+  }
+}
+
+.jobs {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.job-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 4px;
+  color: var(--fgColor-default);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--borderColor-muted);
+  border-radius: 0;
+}
+
+.jobs li:first-child .job-row {
+  border-top: 0;
+}
+
+.job-row:hover {
+  background: var(--bgColor-muted);
+}
+
+.job-icon {
+  padding-top: 1px;
+}
+
+.job-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.job-prog {
+  flex: none;
+  margin: 2px 0;
+}
+
+.job-new {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--bgColor-accent-emphasis);
+  border-radius: 50%;
 }

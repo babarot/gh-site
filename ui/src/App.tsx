@@ -85,7 +85,10 @@ function Shell() {
             void queries.invalidateQueries({ queryKey: ["conversations"] });
             if (e.conversation) void queries.invalidateQueries({ queryKey: ["conversation", e.conversation] });
           }
-          if (e.type === "bulk" && e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
+          if (e.type === "bulk") {
+            if (e.job) void queries.invalidateQueries({ queryKey: ["bulk", e.job] });
+            void queries.invalidateQueries({ queryKey: ["bulk"], exact: true });
+          }
           if (e.type === "repos") void queries.invalidateQueries({ queryKey: ["repos"] });
           if (e.type === "favorites")
             void queries.invalidateQueries({ predicate: (q) => ["favorites", "home", "repos"].includes(q.queryKey[0] as string) });

@@ -102,6 +102,8 @@ type Job struct {
 	State   string
 	Started time.Time
 	Ended   time.Time
+	// Seen is whether the job was looked at after it ended.
+	Seen bool
 }
 
 // Defaults of a Runner.
@@ -134,6 +136,8 @@ type Runner struct {
 type job struct {
 	Job
 	cancel context.CancelFunc
+	// seq orders the jobs as they were started
+	seq int
 }
 
 // New makes a Runner whose jobs stop when ctx ends.
@@ -228,7 +232,7 @@ func (r *Runner) Start(op string, items []Item, args Args) (Job, error) {
 	r.mu.Lock()
 	r.seq++
 	j := &job{Job: Job{ID: strconv.FormatInt(r.now().UnixMilli(), 36) + "-" + strconv.Itoa(r.seq), Op: op, Args: args,
-		State: Running, Started: r.now()}, cancel: cancel}
+		State: Running, Started: r.now()}, cancel: cancel, seq: r.seq}
 	for _, it := range items {
 		it.State, it.Result = Pending, ""
 		if !slices.Contains(PullOps, op) {
@@ -266,6 +270,39 @@ func (r *Runner) Job(id string) (Job, error) {
 		return Job{}, ErrNoJob
 	}
 	return r.copy(j), nil
+}
+
+// Jobs are the jobs kept, the newest first.
+func (r *Runner) Jobs() []Job {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept := make([]*job, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		kept = append(kept, j)
+	}
+	slices.SortFunc(kept, func(a, b *job) int { return b.seq - a.seq })
+	out := make([]Job, len(kept))
+	for i, j := range kept {
+		out[i] = r.copy(j)
+	}
+	return out
+}
+
+// See marks the jobs that ended as looked at, so they are no longer
+// counted as new, and tells the pages.
+func (r *Runner) See() {
+	r.mu.Lock()
+	n := 0
+	for _, j := range r.jobs {
+		if j.State != Running && !j.Seen {
+			j.Seen = true
+			n++
+		}
+	}
+	r.mu.Unlock()
+	if n > 0 {
+		r.pub.Publish(Changed, "")
+	}
 }
 
 // Cancel stops the job id: the items not begun are canceled; what was

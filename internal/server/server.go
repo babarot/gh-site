@@ -168,6 +168,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/inbox", s.markInbox)
 	mux.HandleFunc("POST /api/bulk/plan", s.planBulk)
 	mux.HandleFunc("POST /api/bulk", s.startBulk)
+	mux.HandleFunc("GET /api/bulk", s.bulkJobs)
+	mux.HandleFunc("POST /api/bulk/seen", s.seeBulk)
 	mux.HandleFunc("GET /api/bulk/{id}", s.bulkJobView)
 	mux.HandleFunc("DELETE /api/bulk/{id}", s.cancelBulk)
 	mux.HandleFunc("GET /api/proposals", s.proposals)
