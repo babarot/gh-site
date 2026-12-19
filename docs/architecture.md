@@ -8,13 +8,14 @@ gh-site is split into packages by layer. A package imports only packages of lowe
 | 0 | `internal/version` | The release version, which tagpr updates | - | - |
 | 0 | `internal/logging` | The slog logger, the log file, and the state directory it is in | - | - |
 | 0 | `internal/model` | What is known of GitHub, passed between the packages | - | - |
+| 1 | `internal/diff` | Reads git's unified diff: splits it by file, and a file into hunks and lines | `internal/model` | - |
 | 1 | `internal/config` | The user's config file, which gh-site reads and never writes | - | `github.com/pelletier/go-toml/v2` |
 | 1 | `internal/sched` | When each request to GitHub may go: priorities, how many at once, the gap between writes, and GitHub's rate limits | - | - |
-| 2 | `internal/github` | The only way to GitHub: GraphQL and REST, every request through the scheduler | `internal/model`, `internal/logging`, `internal/sched` | `github.com/cli/go-gh/v2` |
+| 2 | `internal/github` | The only way to GitHub: GraphQL and REST, every request through the scheduler | `internal/model`, `internal/logging`, `internal/sched`, `internal/diff` | `github.com/cli/go-gh/v2` |
 | 2 | `internal/store` | cache.db: what was read from GitHub, made anew when its schema changes | `internal/model` | `modernc.org/sqlite` |
 | 2 | `internal/sanitize` | Makes the HTML GitHub draws safe to show: an allow list, images through the proxy, issue links kept in gh-site | - | `github.com/microcosm-cc/bluemonday`, `golang.org/x/net/html` |
 | 2 | `internal/state` | state.db: what only this machine knows, the favorites and what was opened, migrated and never made anew | - | `modernc.org/sqlite` |
-| 3 | `internal/syncer` | What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages | `internal/model`, `internal/logging`, `internal/sched`, `internal/github`, `internal/store`, `internal/sanitize` | - |
+| 3 | `internal/syncer` | What to read from GitHub and when: answer from the cache, read again what is missing or old, tell the pages | `internal/model`, `internal/logging`, `internal/sched`, `internal/diff`, `internal/github`, `internal/store`, `internal/sanitize` | - |
 | 5 | `internal/webui` | The built web UI, embedded into the binary (its source is ui/) | - | - |
 | 5 | `internal/server` | The web server: the UI, the API, the events, and the checks that keep other sites out | `internal/logging`, `internal/model`, `internal/sched`, `internal/github`, `internal/sanitize`, `internal/syncer` | - |
 | 6 | `internal/app` | Putting it together: commands and flags, the log, the token, and running the server in the background | `internal/version`, `internal/logging`, `internal/config`, `internal/sched`, `internal/github`, `internal/store`, `internal/state`, `internal/syncer`, `internal/webui`, `internal/server` | `github.com/spf13/cobra`, `github.com/cli/go-gh/v2` |

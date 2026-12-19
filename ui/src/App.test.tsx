@@ -130,8 +130,8 @@ describe("App", () => {
     expect(screen.getByText("octo-org/tool#1 · hubot · updated", { exact: false })).toBeTruthy();
     const s = searches()[0].searchParams;
     expect([s.get("q"), s.get("scope"), s.get("limit"), s.get("page")]).toEqual(["is:open is:pr review-requested:@me", "all", "100", "1"]);
-    // the title opens the pull request on GitHub
-    expect(screen.getByText("Change 1").closest("a")?.getAttribute("href")).toBe("https://github.com/octo-org/tool/pull/1");
+    // the title opens the pull request in gh-site
+    expect(screen.getByText("Change 1").closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/pull/1");
   });
 
   it("narrows the list to the scope chosen, and keeps it for the next view", async () => {
@@ -408,8 +408,8 @@ describe("an issue", () => {
     expect(screen.getByText("Done")).toBeTruthy();
     expect(screen.getByText("Sub-issues 1 of 2")).toBeTruthy();
     expect(screen.getByText("Stability")).toBeTruthy();
-    // the pull request opens on GitHub, the issues in gh-site
-    expect(screen.getByText("Fix the crash").closest("a")?.getAttribute("href")).toBe("https://github.com/octo-org/tool/pull/14");
+    // pull requests and issues open in gh-site
+    expect(screen.getByText("Fix the crash").closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/pull/14");
     expect(screen.getByText("Log the crash").closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/issues/13");
     const q = calls.find((u) => u.pathname === "/api/issue")!.searchParams;
     expect([q.get("repo"), q.get("number")]).toEqual(["octo-org/tool", "12"]);
@@ -599,5 +599,187 @@ describe("an issue", () => {
     fireEvent.click(screen.getByRole("button", { name: /Reopen with comment/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("Body is too long");
     expect((screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value).toBe("A long text.");
+  });
+});
+
+describe("a pull request", () => {
+  // every file is on screen: happy-dom's IntersectionObserver never says so
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(readonly cb: (es: { isIntersecting: boolean; target: Element }[]) => void) {}
+        observe(target: Element) {
+          this.cb([{ isIntersecting: true, target }]);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  const A = "a".repeat(40),
+    B = "b".repeat(40);
+  const ev = (id: string, kind: string, extra: object = {}) => ({ id, kind, actor: "hubot", at: "2030-01-02T00:00:00Z", ...extra });
+  const pull = (head = A) => ({
+    item: { ...row(7).item, id: "PR_7", title: "Add a timeout", author: "octocat" },
+    bodyHTML: "<p>Waits no more.</p>",
+    baseRef: "main",
+    headRef: "timeout",
+    headRepo: "octo-org/tool",
+    headOid: head,
+    merged: false,
+    mergeable: "MERGEABLE",
+    mergeState: "BLOCKED",
+    reviewDecision: "CHANGES_REQUESTED",
+    additions: 12,
+    deletions: 3,
+    changedFiles: 3,
+    commits: 2,
+    checks: {
+      state: "FAILURE",
+      total: 2,
+      runs: [
+        { name: "lint", workflow: "CI", status: "COMPLETED", conclusion: "SUCCESS", url: "https://github.com/octo-org/tool/actions/runs/1", required: false },
+        { name: "test", workflow: "CI", status: "COMPLETED", conclusion: "FAILURE", url: "https://github.com/octo-org/tool/actions/runs/2", required: true },
+      ],
+    },
+    reviewers: [
+      { login: "hubot", state: "CHANGES_REQUESTED" },
+      { login: "core", team: true, state: "REQUESTED" },
+    ],
+    reactions: [],
+    timeline: {
+      total: 3,
+      events: [
+        ev("PRC_1", "PullRequestCommit", { actor: "octocat", commit: "abc1234", commitTitle: "Wait less" }),
+        ev("R_1", "PullRequestReview", { state: "CHANGES_REQUESTED", bodyHTML: "<p>Almost.</p>", threads: 1 }),
+        ev("F_1", "HeadRefForcePushedEvent", { actor: "octocat", from: "1111111", to: "2222222" }),
+      ],
+    },
+    fetchedAt: "2030-01-05T00:00:00Z",
+    refreshing: false,
+  });
+  const thread = {
+    id: "T_1",
+    path: "main.go",
+    side: "RIGHT",
+    line: 2,
+    outdated: false,
+    resolved: false,
+    diffHunk: "@@ -1 +1,2 @@\n package main\n+// waits",
+    review: "R_1",
+    total: 1,
+    comments: [ev("C_1", "PullRequestReviewComment", { bodyHTML: "<p>Why wait?</p>" })],
+  };
+  const threads = route("/api/threads", { threads: [thread], total: 1, fetchedAt: "2030-01-05T00:00:00Z", refreshing: false });
+  const files = (head: string) => ({
+    head,
+    base: "main",
+    files: [
+      { path: "main.go", status: "modified", additions: 1, deletions: 1, lines: 4 },
+      { path: "logo.png", status: "added", binary: true, additions: 0, deletions: 0, lines: 0 },
+      { path: "big.txt", status: "added", additions: 900, deletions: 0, lines: 901 },
+    ],
+  });
+  const diff: Handler = (u) => (u.pathname === "/api/diff" ? [200, files(u.searchParams.get("head")!)] : undefined);
+  const file: Handler = (u) => {
+    if (u.pathname !== "/api/diff/file") return undefined;
+    const head = u.searchParams.get("head")!;
+    return [
+      200,
+      {
+        ...files(head).files[Number(u.searchParams.get("index"))],
+        hunks: [
+          {
+            oldStart: 1,
+            oldLines: 2,
+            newStart: 1,
+            newLines: 2,
+            section: "",
+            lines: [
+              { k: " ", o: 1, n: 1, t: "package main" },
+              { k: "-", o: 2, t: "// old" },
+              { k: "+", n: 2, t: `// at ${head.slice(0, 7)}` },
+            ],
+          },
+        ],
+      },
+    ];
+  };
+  const asked = (path: string) => calls.filter((u) => u.pathname === path);
+
+  it("opens from a list, and from an issue's address, in gh-site", async () => {
+    serve(...base, search, route("/api/issue", { item: { ...row(7).item }, timeline: { events: [], total: 0 } }), route("/api/pull", pull()), threads);
+    show();
+    expect((await screen.findByText("Change 1")).closest("a")?.getAttribute("href")).toBe("/github.com/octo-org/tool/pull/1");
+    show("/github.com/octo-org/tool/issues/7");
+    expect((await screen.findAllByRole("heading", { name: /Add a timeout/ })).length).toBeGreaterThan(0);
+  });
+
+  it("shows the conversation: reviews with their comments on lines, and whether it can be merged", async () => {
+    serve(...base, route("/api/pull", pull()), threads);
+    show("/github.com/octo-org/tool/pull/7");
+    expect(await screen.findByRole("heading", { name: /Add a timeout/ })).toBeTruthy();
+    expect(screen.getByText("Waits no more.")).toBeTruthy();
+    expect(screen.getByText("Wait less")).toBeTruthy();
+    expect(screen.getByText("requested changes", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Almost.")).toBeTruthy();
+    expect(await screen.findByText("Why wait?")).toBeTruthy();
+    expect(screen.getByText("force-pushed the branch from", { exact: false })).toBeTruthy();
+    const merge = screen.getByLabelText("Merge status");
+    expect(merge.textContent).toContain("Changes requested");
+    expect(merge.textContent).toContain("1 failing");
+    expect(merge.textContent).toContain("No conflicts");
+    expect(screen.getByText("@octo-org/core")).toBeTruthy();
+  });
+
+  it("lists the checks, failing first", async () => {
+    serve(...base, route("/api/pull", pull()), threads);
+    show("/github.com/octo-org/tool/pull/7/checks");
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[0].textContent).toContain("test");
+    expect(rows[0].textContent).toContain("Required");
+    expect(rows[1].textContent).toContain("lint");
+  });
+
+  it("shows the diff file by file, unified or split, with comments on their lines", async () => {
+    serve(...base, route("/api/pull", pull()), threads, diff, file);
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    expect(asked("/api/diff")[0].searchParams.get("head")).toBe(A);
+    expect(screen.getByText("Binary file not shown.")).toBeTruthy();
+    // a large file is read only when asked for
+    expect(asked("/api/diff/file").map((u) => u.searchParams.get("index"))).toEqual(["0"]);
+    expect(await screen.findByText("Why wait?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load diff" }));
+    await vi.waitFor(() => expect(asked("/api/diff/file").map((u) => u.searchParams.get("index"))).toEqual(["0", "2"]));
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    // the deleted line and the added one are side by side
+    const added = screen.getAllByText(`// at ${A.slice(0, 7)}`)[0].closest("tr")!;
+    expect(added.textContent).toContain("// old");
+    expect(localStorage.getItem("gh-site:diff-view")).toBe("split");
+  });
+
+  it("keeps the diff of the head it was read at when a push comes in", async () => {
+    let head = A;
+    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file);
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect(await screen.findByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    head = B;
+    await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#7" }));
+    expect(await screen.findByText("New commits were pushed", { exact: false })).toBeTruthy();
+    expect(screen.getByText(`// at ${A.slice(0, 7)}`)).toBeTruthy();
+    expect(asked("/api/diff").every((u) => u.searchParams.get("head") === A)).toBe(true);
+    // the comments are on the new head's lines: not on the old diff
+    expect(screen.queryByText("Why wait?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Show the new diff/ }));
+    expect(await screen.findByText(`// at ${B.slice(0, 7)}`)).toBeTruthy();
+    expect(asked("/api/diff").at(-1)?.searchParams.get("head")).toBe(B);
+  });
+
+  it("says when GitHub would not give the diff", async () => {
+    serve(...base, route("/api/pull", pull()), threads, route("/api/diff", { head: A, base: "", files: [], tooLarge: true }));
+    show("/github.com/octo-org/tool/pull/7/files");
+    expect((await screen.findByRole("alert")).textContent).toContain("does not give a diff this large");
   });
 });

@@ -51,7 +51,7 @@ func (s *Server) timelineOf(tl model.Timeline) Timeline {
 		ev := IssueEvent{ID: e.ID, Kind: e.Kind, Actor: e.Actor, At: e.At.UTC().Format(time.RFC3339), Edited: e.Edited,
 			Association: e.Association, Subject: e.Subject, From: e.From, To: e.To, Ref: ref(e.Ref), Commit: e.Commit,
 			CommitTitle: e.CommitTitle, WillClose: e.WillClose, Reason: e.Reason, Reactions: reactionsOf(e.Reactions),
-			CanEdit: e.CanEdit, CanDelete: e.CanDelete}
+			CanEdit: e.CanEdit, CanDelete: e.CanDelete, State: e.State, Threads: e.Threads}
 		if e.BodyHTML != "" {
 			ev.BodyHTML = s.safe(e.BodyHTML)
 		}

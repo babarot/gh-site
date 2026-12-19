@@ -87,7 +87,7 @@ func (s *Server) Publish(kind, key string) {
 	switch kind {
 	case "list":
 		e.List = key
-	case "issue":
+	case "issue", "threads":
 		e.Issue = key
 	}
 	s.events().send(e)

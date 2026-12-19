@@ -86,3 +86,57 @@ func TestPickers(t *testing.T) {
 		t.Errorf("markdown: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestPullAPI(t *testing.T) {
+	s, _ := newRepoServer()
+	s.Backend = fakeBackend{}
+	get := func(path string, v any) int {
+		t.Helper()
+		w := s.do(t, req{method: http.MethodGet, target: path, cookie: testToken})
+		if v != nil && w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), v); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+		}
+		return w.Code
+	}
+	var p Pull
+	if code := get("/api/pull?repo=octo-org/tool&number=7", &p); code != 200 || strings.Contains(p.BodyHTML, "script") || p.HeadOID != strings.Repeat("a", 40) {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if ev := p.Timeline.Events[0]; ev.State != "APPROVED" || ev.Threads != 1 {
+		t.Errorf("event %+v", ev)
+	}
+	var th Threads
+	if code := get("/api/threads?repo=octo-org/tool&number=7", &th); code != 200 || len(th.Threads) != 1 || th.Threads[0].Review != "R_1" {
+		t.Errorf("%d %+v", code, th)
+	}
+	head := strings.Repeat("b", 40)
+	var d Diff
+	if code := get("/api/diff?repo=octo-org/tool&number=7&head="+head, &d); code != 200 || d.Head != head || len(d.Files) != 1 {
+		t.Errorf("%d %+v", code, d)
+	}
+	var large Diff
+	if code := get("/api/diff?repo=octo-org/tool&number=9", &large); code != 200 || !large.TooLarge {
+		t.Errorf("%d %+v", code, large)
+	}
+	var f DiffFile
+	if code := get("/api/diff/file?repo=octo-org/tool&number=7&index=0&head="+head, &f); code != 200 || len(f.Hunks) != 1 {
+		t.Fatalf("%d %+v", code, f)
+	}
+	if l := f.Hunks[0].Lines[1]; l.Kind != "+" || l.New != 2 {
+		t.Errorf("line %+v", l)
+	}
+	for _, path := range []string{
+		"/api/diff?repo=octo-org/tool&number=7&head=main",
+		"/api/diff/file?repo=octo-org/tool&number=7&index=0",
+		"/api/diff/file?repo=octo-org/tool&number=7&index=x&head=" + head,
+	} {
+		if code := get(path, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+	if code := get("/api/diff/file?repo=octo-org/tool&number=7&index=5&head="+head, nil); code != http.StatusNotFound {
+		t.Errorf("%d", code)
+	}
+}

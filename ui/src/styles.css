@@ -929,6 +929,418 @@ body {
 .markdown-body .pl-mi1 { color: var(--color-prettylights-syntax-markup-inserted-text); background-color: var(--color-prettylights-syntax-markup-inserted-bg); }
 .markdown-body .pl-ii { color: var(--color-prettylights-syntax-invalid-illegal-text); background-color: var(--color-prettylights-syntax-invalid-illegal-bg); }
 
+/* pull requests */
+.state-merged {
+  background: var(--bgColor-done-emphasis);
+}
+
+.state-closed {
+  background: var(--bgColor-closed-emphasis);
+}
+
+.state-draft {
+  background: var(--bgColor-neutral-emphasis);
+}
+
+.branch {
+  padding: 1px 5px;
+  font-size: 12px;
+  color: var(--fgColor-accent);
+  background: var(--bgColor-accent-muted);
+  border-radius: 6px;
+}
+
+.pull-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--borderColor-default);
+}
+
+.pull-tab {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--fgColor-muted);
+  border-bottom: 2px solid transparent;
+}
+
+.pull-tab:hover {
+  color: var(--fgColor-default);
+  text-decoration: none;
+}
+
+.pull-tab.active {
+  font-weight: 600;
+  color: var(--fgColor-default);
+  border-bottom-color: var(--underlineNav-borderColor-active, #fd8c73);
+}
+
+.pull-stat {
+  flex: none;
+  padding: 0 8px;
+}
+
+.tl-badge-success {
+  color: var(--fgColor-onEmphasis);
+  background: var(--bgColor-success-emphasis);
+}
+
+.tl-badge-danger {
+  color: var(--fgColor-onEmphasis);
+  background: var(--bgColor-danger-emphasis);
+}
+
+.tl-commit .tl-event-text {
+  font-size: 13px;
+}
+
+.tl-review-body {
+  margin: -4px 0 16px 56px;
+  padding: 12px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.tl-review-body > .markdown-body {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.thread {
+  margin: 8px 0;
+  background: var(--bgColor-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.thread-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bgColor-muted);
+  border: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.thread-resolved .thread-head {
+  border-radius: 6px;
+}
+
+.thread-hunk {
+  margin: 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  font-size: 12px;
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.thread-hunk > div {
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.hunk-add {
+  background: var(--diffBlob-additionLine-bgColor);
+}
+
+.hunk-del {
+  background: var(--diffBlob-deletionLine-bgColor);
+}
+
+.thread-comment {
+  padding: 8px 12px;
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.thread-comment .markdown-body {
+  font-size: 14px;
+}
+
+.merge-box {
+  margin: 8px 0 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.merge-box-merged {
+  color: var(--fgColor-done);
+  border-color: var(--borderColor-done-emphasis);
+}
+
+.merge-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.checks-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.checks-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.checks-row + .checks-row {
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+/* diffs */
+.diff-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.diff-bar .btn[aria-pressed="true"] {
+  color: var(--fgColor-onEmphasis);
+  background: var(--bgColor-accent-emphasis);
+}
+
+.diff-files {
+  margin-bottom: 12px;
+}
+
+.diff-files ul {
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.diff-files li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.diff-file {
+  margin-bottom: 16px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.diff-file-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bgColor-muted);
+  border: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.diff-path {
+  flex: auto;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.diff-count {
+  flex: none;
+}
+
+.diff-file-body {
+  overflow-x: auto;
+  border-top: 1px solid var(--borderColor-default);
+}
+
+.diff-note {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--fgColor-muted);
+}
+
+.diff-table {
+  width: 100%;
+  font-family: var(--fontStack-monospace, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 20px;
+  border-collapse: collapse;
+}
+
+.diff-split {
+  table-layout: fixed;
+}
+
+.diff-col-num {
+  width: 56px;
+}
+
+.diff-num {
+  width: 1%;
+  min-width: 40px;
+  padding: 0 8px;
+  color: var(--fgColor-muted);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.diff-split .diff-num {
+  width: 48px;
+}
+
+.diff-code {
+  padding: 0 8px;
+  white-space: pre;
+  vertical-align: top;
+}
+
+.diff-split .diff-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-sign {
+  display: inline-block;
+  width: 1ch;
+  margin-right: 6px;
+  user-select: none;
+}
+
+.diff-add,
+td.diff-add {
+  background: var(--diffBlob-additionLine-bgColor);
+}
+
+.diff-add .diff-num,
+td.diff-num.diff-add {
+  background: var(--diffBlob-additionNum-bgColor);
+}
+
+.diff-del,
+td.diff-del {
+  background: var(--diffBlob-deletionLine-bgColor);
+}
+
+.diff-del .diff-num,
+td.diff-num.diff-del {
+  background: var(--diffBlob-deletionNum-bgColor);
+}
+
+td.diff-empty {
+  background: var(--diffBlob-emptyLine-bgColor);
+}
+
+.diff-noeol {
+  color: var(--fgColor-muted);
+}
+
+.diff-hunk td {
+  padding: 4px 10px;
+  color: var(--diffBlob-hunkLine-fgColor);
+  background: var(--diffBlob-hunkLine-bgColor);
+}
+
+.diff-thread-row td {
+  padding: 4px 12px;
+  font-family: var(--fontStack-sansSerif, sans-serif);
+  font-size: 14px;
+  white-space: normal;
+  background: var(--bgColor-muted);
+}
+
+/* highlight.js, in GitHub's colors */
+.hljs-comment,
+.hljs-quote {
+  color: var(--color-prettylights-syntax-comment);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-type,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-meta .hljs-keyword {
+  color: var(--color-prettylights-syntax-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--color-prettylights-syntax-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-symbol,
+.hljs-built_in,
+.hljs-operator {
+  color: var(--color-prettylights-syntax-constant);
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--color-prettylights-syntax-entity);
+}
+
+.hljs-name,
+.hljs-tag,
+.hljs-selector-pseudo {
+  color: var(--color-prettylights-syntax-entity-tag);
+}
+
+.hljs-params,
+.hljs-subst {
+  color: var(--color-prettylights-syntax-storage-modifier-import);
+}
+
+.hljs-meta {
+  color: var(--color-prettylights-syntax-meta-diff-range, var(--color-prettylights-syntax-constant));
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

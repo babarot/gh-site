@@ -71,20 +71,13 @@ export function githubURL(item: Numbered): string {
   return `https://github.com/${item.repo}/${item.pr ? "pull" : "issues"}/${item.number}`;
 }
 
-// itemPath is an issue's page in gh-site.
+// itemPath is an issue's or pull request's page in gh-site.
 export function itemPath(item: Numbered): string {
-  return `/github.com/${item.repo}/issues/${item.number}`;
+  return `/github.com/${item.repo}/${item.pr ? "pull" : "issues"}/${item.number}`;
 }
 
-// ItemLink opens an issue in gh-site; a pull request opens on GitHub until
-// gh-site has its page.
+// ItemLink opens an issue or a pull request in gh-site.
 export function ItemLink({ item, className, children }: { item: Numbered; className?: string; children: React.ReactNode }) {
-  if (item.pr)
-    return (
-      <a className={className} href={githubURL(item)} target="_blank" rel="noreferrer">
-        {children}
-      </a>
-    );
   return (
     <Link className={className} to={itemPath(item)}>
       {children}

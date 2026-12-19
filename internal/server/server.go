@@ -57,6 +57,10 @@ type Backend interface {
 	FindIssues(ctx context.Context, repo, q string) ([]model.Ref, error)
 	Source(ctx context.Context, id string) (string, error)
 	Markdown(ctx context.Context, repo, text string) (string, error)
+	Pull(ctx context.Context, repo string, number int) (syncer.PullView, error)
+	Threads(ctx context.Context, repo string, number int) (syncer.ThreadsView, error)
+	Diff(ctx context.Context, repo string, number int, head string) (model.Diff, error)
+	DiffFile(ctx context.Context, repo string, number int, head string, i int) (model.DiffFile, error)
 }
 
 // Local is what only this machine keeps: the favorites and what was opened.
@@ -144,6 +148,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/opened", s.opened)
 	mux.HandleFunc("GET /api/issue", s.issue)
 	mux.HandleFunc("GET /api/timeline", s.timeline)
+	mux.HandleFunc("GET /api/pull", s.pull)
+	mux.HandleFunc("GET /api/threads", s.threads)
+	mux.HandleFunc("GET /api/diff", s.diff)
+	mux.HandleFunc("GET /api/diff/file", s.diffFile)
 	mux.HandleFunc("POST /api/write", s.write)
 	mux.HandleFunc("GET /api/options", s.options)
 	mux.HandleFunc("GET /api/find", s.find)

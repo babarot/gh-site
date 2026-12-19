@@ -3,6 +3,8 @@
 // only when tygo cannot say it.
 import type {
   Error as APIError,
+  Diff,
+  DiffFile,
   Event,
   Favorites,
   FoundIssues,
@@ -11,6 +13,7 @@ import type {
   IssueWrite,
   Markdown,
   Options,
+  Pull,
   Repos,
   Timeline,
   RateLimit,
@@ -18,6 +21,7 @@ import type {
   Session,
   Source,
   Statuses,
+  Threads,
   Viewer,
   Views,
 } from "./gen/server";
@@ -91,6 +95,11 @@ export const api = {
   find: (repo: string, q: string) => get<FoundIssues>(`/api/find?${new URLSearchParams({ repo, q })}`),
   source: (id: string) => get<Source>(`/api/source?${new URLSearchParams({ id })}`),
   markdown: (repo: string, text: string) => send<Markdown>("POST", "/api/markdown", { repo, text }),
+  pull: (repo: string, number: number) => get<Pull>(`/api/pull?${new URLSearchParams({ repo, number: String(number) })}`),
+  threads: (repo: string, number: number) => get<Threads>(`/api/threads?${new URLSearchParams({ repo, number: String(number) })}`),
+  diff: (repo: string, number: number, head: string) => get<Diff>(`/api/diff?${new URLSearchParams({ repo, number: String(number), head })}`),
+  diffFile: (repo: string, number: number, head: string, index: number) =>
+    get<DiffFile>(`/api/diff/file?${new URLSearchParams({ repo, number: String(number), head, index: String(index) })}`),
 };
 
 // OptionKind is what /api/options reads: fields are a Project's single

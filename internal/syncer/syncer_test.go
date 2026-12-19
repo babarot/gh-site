@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/babarot/gh-site/internal/diff"
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
@@ -91,6 +92,18 @@ func (g *fakeGitHub) FindIssues(context.Context, string, string) ([]model.Ref, e
 func (g *fakeGitHub) Source(context.Context, string) (string, error) { return "", nil }
 
 func (g *fakeGitHub) Markdown(context.Context, string, string) (string, error) { return "", nil }
+
+func (g *fakeGitHub) Pull(context.Context, string, int) (model.Pull, error) {
+	return model.Pull{}, errors.New("not in the fake")
+}
+
+func (g *fakeGitHub) Threads(context.Context, string, int) ([]model.Thread, int, error) {
+	return nil, 0, errors.New("not in the fake")
+}
+
+func (g *fakeGitHub) Diff(context.Context, string, string, string) ([]diff.File, error) {
+	return nil, errors.New("not in the fake")
+}
 
 type memStore struct {
 	*store.Store

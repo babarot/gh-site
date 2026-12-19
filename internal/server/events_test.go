@@ -284,3 +284,36 @@ func TestEvents(t *testing.T) {
 		t.Errorf("Serve: %v", err)
 	}
 }
+
+func (b fakeBackend) Pull(_ context.Context, repo string, n int) (syncer.PullView, error) {
+	if b.err != nil {
+		return syncer.PullView{}, b.err
+	}
+	p := model.Pull{Item: model.Item{ID: "PR_1", Repo: repo, Number: n, PR: true, State: model.StateOpen, Title: "Add a timeout"},
+		BodyHTML: `<p>Waits <script>x</script>no more.</p>`, BaseRef: "main", HeadRef: "timeout", HeadOID: strings.Repeat("a", 40),
+		Checks:    model.Checks{State: "FAILURE", Total: 1, Runs: []model.Check{{Name: "test", Conclusion: "FAILURE", Required: true}}},
+		Reviewers: []model.Reviewer{{Login: "hubot", State: "APPROVED"}},
+		Timeline:  model.Timeline{Events: []model.Event{{ID: "R_1", Kind: "PullRequestReview", Actor: "hubot", State: "APPROVED", Threads: 1}}}}
+	return syncer.PullView{Pull: p, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}, nil
+}
+
+func (b fakeBackend) Threads(context.Context, string, int) (syncer.ThreadsView, error) {
+	t := model.Thread{ID: "T_1", Path: "main.go", Side: "RIGHT", Line: 3, Review: "R_1", Total: 1,
+		Comments: []model.Event{{ID: "C_1", Kind: "PullRequestReviewComment", Actor: "hubot", BodyHTML: "<p>Why?</p>"}}}
+	return syncer.ThreadsView{Threads: []model.Thread{t}, Total: 1}, nil
+}
+
+func (b fakeBackend) Diff(_ context.Context, _ string, n int, head string) (model.Diff, error) {
+	if n == 9 {
+		return model.Diff{}, fmt.Errorf("diff: %w", github.ErrDiffTooLarge)
+	}
+	return model.Diff{Head: head, Base: "main", Files: []model.DiffFile{{Path: "main.go", Status: "modified", Additions: 1, Lines: 2}}}, nil
+}
+
+func (b fakeBackend) DiffFile(_ context.Context, _ string, _ int, _ string, i int) (model.DiffFile, error) {
+	if i != 0 {
+		return model.DiffFile{}, syncer.ErrNoSuchFile
+	}
+	return model.DiffFile{Path: "main.go", Status: "modified", Additions: 1, Lines: 2,
+		Hunks: []model.Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 2, Lines: []model.DiffLine{{Kind: ' ', Old: 1, New: 1, Text: "package main"}, {Kind: '+', New: 2, Text: "// hi"}}}}}, nil
+}

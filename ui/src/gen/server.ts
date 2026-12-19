@@ -105,7 +105,8 @@ export interface Event {
   rateLimit?: RateLimit;
   list?: string;
   /**
-   * Issue is the owner/name#number of an issue that changed.
+   * Issue is the owner/name#number of an issue or pull request that
+   * changed, or with "threads", whose review threads changed.
    */
   issue?: string;
 }
@@ -422,6 +423,12 @@ export interface IssueEvent {
   reactions?: Reaction[];
   canEdit?: boolean;
   canDelete?: boolean;
+  /**
+   * State is a review's: APPROVED, CHANGES_REQUESTED, COMMENTED or
+   * DISMISSED; Threads counts its comments on lines.
+   */
+  state?: string;
+  threads?: number /* int */;
 }
 /**
  * Reaction is how many reacted to an issue or comment with Content
@@ -643,4 +650,185 @@ export interface MarkdownRequest {
  */
 export interface Markdown {
   html: string;
+}
+/**
+ * Pull is GET /api/pull?repo=owner/name&number=: a pull request as its page
+ * shows it. Its review threads and its diff are asked for apart.
+ */
+export interface Pull {
+  item: Item;
+  bodyHTML: string;
+  milestone?: string;
+  baseRef: string;
+  headRef: string;
+  /**
+   * HeadRepo is the head's repository, empty when it was deleted.
+   */
+  headRepo?: string;
+  /**
+   * HeadOID is the head commit when the pull request was read: the diff
+   * to ask for.
+   */
+  headOid: string;
+  merged: boolean;
+  /**
+   * MergedAt is in RFC 3339; empty when it is not merged.
+   */
+  mergedAt?: string;
+  mergedBy?: string;
+  /**
+   * Mergeable is MERGEABLE, CONFLICTING or UNKNOWN; MergeState GitHub's
+   * mergeStateStatus (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, ...).
+   */
+  mergeable: string;
+  mergeState: string;
+  /**
+   * ReviewDecision is APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or
+   * empty.
+   */
+  reviewDecision?: string;
+  additions: number /* int */;
+  deletions: number /* int */;
+  changedFiles: number /* int */;
+  commits: number /* int */;
+  checks: Checks;
+  reviewers: Reviewer[];
+  timeline: Timeline;
+  reactions: Reaction[];
+  /**
+   * FetchedAt is when it was read from GitHub, in RFC 3339.
+   */
+  fetchedAt: string;
+  refreshing: boolean;
+}
+/**
+ * Checks are the checks of a pull request's head commit. State is their
+ * rollup: SUCCESS, FAILURE, PENDING, ERROR, EXPECTED, or empty for none.
+ */
+export interface Checks {
+  state?: string;
+  /**
+   * Total counts every check, also those not in Runs.
+   */
+  total: number /* int */;
+  runs: Check[];
+}
+/**
+ * Check is a check run or a commit status. Status is QUEUED, IN_PROGRESS,
+ * COMPLETED, ...; Conclusion GitHub's (SUCCESS, FAILURE, NEUTRAL,
+ * SKIPPED, TIMED_OUT, ...), or a commit status's state (SUCCESS, FAILURE,
+ * PENDING, ERROR).
+ */
+export interface Check {
+  name: string;
+  workflow?: string;
+  status?: string;
+  conclusion?: string;
+  url?: string;
+  description?: string;
+  required: boolean;
+}
+/**
+ * Reviewer is someone asked for a review or who gave one. State is the
+ * latest review's (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED), or
+ * REQUESTED when one is asked for.
+ */
+export interface Reviewer {
+  login: string;
+  team?: boolean;
+  state: string;
+}
+/**
+ * Threads is GET /api/threads?repo=&number=: the review threads of a pull
+ * request.
+ */
+export interface Threads {
+  threads: Thread[];
+  /**
+   * Total counts every thread, also those not read.
+   */
+  total: number /* int */;
+  fetchedAt: string;
+  refreshing: boolean;
+}
+/**
+ * Thread is a conversation on lines of a pull request's diff. Line is the
+ * line on Side (LEFT, the base; RIGHT, the head) it is on, StartLine the
+ * first of a range; both are 0 when it is outdated.
+ */
+export interface Thread {
+  id: string;
+  path: string;
+  side: string;
+  line?: number /* int */;
+  startLine?: number /* int */;
+  originalLine?: number /* int */;
+  outdated: boolean;
+  resolved: boolean;
+  resolvedBy?: string;
+  /**
+   * DiffHunk is the diff the first comment was made on, up to its line.
+   */
+  diffHunk: string;
+  /**
+   * Review is the ID of the review the first comment was given in.
+   */
+  review?: string;
+  comments: IssueEvent[];
+  /**
+   * Total counts every comment, also those not in Comments.
+   */
+  total: number /* int */;
+}
+/**
+ * Diff is GET /api/diff?repo=&number=&head=: the files a pull request
+ * changes at the head commit, without their hunks, which GET /api/diff/file
+ * gives one file at a time.
+ */
+export interface Diff {
+  head: string;
+  base: string;
+  files: DiffFile[];
+  /**
+   * TooLarge is set when GitHub would not give the diff: Files is empty.
+   */
+  tooLarge?: boolean;
+}
+/**
+ * DiffFile is a file of a Diff. Status is added, removed, modified,
+ * renamed or copied; OldPath is set for the last two. Lines counts the
+ * lines of its hunks. Hunks are set only by GET /api/diff/file.
+ */
+export interface DiffFile {
+  path: string;
+  oldPath?: string;
+  status: string;
+  binary?: boolean;
+  additions: number /* int */;
+  deletions: number /* int */;
+  lines: number /* int */;
+  hunks?: Hunk[];
+}
+/**
+ * Hunk is a part of a file's diff. Section is the text after the ranges
+ * of its @@ line, often the function.
+ */
+export interface Hunk {
+  oldStart: number /* int */;
+  oldLines: number /* int */;
+  newStart: number /* int */;
+  newLines: number /* int */;
+  section?: string;
+  lines: DiffLine[];
+}
+/**
+ * DiffLine is a line of a hunk. Kind is " ", "+", "-", or "\\" for a note
+ * such as "No newline at end of file". Old and New are its numbers in the
+ * base and the head, 0 on the side it is not in.
+ */
+export interface DiffLine {
+  k: string;
+  o?: number /* int */;
+  n?: number /* int */;
+  t: string;
 }

@@ -76,7 +76,8 @@ type Event struct {
 	Type      string     `json:"type"`
 	RateLimit *RateLimit `json:"rateLimit,omitempty"`
 	List      string     `json:"list,omitempty"`
-	// Issue is the owner/name#number of an issue that changed.
+	// Issue is the owner/name#number of an issue or pull request that
+	// changed, or with "threads", whose review threads changed.
 	Issue string `json:"issue,omitempty"`
 }
 
@@ -293,6 +294,10 @@ type IssueEvent struct {
 	Reactions []Reaction `json:"reactions,omitempty"`
 	CanEdit   bool       `json:"canEdit,omitempty"`
 	CanDelete bool       `json:"canDelete,omitempty"`
+	// State is a review's: APPROVED, CHANGES_REQUESTED, COMMENTED or
+	// DISMISSED; Threads counts its comments on lines.
+	State   string `json:"state,omitempty"`
+	Threads int    `json:"threads,omitempty"`
 }
 
 // Reaction is how many reacted to an issue or comment with Content
@@ -474,4 +479,151 @@ type MarkdownRequest struct {
 // to show.
 type Markdown struct {
 	HTML string `json:"html"`
+}
+
+// Pull is GET /api/pull?repo=owner/name&number=: a pull request as its page
+// shows it. Its review threads and its diff are asked for apart.
+type Pull struct {
+	Item      Item   `json:"item"`
+	BodyHTML  string `json:"bodyHTML"`
+	Milestone string `json:"milestone,omitempty"`
+	BaseRef   string `json:"baseRef"`
+	HeadRef   string `json:"headRef"`
+	// HeadRepo is the head's repository, empty when it was deleted.
+	HeadRepo string `json:"headRepo,omitempty"`
+	// HeadOID is the head commit when the pull request was read: the diff
+	// to ask for.
+	HeadOID string `json:"headOid"`
+	Merged  bool   `json:"merged"`
+	// MergedAt is in RFC 3339; empty when it is not merged.
+	MergedAt string `json:"mergedAt,omitempty"`
+	MergedBy string `json:"mergedBy,omitempty"`
+	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN; MergeState GitHub's
+	// mergeStateStatus (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, ...).
+	Mergeable  string `json:"mergeable"`
+	MergeState string `json:"mergeState"`
+	// ReviewDecision is APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or
+	// empty.
+	ReviewDecision string     `json:"reviewDecision,omitempty"`
+	Additions      int        `json:"additions"`
+	Deletions      int        `json:"deletions"`
+	ChangedFiles   int        `json:"changedFiles"`
+	Commits        int        `json:"commits"`
+	Checks         Checks     `json:"checks"`
+	Reviewers      []Reviewer `json:"reviewers"`
+	Timeline       Timeline   `json:"timeline"`
+	Reactions      []Reaction `json:"reactions"`
+	// FetchedAt is when it was read from GitHub, in RFC 3339.
+	FetchedAt  string `json:"fetchedAt"`
+	Refreshing bool   `json:"refreshing"`
+}
+
+// Checks are the checks of a pull request's head commit. State is their
+// rollup: SUCCESS, FAILURE, PENDING, ERROR, EXPECTED, or empty for none.
+type Checks struct {
+	State string `json:"state,omitempty"`
+	// Total counts every check, also those not in Runs.
+	Total int     `json:"total"`
+	Runs  []Check `json:"runs"`
+}
+
+// Check is a check run or a commit status. Status is QUEUED, IN_PROGRESS,
+// COMPLETED, ...; Conclusion GitHub's (SUCCESS, FAILURE, NEUTRAL,
+// SKIPPED, TIMED_OUT, ...), or a commit status's state (SUCCESS, FAILURE,
+// PENDING, ERROR).
+type Check struct {
+	Name        string `json:"name"`
+	Workflow    string `json:"workflow,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Conclusion  string `json:"conclusion,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required"`
+}
+
+// Reviewer is someone asked for a review or who gave one. State is the
+// latest review's (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED), or
+// REQUESTED when one is asked for.
+type Reviewer struct {
+	Login string `json:"login"`
+	Team  bool   `json:"team,omitempty"`
+	State string `json:"state"`
+}
+
+// Threads is GET /api/threads?repo=&number=: the review threads of a pull
+// request.
+type Threads struct {
+	Threads []Thread `json:"threads"`
+	// Total counts every thread, also those not read.
+	Total      int    `json:"total"`
+	FetchedAt  string `json:"fetchedAt"`
+	Refreshing bool   `json:"refreshing"`
+}
+
+// Thread is a conversation on lines of a pull request's diff. Line is the
+// line on Side (LEFT, the base; RIGHT, the head) it is on, StartLine the
+// first of a range; both are 0 when it is outdated.
+type Thread struct {
+	ID           string `json:"id"`
+	Path         string `json:"path"`
+	Side         string `json:"side"`
+	Line         int    `json:"line,omitempty"`
+	StartLine    int    `json:"startLine,omitempty"`
+	OriginalLine int    `json:"originalLine,omitempty"`
+	Outdated     bool   `json:"outdated"`
+	Resolved     bool   `json:"resolved"`
+	ResolvedBy   string `json:"resolvedBy,omitempty"`
+	// DiffHunk is the diff the first comment was made on, up to its line.
+	DiffHunk string `json:"diffHunk"`
+	// Review is the ID of the review the first comment was given in.
+	Review   string       `json:"review,omitempty"`
+	Comments []IssueEvent `json:"comments"`
+	// Total counts every comment, also those not in Comments.
+	Total int `json:"total"`
+}
+
+// Diff is GET /api/diff?repo=&number=&head=: the files a pull request
+// changes at the head commit, without their hunks, which GET /api/diff/file
+// gives one file at a time.
+type Diff struct {
+	Head  string     `json:"head"`
+	Base  string     `json:"base"`
+	Files []DiffFile `json:"files"`
+	// TooLarge is set when GitHub would not give the diff: Files is empty.
+	TooLarge bool `json:"tooLarge,omitempty"`
+}
+
+// DiffFile is a file of a Diff. Status is added, removed, modified,
+// renamed or copied; OldPath is set for the last two. Lines counts the
+// lines of its hunks. Hunks are set only by GET /api/diff/file.
+type DiffFile struct {
+	Path      string `json:"path"`
+	OldPath   string `json:"oldPath,omitempty"`
+	Status    string `json:"status"`
+	Binary    bool   `json:"binary,omitempty"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+	Lines     int    `json:"lines"`
+	Hunks     []Hunk `json:"hunks,omitempty"`
+}
+
+// Hunk is a part of a file's diff. Section is the text after the ranges
+// of its @@ line, often the function.
+type Hunk struct {
+	OldStart int        `json:"oldStart"`
+	OldLines int        `json:"oldLines"`
+	NewStart int        `json:"newStart"`
+	NewLines int        `json:"newLines"`
+	Section  string     `json:"section,omitempty"`
+	Lines    []DiffLine `json:"lines"`
+}
+
+// DiffLine is a line of a hunk. Kind is " ", "+", "-", or "\\" for a note
+// such as "No newline at end of file". Old and New are its numbers in the
+// base and the head, 0 on the side it is not in.
+type DiffLine struct {
+	Kind string `json:"k"`
+	Old  int    `json:"o,omitempty"`
+	New  int    `json:"n,omitempty"`
+	Text string `json:"t"`
 }

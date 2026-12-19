@@ -3,8 +3,12 @@ import {
   ArrowUpIcon,
   CopyIcon,
   CrossReferenceIcon,
+  EyeIcon,
   GearIcon,
+  GitBranchIcon,
   GitCommitIcon,
+  GitMergeIcon,
+  GitPullRequestDraftIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
   IssueReopenedIcon,
@@ -28,7 +32,7 @@ import {
 } from "@primer/octicons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { api } from "./api";
 import { dropDraft, readDraft, useDraft } from "./drafts";
 import { Editor } from "./Editor";
@@ -73,12 +77,7 @@ export function IssuePage() {
       </div>
     );
   const is = issue.data;
-  if (is.item.pr)
-    return (
-      <Blank title="This is a pull request">
-        gh-site does not show pull requests yet. <a href={githubURL(is.item)}>Open #{n} on GitHub</a>
-      </Blank>
-    );
+  if (is.item.pr) return <Navigate to={`/github.com/${repo}/pull/${n}`} replace />;
   return <IssueView key={`${repo}#${n}`} is={is} />;
 }
 
@@ -253,7 +252,7 @@ function Title({ is }: { is: Issue }) {
 
 // Comment is the issue's body, or a comment: edited in place, deleted with
 // a second click, and reacted to.
-function Comment(props: {
+export function Comment(props: {
   repo: string;
   id: string;
   body?: boolean;
@@ -587,7 +586,7 @@ function CommentBox({ is }: { is: Issue }) {
   );
 }
 
-function RefLink({ r }: { r: IssueRef }) {
+export function RefLink({ r }: { r: IssueRef }) {
   return (
     <ItemLink item={r} className="tl-ref">
       <StateIcon item={r} /> <span className="Link--primary">{r.title}</span>{" "}
@@ -601,7 +600,7 @@ function RefLink({ r }: { r: IssueRef }) {
 const reasons: Record<string, string> = { COMPLETED: "as completed", NOT_PLANNED: "as not planned", DUPLICATE: "as a duplicate" };
 
 // what says what an event did, after who did it; Icon is drawn beside it.
-function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
+export function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
   const ref = e.ref ? <RefLink r={e.ref} /> : null;
   switch (e.kind) {
     case "LabeledEvent":
@@ -676,11 +675,44 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
       return [SkipIcon, <>marked this as a duplicate of {ref}</>];
     case "TransferredEvent":
       return [RepoPushIcon, <>transferred this issue from <b>{e.subject}</b></>];
+    case "MergedEvent":
+      return [
+        GitMergeIcon,
+        <>
+          merged commit <code>{e.commit}</code> into <code className="branch">{e.subject}</code>
+        </>,
+      ];
+    case "ReadyForReviewEvent":
+      return [EyeIcon, "marked this pull request as ready for review"];
+    case "ConvertToDraftEvent":
+      return [GitPullRequestDraftIcon, "marked this pull request as draft"];
+    case "ReviewRequestedEvent":
+      return [EyeIcon, e.subject ? <>requested a review from <b>{e.subject}</b></> : "requested a review"];
+    case "ReviewRequestRemovedEvent":
+      return [EyeIcon, e.subject ? <>removed the request for review from <b>{e.subject}</b></> : "removed a request for review"];
+    case "ReviewDismissedEvent":
+      return [XIcon, <>dismissed <b>{e.subject}</b>'s review</>];
+    case "HeadRefForcePushedEvent":
+      return [
+        RepoPushIcon,
+        <>
+          force-pushed the branch from <code>{e.from}</code> to <code>{e.to}</code>
+        </>,
+      ];
+    case "HeadRefDeletedEvent":
+      return [GitBranchIcon, <>deleted the <code className="branch">{e.subject}</code> branch</>];
+    case "BaseRefChangedEvent":
+      return [
+        GitBranchIcon,
+        <>
+          changed the base branch from <code className="branch">{e.from}</code> to <code className="branch">{e.to}</code>
+        </>,
+      ];
   }
   return null;
 }
 
-function EventRow({ e }: { e: IssueEvent }) {
+export function EventRow({ e }: { e: IssueEvent }) {
   const w = what(e);
   if (!w) return null;
   const [Icon, text] = w;
@@ -709,12 +741,12 @@ const colors: Record<string, string> = {
   PURPLE: "done",
 };
 
-function Pill({ value, color }: { value: string; color?: string }) {
+export function Pill({ value, color }: { value: string; color?: string }) {
   const c = colors[color ?? ""] ?? "neutral";
   return <span className={`pill pill-${c}`}>{value}</span>;
 }
 
-function SideSection(props: { title: string; onEdit?: () => void; editing?: boolean; children: React.ReactNode }) {
+export function SideSection(props: { title: string; onEdit?: () => void; editing?: boolean; children: React.ReactNode }) {
   const { title, onEdit, editing, children } = props;
   return (
     <section className="side-box">

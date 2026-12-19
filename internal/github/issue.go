@@ -116,10 +116,13 @@ func issueQuery(projects bool) string {
 ` + detailFragment(projects)
 }
 
-const olderQuery = `query($owner: String!, $name: String!, $number: Int!, $last: Int!, $before: String!) {
+// olderQuery reads the events of an issue or a pull request before a
+// cursor.
+var olderQuery = `query($owner: String!, $name: String!, $number: Int!, $last: Int!, $before: String!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      timelineItems(last: $last, before: $before, itemTypes: ` + timelineTypes + `) { ` + timelineFields + ` }
+    issueOrPullRequest(number: $number) {
+      ... on Issue { timelineItems(last: $last, before: $before, itemTypes: ` + timelineTypes + `) { ` + timelineFields + ` } }
+      ... on PullRequest { timelineItems(last: $last, before: $before, itemTypes: ` + pullTimelineTypes + `) { ` + pullTimelineFields + ` } }
     }
   }
   ` + rateLimitField + `
@@ -171,7 +174,23 @@ type eventNode struct {
 	MilestoneTitle              string
 	WillCloseTarget             bool
 	Source                      *refNode
-	Commit                      *struct{ AbbreviatedOid, MessageHeadline string }
+	Commit                      *struct {
+		AbbreviatedOid, MessageHeadline string
+		CommittedDate                   time.Time
+		Author                          *struct {
+			Name string
+			User *login
+		}
+	}
+	State                       string
+	Comments                    *struct{ TotalCount int }
+	MergeRefName                string
+	RequestedReviewer           *reviewerNode
+	Review                      *struct{ Author *login }
+	BeforeCommit, AfterCommit   *struct{ AbbreviatedOid string }
+	HeadRefName                 string
+	PreviousRefName             string
+	CurrentRefName              string
 	SubIssue, Parent, Canonical *refNode
 	IssueType, PrevIssueType    *struct{ Name string }
 	LockReason                  string
@@ -244,6 +263,44 @@ func (n eventNode) event() model.Event {
 		}
 	case "LockedEvent":
 		e.Subject = n.LockReason
+	case "PullRequestReview":
+		e.Actor, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
+		e.Reactions, e.CanEdit, e.CanDelete, e.State = reactions(n.ReactionGroups), n.ViewerCanUpdate, n.ViewerCanDelete, n.State
+		if n.Comments != nil {
+			e.Threads = n.Comments.TotalCount
+		}
+	case "PullRequestCommit":
+		if c := n.Commit; c != nil {
+			e.Commit, e.CommitTitle, e.At = c.AbbreviatedOid, c.MessageHeadline, c.CommittedDate
+			if c.Author != nil {
+				e.Actor = c.Author.User.name()
+				if e.Actor == "" {
+					e.Actor = c.Author.Name
+				}
+			}
+		}
+	case "MergedEvent":
+		e.Subject = n.MergeRefName
+		if n.Commit != nil {
+			e.Commit = n.Commit.AbbreviatedOid
+		}
+	case "ReviewRequestedEvent", "ReviewRequestRemovedEvent":
+		e.Subject, _ = n.RequestedReviewer.name()
+	case "ReviewDismissedEvent":
+		if n.Review != nil {
+			e.Subject = n.Review.Author.name()
+		}
+	case "HeadRefForcePushedEvent":
+		if n.BeforeCommit != nil {
+			e.From = n.BeforeCommit.AbbreviatedOid
+		}
+		if n.AfterCommit != nil {
+			e.To = n.AfterCommit.AbbreviatedOid
+		}
+	case "HeadRefDeletedEvent":
+		e.Subject = n.HeadRefName
+	case "BaseRefChangedEvent":
+		e.From, e.To = n.PreviousRefName, n.CurrentRefName
 	case "TransferredEvent":
 		if n.FromRepository != nil {
 			e.Subject = n.FromRepository.NameWithOwner
@@ -427,7 +484,8 @@ func (c *Client) issue(n *issueNode, projects bool) model.Issue {
 	return is
 }
 
-// OlderEvents reads the TimelinePage events of an issue before the cursor.
+// OlderEvents reads the TimelinePage events of an issue or a pull request
+// before the cursor.
 func (c *Client) OlderEvents(ctx context.Context, repo string, number int, before string) (model.Timeline, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || before == "" {
@@ -435,17 +493,17 @@ func (c *Client) OlderEvents(ctx context.Context, repo string, number int, befor
 	}
 	var resp struct {
 		Repository *struct {
-			Issue *struct{ TimelineItems timelineNode }
+			IssueOrPullRequest *struct{ TimelineItems timelineNode }
 		}
 	}
 	vars := map[string]any{"owner": owner, "name": name, "number": number, "last": TimelinePage, "before": before}
 	if err := c.query(ctx, olderQuery, vars, &resp); err != nil {
 		return model.Timeline{}, fmt.Errorf("timeline of %s#%d: %w", repo, number, err)
 	}
-	if resp.Repository == nil || resp.Repository.Issue == nil {
+	if resp.Repository == nil || resp.Repository.IssueOrPullRequest == nil {
 		return model.Timeline{}, fmt.Errorf("timeline of %s#%d: %w", repo, number, ErrNotFound)
 	}
-	return resp.Repository.Issue.TimelineItems.timeline(), nil
+	return resp.Repository.IssueOrPullRequest.TimelineItems.timeline(), nil
 }
 
 // scopesShort says whether GitHub refused a query for the token's scopes.

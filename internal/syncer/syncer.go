@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/babarot/gh-site/internal/diff"
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
@@ -34,6 +35,9 @@ type GitHub interface {
 	FindIssues(ctx context.Context, repo, q string) ([]model.Ref, error)
 	Source(ctx context.Context, id string) (string, error)
 	Markdown(ctx context.Context, repo, text string) (string, error)
+	Pull(ctx context.Context, repo string, number int) (model.Pull, error)
+	Threads(ctx context.Context, repo string, number int) ([]model.Thread, int, error)
+	Diff(ctx context.Context, repo, base, head string) ([]diff.File, error)
 }
 
 // Store is where the Syncer keeps what it read.
@@ -56,6 +60,13 @@ type Store interface {
 	Issue(key string) (model.Issue, time.Time, bool, error)
 	PutIssue(is model.Issue, at time.Time) (bool, error)
 	PutItem(it model.Item) ([]string, error)
+	Pull(key string) (model.Pull, time.Time, bool, error)
+	PutPull(p model.Pull, at time.Time) error
+	Threads(key string) ([]model.Thread, int, time.Time, bool, error)
+	PutThreads(key string, ts []model.Thread, total int, at time.Time) error
+	Diff(key, head string) (model.Diff, bool, error)
+	DiffPatch(key, head string, i int) ([]byte, bool, error)
+	PutDiff(key string, d model.Diff, patches [][]byte, at time.Time) error
 }
 
 // Publisher tells the open pages that something changed: its kind, and
@@ -75,6 +86,8 @@ const (
 	ChangedRepos = "repos"
 	// ChangedIssue comes with the issue's owner/name#number as its key.
 	ChangedIssue = "issue"
+	// ChangedThreads comes with the pull request's owner/name#number.
+	ChangedThreads = "threads"
 )
 
 // ViewerTTL is how long the viewer read is used before it is read again in

@@ -211,6 +211,123 @@ type Event struct {
 	// Reactions, CanEdit and CanDelete are a comment's.
 	Reactions          []Reaction
 	CanEdit, CanDelete bool
+	// State is a review's: APPROVED, CHANGES_REQUESTED, COMMENTED or
+	// DISMISSED. Threads counts its comments on lines.
+	State   string
+	Threads int
+}
+
+// Pull is a pull request as its page shows it.
+type Pull struct {
+	Item
+	BodyHTML  string
+	Milestone string
+	// BaseRef and HeadRef are the branches; HeadRepo is the head's
+	// repository, another one's for a pull request from a fork.
+	BaseRef, HeadRef, HeadRepo string
+	// HeadOID is the commit the pull request's head was at when read.
+	HeadOID string
+	// DiffBase is what the diff compares HeadOID with: the base branch, or
+	// for one merged by a merge commit, that commit's first parent.
+	DiffBase       string
+	Merged         bool
+	MergedAt       time.Time
+	MergedBy       string
+	Mergeable      string
+	MergeState     string
+	ReviewDecision string
+	Additions      int
+	Deletions      int
+	ChangedFiles   int
+	Commits        int
+	Checks         Checks
+	Reviewers      []Reviewer
+	Timeline       Timeline
+	Reactions      []Reaction
+}
+
+// Checks are the checks of a pull request's head commit. State is their
+// rollup: SUCCESS, FAILURE, PENDING, ERROR, EXPECTED, or empty for none.
+type Checks struct {
+	State string
+	// Total counts every check, also those not in Runs.
+	Total int
+	Runs  []Check
+}
+
+// Check is a check run or a commit status. Status is QUEUED, IN_PROGRESS,
+// COMPLETED, ...; Conclusion SUCCESS, FAILURE, SKIPPED, ... A commit
+// status has only Conclusion, its state.
+type Check struct {
+	Name, Workflow, Status, Conclusion, URL, Description string
+	Required                                             bool
+}
+
+// Reviewer is someone asked for a review or who gave one. State is the
+// latest review's (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED), or
+// REQUESTED when one is asked for.
+type Reviewer struct {
+	Login string
+	Team  bool
+	State string
+}
+
+// Thread is a conversation on lines of a pull request's diff. Line is the
+// line on Side (LEFT, the base; RIGHT, the head) of the diff it was put
+// on, StartLine the first of a range; both are 0 when it is outdated.
+type Thread struct {
+	ID                 string
+	Path               string
+	Side               string
+	Line, StartLine    int
+	OriginalLine       int
+	Outdated, Resolved bool
+	ResolvedBy         string
+	// DiffHunk is the diff the first comment was made on, up to its line.
+	DiffHunk string
+	// Review is the ID of the review the first comment was given in.
+	Review   string
+	Comments []Event
+	// Total counts every comment, also those not in Comments.
+	Total int
+}
+
+// Diff is the change of a pull request at a head commit, file by file.
+type Diff struct {
+	Head  string
+	Base  string
+	Files []DiffFile
+}
+
+// DiffFile is one file of a Diff. Status is added, removed, modified,
+// renamed or copied; OldPath is set for the last two.
+type DiffFile struct {
+	Path, OldPath string
+	Status        string
+	Binary        bool
+	Additions     int
+	Deletions     int
+	// Lines counts the lines of its hunks, to tell a large file before it
+	// is read.
+	Lines int
+	Hunks []Hunk `json:",omitempty"`
+}
+
+// Hunk is a part of a file's diff.
+type Hunk struct {
+	OldStart, OldLines, NewStart, NewLines int
+	// Section is the text after the @@ line's ranges: often the function.
+	Section string
+	Lines   []DiffLine
+}
+
+// DiffLine is a line of a hunk. Kind is ' ', '+', '-', or '\\' for a note
+// such as "No newline at end of file". Old and New are its line numbers
+// in the base and the head; 0 on the side it is not in.
+type DiffLine struct {
+	Kind     byte
+	Old, New int
+	Text     string
 }
 
 // Write is a change to an issue the user asked for. Op says which; the
