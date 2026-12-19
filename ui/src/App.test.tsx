@@ -819,6 +819,25 @@ describe("a pull request", () => {
     await vi.waitFor(() => expect(pullWrites()[2]).toMatchObject({ op: "merge", head: B }));
   });
 
+  it("keeps a merge or review to the head shown when it was chosen, when a push comes in", async () => {
+    let head = A;
+    serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, writes(() => head));
+    show("/github.com/octo-org/tool/pull/7");
+    fireEvent.click(await screen.findByRole("button", { name: /Squash and merge/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Review changes/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Approve/ }));
+    head = B;
+    await act(async () => FakeEventSource.last?.emit({ type: "issue", issue: "octo-org/tool#7" }));
+    // the merge is not to be confirmed for the new head unseen
+    expect(await screen.findByText(/is no longer the head/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirm merge" })).toBeNull();
+    // the review stays of the head the form was opened at, and is refused
+    expect(screen.getByText(/New commits were pushed since this form was opened/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("nothing was sent");
+    expect(pullWrites()).toEqual([expect.objectContaining({ op: "review", event: "APPROVE", head: A })]);
+  });
+
   it("reviews the diff it shows: an older head is refused, not reviewed", async () => {
     let head = A;
     serve(...base, (u) => (u.pathname === "/api/pull" ? [200, pull(head)] : undefined), threads, diff, file, writes(() => head));

@@ -257,6 +257,8 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
   const it = p.item;
   const { run, busy } = useWrites();
   const [open, setOpen] = useState(false);
+  // the head the review is of: the one shown when the form was opened
+  const [seen, setSeen] = useState(head);
   const [text, setText, drop] = useDraft(`review:${it.repo}#${it.number}`);
   const [event, setEvent] = useState("COMMENT");
   const sending = useSending();
@@ -265,7 +267,7 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
   const needsText = event !== "APPROVE";
   const submit = () =>
     void sending.run(async () => {
-      const next = await run({ op: "review", event, body: text.trim() ? text : undefined, head });
+      const next = await run({ op: "review", event, body: text.trim() ? text : undefined, head: seen });
       if (next) {
         drop();
         setOpen(false);
@@ -273,7 +275,15 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
     });
   return (
     <span className="review-anchor">
-      <button type="button" className="btn btn-sm btn-primary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="btn btn-sm btn-primary"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) setSeen(head);
+          setOpen((o) => !o);
+        }}
+      >
         Review changes <TriangleDownIcon />
       </button>
       {open && (
@@ -294,9 +304,15 @@ function ReviewButton({ p, head }: { p: Pull; head: string }) {
                 );
               })}
             </fieldset>
+            {seen !== head && (
+              <p className="flash flash-warn f6 mt-2 mb-0">
+                New commits were pushed since this form was opened. The review is of <code>{seen.slice(0, 7)}</code>, and is not sent while the
+                pull request is at another commit: look at the new changes first.
+              </p>
+            )}
             <div className="editor-foot">
               <span className="f6 color-fg-muted flex-auto">
-                Of <code>{head.slice(0, 7)}</code>
+                Of <code>{seen.slice(0, 7)}</code>
               </span>
               <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending.on || (needsText && !text.trim())} onClick={submit}>
                 Submit review
@@ -556,7 +572,8 @@ function MergeActions({ p }: { p: Pull }) {
   const methods = p.mergeMethods ?? [];
   const [method, setMethod] = useState(methods.includes(p.defaultMethod ?? "") ? p.defaultMethod! : (methods[0] ?? ""));
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState<"merge" | "autoMerge" | null>(null);
+  // what is to be confirmed, of the head shown when it was chosen
+  const [confirm, setConfirm] = useState<{ op: "merge" | "autoMerge"; head: string } | null>(null);
   const sending = useSending();
   const send = (c: Change) => void sending.run(() => run(c).then(() => setConfirm(null)));
   const off = busy || sending.on;
@@ -591,23 +608,33 @@ function MergeActions({ p }: { p: Pull }) {
       )}
       {p.can.merge && methods.length > 0 && !p.autoMerge && (
         <div className="merge-actions">
-          {confirm ? (
+          {confirm && confirm.head !== p.headOid ? (
+            <>
+              <span className="flex-auto" role="status">
+                New commits were pushed since you chose to merge: <code>{confirm.head.slice(0, 7)}</code> is no longer the head. Look at them, then
+                choose again.
+              </span>
+              <button type="button" className="btn btn-sm" onClick={() => setConfirm(null)}>
+                OK
+              </button>
+            </>
+          ) : confirm ? (
             <>
               <span className="flex-auto">
-                {confirm === "merge" ? words[0] : `Enable auto-merge (${words[1].toLowerCase()})`} as of <code>{p.headOid.slice(0, 7)}</code>?
+                {confirm.op === "merge" ? words[0] : `Enable auto-merge (${words[1].toLowerCase()})`} as of <code>{confirm.head.slice(0, 7)}</code>?
               </span>
               <button type="button" className="btn btn-sm" disabled={off} onClick={() => setConfirm(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-sm btn-primary" disabled={off} onClick={() => send({ op: confirm, method, head: p.headOid })}>
-                {confirm === "merge" ? "Confirm merge" : "Confirm auto-merge"}
+              <button type="button" className="btn btn-sm btn-primary" disabled={off} onClick={() => send({ op: confirm.op, method, head: confirm.head })}>
+                {confirm.op === "merge" ? "Confirm merge" : "Confirm auto-merge"}
               </button>
             </>
           ) : (
             <>
               <span className="merge-menu">
                 <span className="BtnGroup">
-                  <button type="button" className={`btn btn-sm BtnGroup-item${ready ? " btn-primary" : ""}`} disabled={off} onClick={() => setConfirm("merge")}>
+                  <button type="button" className={`btn btn-sm BtnGroup-item${ready ? " btn-primary" : ""}`} disabled={off} onClick={() => setConfirm({ op: "merge", head: p.headOid })}>
                     <GitMergeIcon /> {words[0]}
                   </button>
                   {methods.length > 1 && (
@@ -643,7 +670,7 @@ function MergeActions({ p }: { p: Pull }) {
                 )}
               </span>
               {p.autoMergeAllowed && p.can.enableAutoMerge && !ready && (
-                <button type="button" className="btn btn-sm" disabled={off} onClick={() => setConfirm("autoMerge")}>
+                <button type="button" className="btn btn-sm" disabled={off} onClick={() => setConfirm({ op: "autoMerge", head: p.headOid })}>
                   Enable auto-merge
                 </button>
               )}

@@ -218,7 +218,7 @@ func (s *Server) writePull(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, Error{Error: why})
 		return
 	}
-	v, err := s.Backend.WritePull(r.Context(), in.Repo, in.Number, model.Write{
+	v, err := s.Backend.WritePull(asked(r), in.Repo, in.Number, model.Write{
 		Op: in.Op, ID: in.ID, Title: in.Title, Body: in.Body, Add: in.Add, Remove: in.Remove, Target: in.Target,
 		Content: in.Content, Undo: in.Undo, Head: in.Head, Method: in.Method, Event: in.Event,
 	})

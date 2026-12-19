@@ -64,7 +64,7 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, Error{Error: why})
 		return
 	}
-	v, err := s.Backend.Write(r.Context(), in.Repo, in.Number, model.Write{
+	v, err := s.Backend.Write(asked(r), in.Repo, in.Number, model.Write{
 		Op: in.Op, ID: in.ID, Repo: in.Repo, Title: in.Title, Body: in.Body, Add: in.Add, Remove: in.Remove, Target: in.Target,
 		After: in.After, Before: in.Before, Reason: in.Reason, Duplicate: in.Duplicate, Item: in.Item, Field: in.Field,
 		Option: in.Option, Content: in.Content, Undo: in.Undo, Labels: in.Labels, Assignees: in.Assignees,

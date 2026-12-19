@@ -349,6 +349,12 @@ func (s *Syncer) WritePull(ctx context.Context, repo string, number int, w model
 		s.pub.Publish(ChangedList, l)
 	}
 	v.Pull, v.FetchedAt = p, at
+	if w.Op == model.OpReview && p.HeadOID != w.Head && v.Warning == "" {
+		// GitHub has no way to refuse a review of an older commit: pushed
+		// between the head read above and the review, it was sent
+		v.Warning = fmt.Sprintf("New commits were pushed while the review was sent: it is of %.7s, and the pull request is now at %.7s. Look at the new changes.", w.Head, p.HeadOID)
+		s.log.Warn("pull request reviewed as it moved", logging.KeyItem, key)
+	}
 	return v, nil
 }
 

@@ -26,6 +26,7 @@ type fakePulls struct {
 	compared []string
 	writes   []string
 	refuse   error
+	pushAt   string
 }
 
 func (g *fakePulls) Head(context.Context, string, int) (string, error) {
@@ -38,6 +39,10 @@ func (g *fakePulls) WritePull(ctx context.Context, repo string, n int, w model.W
 	g.mu.Lock()
 	g.writes = append(g.writes, w.Op)
 	refuse := g.refuse
+	if g.pushAt != "" {
+		// pushed after the head was read, before the write was made
+		g.head, g.pushAt = g.pushAt, ""
+	}
 	g.mu.Unlock()
 	if refuse != nil {
 		return model.Pull{}, refuse
@@ -193,5 +198,16 @@ func TestWritePullRefusedByGitHubForAPush(t *testing.T) {
 	g.refuse = &api.GraphQLError{Errors: []api.GraphQLErrorItem{{Message: "Pull request is not mergeable"}}}
 	if _, err := s.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpMerge, ID: "PR_1", Head: a}); errors.Is(err, ErrHeadMoved) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestWritePullSaysAReviewMayCoverAPush(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	g := &fakePulls{head: a, pushAt: b}
+	s, _ := newListSyncer(t, nil, make(pub, 64), logging.Discard())
+	s.gh = g
+	v, err := s.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpReview, ID: "PR_1", Head: a, Event: "APPROVE"})
+	if err != nil || !strings.Contains(v.Warning, "New commits were pushed while the review was sent") || v.Pull.HeadOID != b {
+		t.Fatalf("%+v %v", v, err)
 	}
 }
