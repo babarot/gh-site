@@ -11,6 +11,7 @@ import { ItemRow, itemPath } from "./ItemRow";
 import { NotSeen, OneByOne, type Step } from "./OneByOne";
 import { ItemPreview } from "./Preview";
 import { pullKey } from "./PullPage";
+import { useMedia } from "./Narrow";
 import { scopeLabel, useScope } from "./scope";
 import { ago } from "./time";
 import { useStatuses } from "./useStatuses";
@@ -363,21 +364,6 @@ export function SearchList(props: {
       )}
     </div>
   );
-}
-
-// useMedia is whether the media query matches, as it changes.
-function useMedia(query: string): boolean {
-  const get = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
-  const [on, setOn] = useState(get);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const m = window.matchMedia(query);
-    const change = () => setOn(m.matches);
-    change();
-    m.addEventListener?.("change", change);
-    return () => m.removeEventListener?.("change", change);
-  }, [query]);
-  return on;
 }
 
 // BulkBar chooses all, and offers the changes that can be made to what is

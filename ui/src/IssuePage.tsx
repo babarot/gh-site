@@ -1,6 +1,7 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CommentIcon,
   CopyIcon,
   CrossReferenceIcon,
   EyeIcon,
@@ -35,6 +36,7 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import { FollowSections } from "./Following";
+import { DetailBar, SideFold, toComment, useNarrow } from "./Narrow";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -119,6 +121,7 @@ function IssueView({ is }: { is: Issue }) {
   const it = is.item;
   const qc = useQueryClient();
   const [label, cls, icon] = stateLabel(is);
+  const narrow = useNarrow();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(0);
@@ -182,6 +185,11 @@ function IssueView({ is }: { is: Issue }) {
             </Link>
           </div>
         </header>
+        {narrow && (
+          <SideFold labels={it.labels} assignees={it.assignees}>
+            <Side is={is} />
+          </SideFold>
+        )}
         {error && (
           <div className="flash flash-error mb-3 d-flex" role="alert">
             <span className="flex-auto">{error}</span>
@@ -206,8 +214,25 @@ function IssueView({ is }: { is: Issue }) {
             <Events is={is} />
             <CommentBox item={it} canClose={is.can.close} canReopen={is.can.reopen} />
           </div>
-          <Side is={is} />
+          {!narrow && <Side is={is} />}
         </div>
+        {narrow && (
+          <DetailBar>
+            <button type="button" className="btn" onClick={toComment}>
+              <CommentIcon size={16} /> Comment
+            </button>
+            {it.state === "OPEN" && is.can.close && (
+              <button type="button" className="btn" disabled={busy > 0} onClick={() => void run({ op: "close", reason: "COMPLETED" })}>
+                <IssueClosedIcon size={16} className="color-fg-done" /> Close
+              </button>
+            )}
+            {it.state !== "OPEN" && is.can.reopen && (
+              <button type="button" className="btn" disabled={busy > 0} onClick={() => void run({ op: "reopen" })}>
+                <IssueReopenedIcon size={16} className="color-fg-open" /> Reopen
+              </button>
+            )}
+          </DetailBar>
+        )}
       </article>
     </WritesContext.Provider>
   );

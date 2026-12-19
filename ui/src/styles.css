@@ -3378,3 +3378,63 @@ td.diff-empty {
     flex-wrap: wrap;
   }
 }
+
+.side-fold {
+  margin: 12px 0 0;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+}
+
+.side-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.side-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.side-fold-people {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.side-fold-chev {
+  margin-left: auto;
+  color: var(--fgColor-muted);
+}
+
+.side-fold[open] .side-fold-chev {
+  transform: rotate(180deg);
+}
+
+.side-fold > .issue-side {
+  border-top: 1px solid var(--borderColor-muted);
+  border-radius: 0 0 6px 6px;
+}
+
+.detail-bar-space {
+  height: calc(64px + env(safe-area-inset-bottom));
+}
+
+.detail-bar > .review-anchor {
+  display: flex;
+  flex: 1;
+}
+
+.detail-bar > .review-anchor > .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 40px;
+}
+
+.detail-bar .review-more {
+  display: none;
+}

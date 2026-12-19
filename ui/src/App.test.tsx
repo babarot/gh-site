@@ -953,6 +953,18 @@ describe("a pull request", () => {
     expect(localStorage.getItem("gh-site:diff-view")).toBe("split");
   });
 
+  it("folds the side and keeps Comment, Review and Merge at the bottom of a phone", async () => {
+    media.add("(max-width: 767.98px)");
+    serve(...base, route("/api/pull", pull()), threads);
+    show("/github.com/octo-org/tool/pull/7");
+    const fold = (await screen.findByText("Reviewers", { selector: "h3 span" })).closest("details")!;
+    expect(fold.open).toBe(false);
+    // the side is only in the fold
+    expect(screen.getAllByRole("heading", { name: /Reviewers/ })).toHaveLength(1);
+    const bar = document.querySelector(".detail-bar") as HTMLElement;
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Comment", "Review changes", "Merge"]);
+  });
+
   it("marks files viewed on GitHub, folds them and counts them", async () => {
     serve(
       ...base,

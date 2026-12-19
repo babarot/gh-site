@@ -3,6 +3,7 @@ import {
   CheckIcon,
   CircleIcon,
   CommentDiscussionIcon,
+  CommentIcon,
   CopyIcon,
   DotFillIcon,
   EyeIcon,
@@ -22,11 +23,12 @@ import {
   XIcon,
 } from "@primer/octicons-react";
 import { FollowSections } from "./Following";
+import { DetailBar, SideFold, toComment, useNarrow } from "./Narrow";
 import { CommitList } from "./Commits";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, useParams } from "react-router";
+import { Link, NavLink, useNavigate, useParams } from "react-router";
 import { api, APIFailure } from "./api";
 import { DiffView, PendingContext, ThreadBox } from "./Diff";
 import { useDraft } from "./drafts";
@@ -110,6 +112,8 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
   // the head whose diff is shown: kept when the pull request is pushed to,
   // until the new one is asked for
   const [diffHead, setDiffHead] = useState(p.headOid);
+  const narrow = useNarrow();
+  const navigate = useNavigate();
   const run = useCallback(
     async (c: Change) => {
       const key = pullKey(it.repo, it.number);
@@ -198,7 +202,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                 {busy > 0 && " · saving…"}
               </span>
               <span className="flex-auto" />
-              {open && tab !== "files" && <ReviewButton p={p} head={p.headOid} pending={threads?.pending} />}
+              {open && tab !== "files" && !narrow && <ReviewButton p={p} head={p.headOid} pending={threads?.pending} />}
               <button className="btn btn-sm" type="button" onClick={copy}>
                 <CopyIcon size={14} /> {copied ? "Copied" : "Copy link"}
               </button>
@@ -206,6 +210,11 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                 <LinkExternalIcon size={14} /> GitHub
               </a>
             </div>
+            {narrow && (
+              <SideFold labels={it.labels} assignees={it.assignees} reviewers={p.reviewers.map((r) => r.login)}>
+                <PullSide p={p} />
+              </SideFold>
+            )}
             <nav className="pull-tabs" aria-label="Pull request">
               <NavLink to={base} end className="pull-tab">
                 <CommentDiscussionIcon size={16} /> Conversation <span className="Counter">{it.comments}</span>
@@ -253,7 +262,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                 <MergeBox p={p} base={base} />
                 <CommentBox item={it} canClose={p.can.close && !p.merged} canReopen={p.can.reopen && !p.merged} />
               </div>
-              <PullSide p={p} />
+              {!narrow && <PullSide p={p} />}
             </div>
           )}
           {tab === "commits" && <CommitList p={p} />}
@@ -265,8 +274,36 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
               pending={threads?.pending}
               head={diffHead}
               onHead={setDiffHead}
-              review={open && <ReviewButton p={p} head={diffHead} pending={threads?.pending} />}
+              review={open && !narrow && <ReviewButton p={p} head={diffHead} pending={threads?.pending} />}
             />
+          )}
+          {narrow && (
+            <DetailBar>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  if (tab !== "conversation") navigate(base);
+                  setTimeout(toComment);
+                }}
+              >
+                <CommentIcon size={16} /> Comment
+              </button>
+              {open && <ReviewButton p={p} head={tab === "files" ? diffHead : p.headOid} pending={threads?.pending} plain />}
+              {open && (
+                <button
+                  type="button"
+                  className={`btn${["CLEAN", "HAS_HOOKS", "UNSTABLE"].includes(p.mergeState) && p.can.merge ? " btn-primary" : ""}`}
+                  disabled={it.draft}
+                  onClick={() => {
+                    if (tab !== "conversation") navigate(base);
+                    setTimeout(() => document.getElementById("merge-box")?.scrollIntoView({ block: "center" }));
+                  }}
+                >
+                  <GitMergeIcon size={16} /> Merge
+                </button>
+              )}
+            </DetailBar>
           )}
         </article>
     </PendingContext.Provider>
@@ -281,7 +318,9 @@ const events: [string, string, string][] = [
 ];
 
 // ReviewButton sends a review of the commit head: the one the page shows.
-function ReviewButton({ p, head, pending }: { p: Pull; head: string; pending?: PendingReview }) {
+// ReviewButton opens the form to finish a review; plain beside a button
+// that is the main one.
+function ReviewButton({ p, head, pending, plain }: { p: Pull; head: string; pending?: PendingReview; plain?: boolean }) {
   const it = p.item;
   const { run, busy } = useWrites();
   const [open, setOpen] = useState(false);
@@ -306,7 +345,7 @@ function ReviewButton({ p, head, pending }: { p: Pull; head: string; pending?: P
     <span className="review-anchor">
       <button
         type="button"
-        className="btn btn-sm btn-primary"
+        className={`btn btn-sm${plain ? "" : " btn-primary"}`}
         aria-expanded={open}
         onClick={() => {
           if (!open) setSeen(head);
@@ -583,7 +622,7 @@ function MergeBox({ p, base }: { p: Pull; base: string }) {
   else rows.push([<DotFillIcon key="i" className="color-fg-muted" />, "Checking whether it can be merged…"]);
   if (p.mergeState === "BEHIND") rows.push([<RepoPushIcon key="i" className="color-fg-attention" />, "This branch is out of date with the base branch"]);
   return (
-    <div className="merge-box" aria-label="Merge status">
+    <div className="merge-box" id="merge-box" aria-label="Merge status">
       {rows.map(([icon, text], i) => (
         <div key={i} className="merge-row">
           {icon} <span>{text}</span>
