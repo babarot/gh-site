@@ -24,10 +24,10 @@ export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: 
     <div className={`preview ${className ?? ""}`} ref={ref} aria-label={`Preview of ${item.repo}#${item.number}`}>
       <div className="preview-head">
         <div className="f6 color-fg-muted">
-          {item.repo}#{item.number} · {item.author} · updated {ago(item.updatedAt)}
+          <StateIcon item={item} /> {item.repo} · {item.author} · updated {ago(item.updatedAt)}
         </div>
         <h3 className="preview-title">
-          <StateIcon item={item} /> <ItemLink item={item}>{item.title}</ItemLink>
+          <ItemLink item={item}>{item.title}</ItemLink> <span className="color-fg-muted">#{item.number}</span>
         </h3>
       </div>
       {item.pr ? <PullPreview item={item} onShown={onShown} /> : <IssuePreview item={item} />}
@@ -59,9 +59,7 @@ function PullPreview({ item, onShown }: { item: Item; onShown?: (id: string, hea
   return (
     <>
       <PullState p={p} />
-      <section className="preview-sec">
-        <Markdown html={p.bodyHTML} />
-      </section>
+      <Description html={p.bodyHTML} />
       <DiffView p={p} head={head} onHead={show} readOnly />
     </>
   );
@@ -144,10 +142,17 @@ function IssuePreview({ item }: { item: Item }) {
   const issue = useQuery({ queryKey: issueKey(item.repo, item.number), queryFn: () => api.issue(item.repo, item.number), staleTime: 60_000 });
   if (issue.isError) return <Failed what="the issue" err={issue.error} />;
   if (!issue.data) return <p className="color-fg-muted">Loading…</p>;
+  return <Description html={issue.data.bodyHTML} />;
+}
+
+// Description is the item's body, folded away when the diff is what to
+// look at.
+function Description({ html }: { html: string }) {
   return (
-    <section className="preview-sec">
-      <Markdown html={issue.data.bodyHTML} />
-    </section>
+    <details className="preview-sec" open>
+      <summary>Description</summary>
+      <div className="preview-body">{html ? <Markdown html={html} /> : <p className="color-fg-muted mb-0">No description provided.</p>}</div>
+    </details>
   );
 }
 

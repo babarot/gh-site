@@ -2456,15 +2456,16 @@ td.diff-empty {
 }
 
 .preview-head {
-  padding-bottom: 8px;
+  padding-bottom: 12px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: 1px solid var(--borderColor-default);
 }
 
 .preview-title {
   margin: 4px 0 0;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.3;
 }
 
 .preview-title a {
@@ -2474,12 +2475,13 @@ td.diff-empty {
 .preview-state {
   margin-bottom: 12px;
   font-size: 13px;
+  color: var(--fgColor-muted);
 }
 
 .preview-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 6px 14px;
 }
 
 .preview-failed {
@@ -2489,10 +2491,24 @@ td.diff-empty {
 }
 
 .preview-sec {
-  padding: 12px 16px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   border: 1px solid var(--borderColor-default);
   border-radius: 6px;
+}
+
+.preview-sec > summary {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--fgColor-muted);
+  cursor: pointer;
+}
+
+.preview-sec[open] > summary {
+  border-bottom: 1px solid var(--borderColor-default);
+}
+
+.preview-body {
+  padding: 12px 16px;
 }
 
 .bulk-only {
@@ -2505,25 +2521,74 @@ td.diff-empty {
   position: sticky;
   top: 49px;
   z-index: 5;
-  padding: 8px 0;
   background: var(--bgColor-default);
   border-bottom: 1px solid var(--borderColor-default);
 }
 
 .step-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--fgColor-muted);
+}
+
+.step-touch .step-bar {
+  padding: 10px 12px;
 }
 
 .step-count {
-  margin-right: auto;
+  white-space: nowrap;
+}
+
+.step-count b {
+  color: var(--fgColor-default);
+}
+
+.step-prog {
+  flex: 1;
+  height: 6px;
+  min-width: 40px;
+  overflow: hidden;
+  background: var(--bgColor-neutral-muted);
+  border-radius: 3px;
+}
+
+.step-prog i {
+  display: block;
+  height: 100%;
+  background: var(--bgColor-success-emphasis);
+}
+
+.step-exit {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-right: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.step-nav,
+.step-acts {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.step-nav .btn {
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.step-nav .step-prev {
+  padding: 3px 8px;
 }
 
 .step-on {
-  color: var(--fgColor-onEmphasis);
-  background: var(--bgColor-success-emphasis);
+  color: var(--fgColor-accent);
+  border-color: var(--borderColor-accent-emphasis);
 }
 
 .step-rest {
@@ -2531,136 +2596,196 @@ td.diff-empty {
 }
 
 .step-menu {
-  position: absolute;
-  z-index: 20;
   display: flex;
   flex-direction: column;
-  min-width: 220px;
-  padding: 4px;
-  background: var(--bgColor-default);
-  border: 1px solid var(--borderColor-default);
-  border-radius: 8px;
-  box-shadow: var(--shadow-floating-small, 0 4px 12px rgba(140, 149, 159, 0.2));
-}
-
-.step-touch .step-menu {
-  bottom: 100%;
-  margin-bottom: 4px;
 }
 
 .step-menu button {
-  padding: 8px 10px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 4px;
+  font-size: 14px;
+  color: var(--fgColor-default);
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-bottom: 1px solid var(--borderColor-muted);
+}
+
+.step-menu button:last-child {
+  border-bottom: 0;
 }
 
 .step-menu button:hover {
   background: var(--bgColor-muted);
 }
 
+.step-menu button > svg {
+  flex: none;
+  color: var(--fgColor-muted);
+}
+
+.step-menu small {
+  display: block;
+  font-size: 12px;
+  color: var(--fgColor-muted);
+}
+
+@media (min-width: 768px) {
+  .step-rest .popover-box {
+    width: 340px;
+  }
+}
+
+/* its sheet comes over the bar at the bottom */
+.step-touch .step-top {
+  z-index: 31;
+}
+
 .step-preview {
   padding: 16px 0;
 }
 
-/* with a finger the bar is fixed at the bottom, past the home indicator */
-.step-touch .step-bar {
+/* with a finger the item fills the width, and its buttons are in a bar
+   fixed at the bottom, past the home indicator */
+.step-touch {
+  margin: 0 -16px;
+  padding-bottom: 96px;
+}
+
+.step-touch .step-preview {
+  padding: 12px;
+}
+
+.step-touch .step-preview .diff-file {
+  margin-right: -12px;
+  margin-left: -12px;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+.step-foot {
   position: fixed;
   right: 0;
   bottom: 0;
   left: 0;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   background: var(--bgColor-default);
   border-top: 1px solid var(--borderColor-default);
 }
 
-.step-touch .step-bar .btn {
+.step-foot-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.step-foot-row > .btn {
+  flex: 1;
+  justify-content: center;
   min-height: 40px;
 }
 
-.step-touch {
-  padding-bottom: 96px;
+.step-foot-row > .step-prev,
+.step-foot-row > .step-more {
+  flex: 0 0 52px;
+}
+
+/* a select under a button's face: the browser's own list opens on it */
+.step-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .step-sum-head {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   align-items: flex-start;
+  padding: 0 0 12px;
+}
+
+.step-touch .step-sum-head {
+  padding: 0 12px 12px;
 }
 
 .step-sum-head > div {
   flex: auto;
+  min-width: 0;
 }
 
 .step-sum-head h3 {
   margin: 0;
+  font-size: 18px;
 }
 
 .step-sum-list {
   margin: 12px 0;
 }
 
+.step-touch .step-sum-list {
+  margin: 12px;
+}
+
 .step-sum-row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
 }
 
-.step-sum:not(.step-touch) .step-bar {
-  justify-content: flex-end;
+.step-sum-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.step-sum:not(.step-touch) .step-top > .step-cont {
+  margin: 0 0 12px;
 }
 
 .step-cont {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   width: 100%;
-  padding: 8px 12px;
-  margin-top: 8px;
+  padding: 8px 10px;
   font-size: 13px;
-  color: var(--fgColor-accent);
+  color: var(--fgColor-default);
   text-align: left;
-  background: var(--bgColor-accent-muted);
-  border: 1px solid var(--borderColor-accent-muted);
+  background: var(--bgColor-attention-muted);
+  border: 1px solid var(--borderColor-attention-muted);
   border-radius: 6px;
+}
+
+.step-cont > span {
+  color: var(--fgColor-muted);
+}
+
+.step-cont > b {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fgColor-accent);
+  white-space: nowrap;
 }
 
 .bulk-dialog-body > .step-cont {
   margin: 0 0 12px;
-}
-
-.step-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 0;
-}
-
-.step-touch .step-bar {
-  flex-wrap: nowrap;
-}
-
-.step-touch .step-bar > .btn,
-.step-touch .step-bar > .step-rest {
-  flex: 1;
-}
-
-.step-touch .step-bar > .step-rest > .btn {
-  width: 100%;
-  min-height: 40px;
-}
-
-.step-touch .step-bar > .btn-primary,
-.step-touch .step-bar > .step-on {
-  flex: 2;
-}
-
-/* the header takes two rows on a narrow screen: the top of one by one
-   scrolls away instead of sliding under it */
-@media (max-width: 767px) {
-  .step-top {
-    position: static;
-  }
 }

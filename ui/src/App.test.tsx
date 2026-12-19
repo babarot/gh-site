@@ -1359,7 +1359,7 @@ describe("choosing with each one's diff", () => {
     show("/views/review-requested");
     fireEvent.click(await screen.findByRole("button", { name: /One by one/ }));
     expect(await screen.findByText("Why change 1.")).toBeTruthy();
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(document.querySelector(".step-count")?.textContent).toBe("1 / 2");
     fireEvent.click(screen.getByRole("button", { name: /Select/ }));
     expect(await screen.findByText("Why change 2.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
@@ -1384,7 +1384,7 @@ describe("choosing with each one's diff", () => {
     fireEvent.click(await screen.findByRole("button", { name: /One by one/ }));
     expect(await screen.findByText("Why change 1.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Select/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Done · 1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Approve and merge" }));
     await waitFor(() => expect(sent.some((r) => r.path === "/api/bulk/plan")).toBe(true));
     const body = sent.find((r) => r.path === "/api/bulk/plan")!.body as { items: { number: number; head: string }[] };
@@ -1397,7 +1397,7 @@ describe("choosing with each one's diff", () => {
     show("/views/review-requested?step=1");
     expect(await screen.findByText("Why change 1.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "The rest" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Select the mergeable ones" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Select the mergeable ones/ }));
     // the first is pending, the second passes
     expect(await screen.findByText("1 of 2 selected")).toBeTruthy();
     expect(screen.getByText("Change 2")).toBeTruthy();
