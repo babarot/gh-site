@@ -1,0 +1,12 @@
+# Leaves out of the release notes a pull request that changes nothing built
+# into the binary: the Go code, the web UI, or the dependencies of either
+changelog/skip:
+  - all:
+    - changed-files:
+      - all-globs-to-all-files:
+        - '!main.go'
+        - '!internal/**'
+        - '!ui/**'
+        - '!CHANGELOG.md'
+        - '!go.mod'
+        - '!go.sum'
