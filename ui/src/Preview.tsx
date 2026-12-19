@@ -1,6 +1,6 @@
 import { CheckIcon, DotFillIcon, LinkExternalIcon, XIcon } from "@primer/octicons-react";
 import { useQuery } from "@tanstack/react-query";
-import { forwardRef } from "react";
+import { forwardRef, useLayoutEffect, useState } from "react";
 import { api } from "./api";
 import { DiffView } from "./Diff";
 import type { Item, Pull } from "./gen/server";
@@ -14,7 +14,12 @@ import { ago } from "./time";
 // before choosing it: for a pull request, how it stands, its description
 // and its whole diff; for an issue, its description. Nothing is changed
 // here; the item's own page does that.
-export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: string }>(function ItemPreview({ item, className }, ref) {
+// onShown is told the head of the pull request whose diff is shown: what
+// is chosen while looking at it is pinned to that commit.
+export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: string; onShown?: (id: string, head: string) => void }>(function ItemPreview(
+  { item, className, onShown },
+  ref,
+) {
   return (
     <div className={`preview ${className ?? ""}`} ref={ref} aria-label={`Preview of ${item.repo}#${item.number}`}>
       <div className="preview-head">
@@ -25,23 +30,38 @@ export const ItemPreview = forwardRef<HTMLDivElement, { item: Item; className?: 
           <StateIcon item={item} /> <ItemLink item={item}>{item.title}</ItemLink>
         </h3>
       </div>
-      {item.pr ? <PullPreview item={item} /> : <IssuePreview item={item} />}
+      {item.pr ? <PullPreview item={item} onShown={onShown} /> : <IssuePreview item={item} />}
     </div>
   );
 });
 
-function PullPreview({ item }: { item: Item }) {
+// PullPreview keeps the diff it showed first: when new commits come, it
+// says so, and shows them only when asked.
+function PullPreview({ item, onShown }: { item: Item; onShown?: (id: string, head: string) => void }) {
   const pull = useQuery({ queryKey: pullKey(item.repo, item.number), queryFn: () => api.pull(item.repo, item.number), staleTime: 60_000 });
-  if (pull.isError) return <Failed what="the pull request" err={pull.error} />;
+  const [head, setHead] = useState<string | null>(null);
   const p = pull.data;
-  if (!p) return <p className="color-fg-muted">Loading…</p>;
+  // the head is taken before the page is painted, and told at once: a
+  // click cannot come between them
+  useLayoutEffect(() => {
+    if (p && head === null) {
+      setHead(p.headOid);
+      onShown?.(item.id, p.headOid);
+    }
+  }, [p, head, item.id, onShown]);
+  const show = (h: string) => {
+    setHead(h);
+    onShown?.(item.id, h);
+  };
+  if (pull.isError) return <Failed what="the pull request" err={pull.error} />;
+  if (!p || head === null) return <p className="color-fg-muted">Loading…</p>;
   return (
     <>
       <PullState p={p} />
       <section className="preview-sec">
         <Markdown html={p.bodyHTML} />
       </section>
-      <DiffView p={p} head={p.headOid} onHead={() => {}} readOnly />
+      <DiffView p={p} head={head} onHead={show} readOnly />
     </>
   );
 }

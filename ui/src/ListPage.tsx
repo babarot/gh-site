@@ -113,11 +113,14 @@ export function SearchList(props: {
   const [chosen, setChosen] = useState<Map<string, Chosen>>(new Map());
   const [dialog, setDialog] = useState<{ op: string; job?: string } | null>(null);
   const [lastJob, setLastJob] = useState<string | null>(null);
-  // a pull request's head is pinned when it is chosen: from its status in
-  // the list, else from the pull request the preview read
+  // a pull request's head is pinned when it is chosen: the commit whose
+  // diff its preview shows, else its status in the list, else the pull
+  // request as read
+  const shown = useRef(new Map<string, string>());
+  const onShown = useCallback((id: string, head: string) => void shown.current.set(id, head), []);
   const chosenOf = (row: Row): Chosen => {
     const it = row.item;
-    const head = statuses[it.id]?.headOid || queries.getQueryData<Pull>(pullKey(it.repo, it.number))?.headOid || "";
+    const head = shown.current.get(it.id) || statuses[it.id]?.headOid || queries.getQueryData<Pull>(pullKey(it.repo, it.number))?.headOid || "";
     return { repo: it.repo, number: it.number, id: it.id, pr: it.pr, state: it.state, head };
   };
   const chooseMany = (rows: Row[], on: boolean) =>
@@ -144,7 +147,8 @@ export function SearchList(props: {
     const ok = prs.filter((r) => read[r.item.id]?.mergeable === "MERGEABLE" && ["SUCCESS", ""].includes(read[r.item.id]?.checks ?? "x"));
     setChosen((m) => {
       const next = new Map(m);
-      for (const r of ok) next.set(r.item.id, { ...chosenOf(r), head: read[r.item.id].headOid });
+      // chosen without looking, as their statuses were read
+    for (const r of ok) next.set(r.item.id, { ...chosenOf(r), head: read[r.item.id].headOid });
       return next;
     });
   };
@@ -182,10 +186,11 @@ export function SearchList(props: {
     const id = all[step].item.id;
     setSeen((s) => (s.has(id) ? s : new Set(s).add(id)));
   }, [step, all]);
-  // one by one reads the next page before it gets to the end of this one
+  // one by one reads the next page before it gets to the end of this one;
+  // after a failure, only when asked again
   useEffect(() => {
-    if (typeof step === "number" && data?.more && step >= all.length - 5) loadPage((all.at(-1)?.page ?? 1) + 1);
-  }, [step, data?.more, all, loadPage]);
+    if (typeof step === "number" && data?.more && !pageError && step >= all.length - 5) loadPage((all.at(-1)?.page ?? 1) + 1);
+  }, [step, data?.more, all, loadPage, pageError]);
 
   // the keys of the list beside its preview
   useEffect(() => {
@@ -240,6 +245,14 @@ export function SearchList(props: {
     return (
       <div className="list">
         {dialogs}
+        {pageError && (
+          <div className="flash flash-error mb-2 d-flex" role="alert">
+            <span className="flex-auto">Could not read more: {pageError}</span>
+            <button className="btn btn-sm" type="button" onClick={() => (setPageError(null), loadPage((all.at(-1)?.page ?? 1) + 1))}>
+              Try again
+            </button>
+          </div>
+        )}
         <OneByOne
           rows={all}
           total={data.total}
@@ -254,6 +267,7 @@ export function SearchList(props: {
           onMergeable={chooseMergeable}
           onOp={(op) => setDialog({ op })}
           onExit={() => toStep(null)}
+          onShown={onShown}
         />
       </div>
     );
@@ -314,7 +328,7 @@ export function SearchList(props: {
         <div className="split">
           <div className="split-list">{listing}</div>
           {focused && (
-            <ItemPreview key={focused.item.id} item={focused.item} ref={previewRef} className="split-preview" />
+            <ItemPreview key={focused.item.id} item={focused.item} ref={previewRef} className="split-preview" onShown={onShown} />
           )}
         </div>
       ) : (

@@ -1371,6 +1371,26 @@ describe("choosing with each one's diff", () => {
     expect(await screen.findByText("Nothing selected")).toBeTruthy();
   });
 
+  it("pins what is chosen to the commit whose diff was shown, not a newer one in the list", async () => {
+    media.add("(pointer: coarse)");
+    const B = "b".repeat(40);
+    const newer = route("/api/statuses", { statuses: { PR_1: { checks: "SUCCESS", review: "REVIEW_REQUIRED", mergeable: "MERGEABLE", headOid: B } } });
+    const plan: Handler = (u, init) =>
+      u.pathname === "/api/bulk/plan" ? [200, { items: JSON.parse(String(init?.body)).items.map((it: object) => ({ ...it, steps: [], state: "skipped", result: "-" })) }] : undefined;
+    serve(...base, search, newer, pulls, diff, plan);
+    show("/views/review-requested");
+    // the list reads the statuses of its rows: the head is B there
+    await waitFor(() => expect(calls.some((u) => u.pathname === "/api/statuses")).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: /One by one/ }));
+    expect(await screen.findByText("Why change 1.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Select/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and merge" }));
+    await waitFor(() => expect(sent.some((r) => r.path === "/api/bulk/plan")).toBe(true));
+    const body = sent.find((r) => r.path === "/api/bulk/plan")!.body as { items: { number: number; head: string }[] };
+    expect(body.items).toEqual([expect.objectContaining({ number: 1, head: A })]);
+  });
+
   it("chooses the mergeable ones of the rest, from their checks", async () => {
     media.add("(pointer: coarse)");
     serve(...base, search, statuses, pulls, diff);

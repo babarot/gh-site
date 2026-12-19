@@ -31,6 +31,7 @@ export function OneByOne(props: {
   onMergeable: (rows: Row[]) => Promise<void>;
   onOp: (op: string) => void;
   onExit: () => void;
+  onShown: (id: string, head: string) => void;
 }) {
   const { rows, step, chosen, seen, touch, onStep, onChoose } = props;
   const n = rows.length;
@@ -156,7 +157,7 @@ export function OneByOne(props: {
       ) : (
         <div className="step-top">{bar}</div>
       )}
-      <ItemPreview key={row.item.id} item={row.item} className="step-preview" />
+      <ItemPreview key={row.item.id} item={row.item} className="step-preview" onShown={props.onShown} />
       {touch && bar}
     </div>
   );
