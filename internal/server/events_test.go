@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -13,11 +14,31 @@ import (
 
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
+	"github.com/babarot/gh-site/internal/syncer"
 )
 
 type fakeBackend struct {
 	prio chan sched.Priority
 	err  error
+	// lists keeps the queries List was asked for
+	lists *[]string
+}
+
+func (b fakeBackend) List(ctx context.Context, q string, limit, page int) (syncer.List, error) {
+	if b.lists != nil {
+		*b.lists = append(*b.lists, fmt.Sprintf("%s|%d|%d|%v", q, limit, page, sched.PriorityOf(ctx)))
+	}
+	it := model.Item{ID: "PR_1", Repo: "octo-org/tool", Number: 7, PR: true, State: model.StateOpen, Title: "Add a timeout",
+		Labels: []model.Label{{Name: "bug", Color: "d73a4a"}}, UpdatedAt: time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC)}
+	return syncer.List{Rows: []syncer.Row{{Item: it, Page: 1}}, Total: 1, FetchedAt: time.Date(2030, 1, 3, 0, 0, 0, 0, time.UTC)}, b.err
+}
+
+func (b fakeBackend) Statuses(_ context.Context, ids []string) (map[string]model.PRStatus, error) {
+	out := map[string]model.PRStatus{}
+	for _, id := range ids {
+		out[id] = model.PRStatus{ID: id, Checks: "FAILURE"}
+	}
+	return out, b.err
 }
 
 func (b fakeBackend) Viewer(ctx context.Context) (model.Viewer, error) {
@@ -128,8 +149,12 @@ func TestEvents(t *testing.T) {
 	if _, idle := s.Idle(); idle {
 		t.Error("idle is true with a page open")
 	}
-	s.Publish("viewer")
+	s.Publish("viewer", "")
 	if e := next(); e.Type != "viewer" {
+		t.Errorf("event %+v", e)
+	}
+	s.Publish("list", "is:open user:octocat")
+	if e := next(); e.Type != "list" || e.List != "is:open user:octocat" {
 		t.Errorf("event %+v", e)
 	}
 	// limits sent at once come as one event, the last
@@ -139,7 +164,7 @@ func TestEvents(t *testing.T) {
 	if e := next(); e.Type != "ratelimit" || e.RateLimit == nil || e.RateLimit.GraphQL.Remaining != 1 {
 		t.Errorf("event %+v", e)
 	}
-	s.Publish("viewer")
+	s.Publish("viewer", "")
 	if e := next(); e.Type != "viewer" {
 		t.Errorf("after the limits, event %+v", e)
 	}

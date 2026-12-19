@@ -1,0 +1,193 @@
+// Package config reads the user's config file. gh-site never writes it: it
+// is often kept in dotfiles, and may be read-only.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+// DefaultLimit is how many items a view holds when its limit is not set.
+const DefaultLimit = 100
+
+// MaxLimit is the most items a view may hold: GitHub's search returns no
+// more than 1000 for one query.
+const MaxLimit = 1000
+
+// Sections a view is listed under.
+const (
+	SectionPulls  = "pulls"
+	SectionIssues = "issues"
+	SectionSaved  = "saved"
+)
+
+// Config is what the config file says, with the defaults for what it does
+// not.
+type Config struct {
+	// Port is the port the server listens on, when --port is not given.
+	Port int
+	// Views are the lists in the sidebar, in order: the built-in ones
+	// unless the file turns them off, then the file's own.
+	Views []View
+	// Path is the file read, or would have been when it does not exist.
+	Path string
+}
+
+// View is a list defined by a GitHub search query.
+type View struct {
+	// ID names the view in URLs: made from its section and name.
+	ID      string
+	Section string
+	Name    string
+	Query   string
+	// Limit is the most items the list holds.
+	Limit int
+}
+
+// DefaultPort is the port when neither the file nor --port sets one.
+const DefaultPort = 7744
+
+// Defaults are the built-in views.
+func Defaults() []View {
+	v := func(id, section, name, q string) View {
+		return View{ID: id, Section: section, Name: name, Query: q, Limit: DefaultLimit}
+	}
+	return []View{
+		v("review-requested", SectionPulls, "Review requests", "is:open is:pr review-requested:@me"),
+		v("pulls-created", SectionPulls, "Created", "is:open is:pr author:@me"),
+		v("pulls-involved", SectionPulls, "Involved", "is:open is:pr involves:@me"),
+		v("issues-assigned", SectionIssues, "Assigned", "is:open is:issue assignee:@me"),
+		v("issues-created", SectionIssues, "Created", "is:open is:issue author:@me"),
+		v("issues-involved", SectionIssues, "Involved", "is:open is:issue involves:@me"),
+	}
+}
+
+// Path is where the config file is: $GH_SITE_CONFIG, else
+// $XDG_CONFIG_HOME/gh-site/config.toml, else ~/.config/gh-site/config.toml
+// (on macOS too, as gh does).
+func Path() string {
+	if p := os.Getenv("GH_SITE_CONFIG"); p != "" {
+		return p
+	}
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			home = "."
+		}
+		dir = filepath.Join(home, ".config")
+	}
+	return filepath.Join(dir, "gh-site", "config.toml")
+}
+
+// file is the config file as written.
+type file struct {
+	Port         int        `toml:"port"`
+	DefaultViews *bool      `toml:"default_views"`
+	Views        []fileView `toml:"views"`
+}
+
+type fileView struct {
+	Name  string `toml:"name"`
+	Query string `toml:"query"`
+	Limit int    `toml:"limit"`
+}
+
+// Load reads the config file at path. A missing file is no error: it gives
+// the defaults. A mistake in the file is, with where it is.
+func Load(path string) (Config, error) {
+	c := Config{Port: DefaultPort, Views: Defaults(), Path: path}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	var f file
+	dec := toml.NewDecoder(bytes.NewReader(b)).DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return c, describe(path, err)
+	}
+	if f.Port != 0 {
+		if f.Port < 1 || f.Port > 65535 {
+			return c, fmt.Errorf("%s: port %d is not a port", path, f.Port)
+		}
+		c.Port = f.Port
+	}
+	if f.DefaultViews != nil && !*f.DefaultViews {
+		c.Views = nil
+	}
+	taken := map[string]bool{}
+	for _, v := range c.Views {
+		taken[v.ID] = true
+	}
+	for i, fv := range f.Views {
+		where := fmt.Sprintf("%s: views[%d]", path, i)
+		name, query := strings.TrimSpace(fv.Name), strings.TrimSpace(fv.Query)
+		switch {
+		case name == "":
+			return c, fmt.Errorf("%s: no name", where)
+		case query == "":
+			return c, fmt.Errorf("%s (%s): no query", where, name)
+		case fv.Limit < 0 || fv.Limit > MaxLimit:
+			return c, fmt.Errorf("%s (%s): limit %d is not between 1 and %d", where, name, fv.Limit, MaxLimit)
+		}
+		limit := fv.Limit
+		if limit == 0 {
+			limit = DefaultLimit
+		}
+		id := slug(name)
+		if id == "" {
+			id = "view"
+		}
+		for base, n := id, 2; taken[id]; n++ {
+			id = fmt.Sprintf("%s-%d", base, n)
+		}
+		taken[id] = true
+		c.Views = append(c.Views, View{ID: id, Section: SectionSaved, Name: name, Query: query, Limit: limit})
+	}
+	return c, nil
+}
+
+// describe says where in the file a mistake is.
+func describe(path string, err error) error {
+	if se, ok := errors.AsType[*toml.StrictMissingError](err); ok && len(se.Errors) > 0 {
+		var keys []string
+		for _, e := range se.Errors {
+			keys = append(keys, strings.Join(e.Key(), "."))
+		}
+		row, col := se.Errors[0].Position()
+		return fmt.Errorf("%s:%d:%d: unknown key %s", path, row, col, strings.Join(keys, ", "))
+	}
+	if de, ok := errors.AsType[*toml.DecodeError](err); ok {
+		row, col := de.Position()
+		return fmt.Errorf("%s:%d:%d: %s", path, row, col, de.Error())
+	}
+	return fmt.Errorf("%s: %w", path, err)
+}
+
+// slug makes name fit in a URL: lower case letters and digits of ASCII,
+// with one - for each run of anything else.
+func slug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		dash = true
+	}
+	return b.String()
+}

@@ -9,31 +9,43 @@ import (
 	"sync"
 	"time"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
+	"github.com/babarot/gh-site/internal/store"
 )
 
 // GitHub is what the Syncer reads GitHub with.
 type GitHub interface {
 	Viewer(ctx context.Context) (model.Viewer, error)
 	RateLimit(ctx context.Context) error
+	Search(ctx context.Context, q, after string) (github.Page, error)
+	PRStatuses(ctx context.Context, ids []string) ([]model.PRStatus, error)
 }
 
 // Store is where the Syncer keeps what it read.
 type Store interface {
 	Viewer() (model.Viewer, time.Time, bool, error)
 	PutViewer(v model.Viewer, at time.Time) error
+	ListPages(list string) ([]store.ListPage, error)
+	ListMembers(list string) ([]store.Member, error)
+	PutListPage(list string, p store.ListPage, start int, items []model.Item) ([]string, error)
+	Statuses(ids []string) (map[string]store.Status, error)
+	PutStatuses(sts []model.PRStatus, at time.Time) error
 }
 
-// Publisher tells the open pages that something changed, by its kind.
+// Publisher tells the open pages that something changed: its kind, and
+// which one of the kind, when there are many.
 type Publisher interface {
-	Publish(kind string)
+	Publish(kind, key string)
 }
 
 // Kinds of change the pages are told of.
 const (
 	ChangedViewer = "viewer"
+	// ChangedList comes with the list's query as its key.
+	ChangedList = "list"
 )
 
 // ViewerTTL is how long the viewer read is used before it is read again in
@@ -129,7 +141,7 @@ func (s *Syncer) Viewer(ctx context.Context) (model.Viewer, error) {
 	if err != nil {
 		return model.Viewer{}, err
 	}
-	if got == (model.Viewer{}) {
+	if got.IsZero() {
 		// Another request read it; take what it kept
 		got, _, _, err = s.store.Viewer()
 	}
@@ -146,8 +158,8 @@ func (s *Syncer) readViewer(ctx context.Context, was model.Viewer) (model.Viewer
 	if err := s.store.PutViewer(v, s.now()); err != nil {
 		return model.Viewer{}, err
 	}
-	if was != (model.Viewer{}) && v != was {
-		s.pub.Publish(ChangedViewer)
+	if !was.IsZero() && !v.Equal(was) {
+		s.pub.Publish(ChangedViewer, "")
 	}
 	return v, nil
 }

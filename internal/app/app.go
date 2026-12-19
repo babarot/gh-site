@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/babarot/gh-site/internal/config"
 	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/sched"
@@ -28,7 +29,7 @@ import (
 
 // DefaultPort is the port gh-site listens on unless --port says otherwise.
 // It is fixed, so a bookmark and the URL rex open forwards stay the same.
-const DefaultPort = 7744
+const DefaultPort = config.DefaultPort
 
 // exitCode ends gh site with the code, after the command has said why.
 type exitCode int
@@ -65,6 +66,19 @@ type options struct {
 	noOpen     bool
 	foreground bool
 	resetToken bool
+
+	// cfg is the config file read before the command runs, and cfgErr why
+	// it could not be. stop and status go on without it.
+	cfg    config.Config
+	cfgErr error
+}
+
+// loadConfig reads the config file; its port is used unless --port is given.
+func (o *options) loadConfig(cmd *cobra.Command) {
+	o.cfg, o.cfgErr = config.Load(config.Path())
+	if o.cfgErr == nil && !cmd.Flags().Changed("port") {
+		o.port = o.cfg.Port
+	}
 }
 
 func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
@@ -81,10 +95,14 @@ opens its page in the browser. Run it again to open the page again.`,
 			}
 			return nil
 		},
-		Version:       version.String(),
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Version:          version.String(),
+		SilenceUsage:     true,
+		SilenceErrors:    true,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) { o.loadConfig(cmd) },
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if o.cfgErr != nil {
+				return failed(stderr, o.cfgErr)
+			}
 			if o.resetToken {
 				if err := resetToken(cmd.Context(), o.port, stdout); err != nil {
 					return failed(stderr, err)
@@ -153,7 +171,10 @@ func serveCommand(o *options, stderr io.Writer) *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := serve(cmd.Context(), o.port, nil, nil, idleStop); err != nil {
+			if o.cfgErr != nil {
+				return failed(stderr, o.cfgErr)
+			}
+			if err := serve(cmd.Context(), o.port, o.cfg, nil, nil, idleStop); err != nil {
 				return failed(stderr, err)
 			}
 			return nil
@@ -177,7 +198,7 @@ func foreground(ctx context.Context, o options, stdout, stderr io.Writer) error 
 			fmt.Fprintf(stderr, "gh-site: open %s: %v\n", baseURL(o.port), err)
 		}
 	}
-	if err := serve(ctx, o.port, stderr, ready, 0); err != nil {
+	if err := serve(ctx, o.port, o.cfg, stderr, ready, 0); err != nil {
 		return failed(stderr, err)
 	}
 	return nil
@@ -186,7 +207,7 @@ func foreground(ctx context.Context, o options, stdout, stderr io.Writer) error 
 // serve runs the server until ctx is done. The log goes to the file, and to
 // also when it is not nil. ready is called with the token once it listens.
 // With idle, the server stops itself after that long with no page open.
-func serve(ctx context.Context, port int, also io.Writer, ready func(token string), idle time.Duration) error {
+func serve(ctx context.Context, port int, cfg config.Config, also io.Writer, ready func(token string), idle time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	level := slog.LevelInfo
@@ -252,6 +273,9 @@ func serve(ctx context.Context, port int, also io.Writer, ready func(token strin
 		Log:       log,
 	}
 	s.Backend = syncer.New(ctx, gh, cache, s, sc, log)
+	for _, v := range cfg.Views {
+		s.Views = append(s.Views, server.View{ID: v.ID, Section: v.Section, Name: v.Name, Query: v.Query, Limit: v.Limit})
+	}
 	sc.OnChange(s.PublishRateLimit)
 	if idle > 0 {
 		go stopWhenIdle(ctx, s, idle, time.Minute, cancel, log)

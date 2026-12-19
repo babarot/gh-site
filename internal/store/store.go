@@ -7,6 +7,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -21,7 +22,7 @@ import (
 
 // schemaVersion is the version of schema. A file of another version is
 // removed and made anew.
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schema = `
 CREATE TABLE IF NOT EXISTS etags (
@@ -35,7 +36,47 @@ CREATE TABLE IF NOT EXISTS viewer (
   login      TEXT NOT NULL,
   name       TEXT NOT NULL,
   avatar_url TEXT NOT NULL,
+  orgs       TEXT NOT NULL,
   fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS items (
+  id         TEXT PRIMARY KEY,
+  repo       TEXT NOT NULL,
+  number     INTEGER NOT NULL,
+  pr         INTEGER NOT NULL,
+  state      TEXT NOT NULL,
+  draft      INTEGER NOT NULL,
+  title      TEXT NOT NULL,
+  author     TEXT NOT NULL,
+  labels     TEXT NOT NULL,
+  assignees  TEXT NOT NULL,
+  comments   INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pr_status (
+  id         TEXT PRIMARY KEY,
+  checks     TEXT NOT NULL,
+  review     TEXT NOT NULL,
+  mergeable  TEXT NOT NULL,
+  head_oid   TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS list_pages (
+  list       TEXT NOT NULL,
+  page       INTEGER NOT NULL,
+  after      TEXT NOT NULL,
+  next       TEXT NOT NULL,
+  total      INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (list, page)
+);
+CREATE TABLE IF NOT EXISTS list_members (
+  list TEXT NOT NULL,
+  pos  INTEGER NOT NULL,
+  id   TEXT NOT NULL,
+  PRIMARY KEY (list, pos)
 );
 `
 
@@ -121,11 +162,15 @@ func (s *Store) PutETag(url, etag string, body []byte) error {
 // Viewer is the viewer last read and when; ok is false when there is none.
 func (s *Store) Viewer() (v model.Viewer, at time.Time, ok bool, err error) {
 	var ts int64
-	err = s.db.QueryRow(`SELECT login, name, avatar_url, fetched_at FROM viewer WHERE id = 1`).Scan(&v.Login, &v.Name, &v.AvatarURL, &ts)
+	var orgs string
+	err = s.db.QueryRow(`SELECT login, name, avatar_url, orgs, fetched_at FROM viewer WHERE id = 1`).Scan(&v.Login, &v.Name, &v.AvatarURL, &orgs, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Viewer{}, time.Time{}, false, nil
 	}
 	if err != nil {
+		return model.Viewer{}, time.Time{}, false, err
+	}
+	if err := json.Unmarshal([]byte(orgs), &v.Orgs); err != nil {
 		return model.Viewer{}, time.Time{}, false, err
 	}
 	return v, time.Unix(ts, 0), true, nil
@@ -133,8 +178,9 @@ func (s *Store) Viewer() (v model.Viewer, at time.Time, ok bool, err error) {
 
 // PutViewer keeps the viewer read at at.
 func (s *Store) PutViewer(v model.Viewer, at time.Time) error {
-	_, err := s.db.Exec(`INSERT INTO viewer (id, login, name, avatar_url, fetched_at) VALUES (1, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url, fetched_at = excluded.fetched_at`,
-		v.Login, v.Name, v.AvatarURL, at.Unix())
+	_, err := s.db.Exec(`INSERT INTO viewer (id, login, name, avatar_url, orgs, fetched_at) VALUES (1, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url,
+		orgs = excluded.orgs, fetched_at = excluded.fetched_at`,
+		v.Login, v.Name, v.AvatarURL, jsonText(v.Orgs), at.Unix())
 	return err
 }

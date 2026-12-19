@@ -37,6 +37,9 @@ type Error struct {
 type Viewer struct {
 	Login string `json:"login"`
 	Name  string `json:"name"`
+	// Orgs are the organizations the user is a member of: the choices of
+	// scope besides me and all.
+	Orgs []string `json:"orgs"`
 }
 
 // APILimit is what is known of one of GitHub's APIs' limits.
@@ -66,8 +69,100 @@ type RateLimit struct {
 }
 
 // Event is one message of GET /api/events. Type says what changed:
-// "connected" first, then "viewer" or "ratelimit", which carries RateLimit.
+// "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
+// or "list", which carries the query of the list that changed.
 type Event struct {
 	Type      string     `json:"type"`
 	RateLimit *RateLimit `json:"rateLimit,omitempty"`
+	List      string     `json:"list,omitempty"`
+}
+
+// View is a list in the sidebar, defined by a GitHub search query.
+type View struct {
+	// ID names the view in the page's URL.
+	ID string `json:"id"`
+	// Section is pulls, issues or saved.
+	Section string `json:"section"`
+	Name    string `json:"name"`
+	Query   string `json:"query"`
+	// Limit is the most items the list holds.
+	Limit int `json:"limit"`
+}
+
+// Views is GET /api/views: the lists in the sidebar, in order.
+type Views struct {
+	Views []View `json:"views"`
+}
+
+// Label is a label on an item. Color is six hex digits, without #.
+type Label struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+// Item is an issue or pull request as a list shows it.
+type Item struct {
+	ID string `json:"id"`
+	// Repo is owner/name.
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	PR     bool   `json:"pr"`
+	// State is OPEN, CLOSED or MERGED.
+	State     string   `json:"state"`
+	Draft     bool     `json:"draft"`
+	Title     string   `json:"title"`
+	Author    string   `json:"author"`
+	Labels    []Label  `json:"labels"`
+	Assignees []string `json:"assignees"`
+	Comments  int      `json:"comments"`
+	// CreatedAt and UpdatedAt are in RFC 3339.
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// Row is a row of a list.
+type Row struct {
+	Item Item `json:"item"`
+	// Page is the page the row was read on, from 1.
+	Page int `json:"page"`
+	// Stale is true when the row's page was read before the first page
+	// was last: reading that page again confirms it.
+	Stale bool `json:"stale"`
+}
+
+// SearchResult is GET /api/search: a list, as gh-site holds it.
+type SearchResult struct {
+	// Query is what was searched: the query narrowed to the scope. The
+	// list event names the list by it.
+	Query string `json:"query"`
+	// Scoped is false when the scope was not applied, because the query
+	// names its own owner or repository.
+	Scoped bool  `json:"scoped"`
+	Rows   []Row `json:"rows"`
+	// Total is how many items GitHub says match.
+	Total int `json:"total"`
+	// More is true when the next page can be read.
+	More bool `json:"more"`
+	// FetchedAt is when the first page was read, in RFC 3339; empty
+	// before it was.
+	FetchedAt string `json:"fetchedAt,omitempty"`
+	// Refreshing is true while a page is read again in the background; a
+	// list event tells when it changed.
+	Refreshing bool `json:"refreshing"`
+}
+
+// PRStatus is what changes on a pull request without it being updated.
+type PRStatus struct {
+	// Checks is SUCCESS, FAILURE, PENDING, ERROR, EXPECTED or empty.
+	Checks string `json:"checks"`
+	// Review is APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or empty.
+	Review string `json:"review"`
+	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
+	Mergeable string `json:"mergeable"`
+	HeadOID   string `json:"headOid"`
+}
+
+// Statuses is GET /api/statuses: pull request statuses by node ID.
+type Statuses struct {
+	Statuses map[string]PRStatus `json:"statuses"`
 }

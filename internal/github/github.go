@@ -139,12 +139,20 @@ func (c *Client) Viewer(ctx context.Context) (model.Viewer, error) {
 	var resp struct {
 		Viewer struct {
 			Login, Name, AvatarURL string
+			Organizations          struct {
+				Nodes []struct{ Login string }
+			}
 		}
 	}
-	if err := c.query(ctx, `query { viewer { login name avatarUrl } `+rateLimitField+` }`, nil, &resp); err != nil {
+	q := `query { viewer { login name avatarUrl organizations(first: 100) { nodes { login } } } ` + rateLimitField + ` }`
+	if err := c.query(ctx, q, nil, &resp); err != nil {
 		return model.Viewer{}, fmt.Errorf("read the viewer: %w", err)
 	}
-	return model.Viewer{Login: resp.Viewer.Login, Name: resp.Viewer.Name, AvatarURL: resp.Viewer.AvatarURL}, nil
+	v := model.Viewer{Login: resp.Viewer.Login, Name: resp.Viewer.Name, AvatarURL: resp.Viewer.AvatarURL}
+	for _, o := range resp.Viewer.Organizations.Nodes {
+		v.Orgs = append(v.Orgs, o.Login)
+	}
+	return v, nil
 }
 
 // RateLimit reads both APIs' limits from GET /rate_limit, which spends no

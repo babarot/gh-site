@@ -18,14 +18,14 @@ func TestViewer(t *testing.T) {
 		t.Fatalf("an empty store has a viewer: %v, %v", ok, err)
 	}
 	at := time.Unix(1_800_000_000, 0)
-	want := model.Viewer{Login: "octocat", Name: "The Octocat", AvatarURL: "https://avatars.githubusercontent.com/u/1"}
+	want := model.Viewer{Login: "octocat", Name: "The Octocat", AvatarURL: "https://avatars.githubusercontent.com/u/1", Orgs: []string{"octo-org"}}
 	for range 2 {
 		if err := s.PutViewer(want, at); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, gotAt, ok, err := s.Viewer()
-	if !ok || err != nil || got != want || !gotAt.Equal(at) {
+	if !ok || err != nil || !got.Equal(want) || !gotAt.Equal(at) {
 		t.Errorf("viewer %+v at %v, %v, %v", got, gotAt, ok, err)
 	}
 }

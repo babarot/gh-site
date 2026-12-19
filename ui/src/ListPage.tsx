@@ -1,0 +1,174 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useParams, useSearchParams } from "react-router";
+import { api } from "./api";
+import type { PRStatus, SearchResult, View } from "./gen/server";
+import { ItemRow } from "./ItemRow";
+import { scopeLabel, useScope } from "./scope";
+import { ago } from "./time";
+import { useStatuses } from "./useStatuses";
+
+const defaultLimit = 100;
+
+export function listKey(q: string, scope: string, limit: number) {
+  return ["list", q, scope, limit] as const;
+}
+
+// ListPage is a view from the sidebar (/views/:id), or a search (/search),
+// narrowed to the scope. ?q= puts another query in place of the view's.
+export function ListPage({ views, login }: { views: View[]; login?: string }) {
+  const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const [scope] = useScope();
+  const view = id ? views.find((v) => v.id === id) : undefined;
+  const q = params.get("q") ?? view?.query ?? "";
+  const limit = view && q === view.query ? view.limit : defaultLimit;
+  const key = listKey(q, scope, limit);
+  const queries = useQueryClient();
+  const list = useQuery({ queryKey: key, queryFn: () => api.search({ q, scope, limit, page: 1 }), enabled: q !== "" });
+
+  const [loading, setLoading] = useState(0);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const loadPage = useCallback(
+    (page: number) => {
+      if (loading) return;
+      setLoading(page);
+      api.search({ q, scope, limit, page }).then(
+        (r) => {
+          queries.setQueryData(listKey(q, scope, limit), r);
+          setPageError(null);
+          setLoading(0);
+        },
+        (err: unknown) => {
+          setPageError(err instanceof Error ? err.message : String(err));
+          setLoading(0);
+        },
+      );
+    },
+    [loading, q, scope, limit, queries],
+  );
+
+  const listRef = useRef<HTMLUListElement>(null);
+  const statuses = useStatuses(listRef, list.data);
+
+  if (id && !view) {
+    return <Blank title="No such view">There is no view named {id}. The views are in the sidebar.</Blank>;
+  }
+  const title = view && q === view.query ? view.name : "Search";
+  const data = list.data;
+  return (
+    <div className="list">
+      <div className="list-head">
+        <h2 className="f3 text-normal">{title}</h2>
+        <QueryForm q={q} onSubmit={(next) => setParams((p) => (next === view?.query ? p.delete("q") : p.set("q", next), p))} />
+        {data && <ListInfo data={data} scope={scope} login={login} />}
+      </div>
+      {list.isPending && q !== "" && <p className="color-fg-muted p-3">Loading…</p>}
+      {list.isError && (
+        <div className="flash flash-error" role="alert">
+          Could not read the list: {list.error.message}
+        </div>
+      )}
+      {data && data.rows.length === 0 && <Blank title="Nothing here">No issue or pull request matches {data.query}.</Blank>}
+      {data && data.rows.length > 0 && (
+        <Rows data={data} statuses={statuses} listRef={listRef} loading={loading} onPage={loadPage} />
+      )}
+      {pageError && (
+        <div className="flash flash-error mt-2" role="alert">
+          Could not read more: {pageError}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QueryForm({ q, onSubmit }: { q: string; onSubmit: (q: string) => void }) {
+  const [text, setText] = useState(q);
+  useEffect(() => setText(q), [q]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (text.trim()) onSubmit(text.trim());
+  };
+  return (
+    <form className="qform" onSubmit={submit}>
+      <input className="form-control" value={text} onChange={(e) => setText(e.target.value)} aria-label="Query" spellCheck={false} />
+    </form>
+  );
+}
+
+function readAt(iso: string): string {
+  const a = ago(iso);
+  return a === "now" ? "read just now" : /^\d+[mhd]$/.test(a) ? `read ${a} ago` : `read on ${a}`;
+}
+
+function ListInfo({ data, scope, login }: { data: SearchResult; scope: string; login?: string }) {
+  return (
+    <p className="list-info color-fg-muted f6">
+      {data.total.toLocaleString("en-US")} {data.total === 1 ? "result" : "results"}
+      {scope !== "all" && !data.scoped && <> · the query names its own owner, so the scope {scopeLabel(scope, login)} is not applied</>}
+      {data.fetchedAt && <> · {readAt(data.fetchedAt)}</>}
+      {data.refreshing && <> · refreshing…</>}
+    </p>
+  );
+}
+
+// Rows are the list's rows. Rows read before the first page was read again
+// are dim; scrolling to them reads their page again, and scrolling to the
+// end reads the next page.
+function Rows(props: {
+  data: SearchResult;
+  statuses: Record<string, PRStatus>;
+  listRef: React.RefObject<HTMLUListElement | null>;
+  loading: number;
+  onPage: (page: number) => void;
+}) {
+  const { data, statuses, listRef, loading, onPage } = props;
+  const firstStale = data.rows.findIndex((r) => r.stale);
+  const lastPage = data.rows.at(-1)?.page ?? 1;
+  const rows = data.rows.map((r, i) => (
+    <Fragment key={r.item.id}>
+      {i === firstStale && <WhenSeen onSeen={() => onPage(r.page)} />}
+      <ItemRow row={r} status={statuses[r.item.id]} />
+    </Fragment>
+  ));
+  return (
+    <>
+      <ul className="Box irows" ref={listRef}>
+        {rows}
+      </ul>
+      {data.more && firstStale < 0 && (
+        <div className="more">
+          <WhenSeen onSeen={() => onPage(lastPage + 1)} />
+          <button className="btn btn-sm" type="button" disabled={loading > 0} onClick={() => onPage(lastPage + 1)}>
+            {loading ? "Loading…" : "Load more"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+
+// WhenSeen calls onSeen when it scrolls into view.
+function WhenSeen({ onSeen }: { onSeen: () => void }) {
+  const ref = useRef<HTMLLIElement>(null);
+  const seen = useRef(onSeen);
+  seen.current = onSeen;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && seen.current(), { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return <li ref={ref} className="when-seen" aria-hidden="true" />;
+}
+
+function Blank({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="blankslate">
+      <h3 className="blankslate-heading">{title}</h3>
+      <p>{children}</p>
+    </div>
+  );
+}

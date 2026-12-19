@@ -2,14 +2,17 @@ package syncer
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/babarot/gh-site/internal/github"
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
+	"github.com/babarot/gh-site/internal/store"
 )
 
 type fakeGitHub struct {
@@ -39,7 +42,18 @@ func (g *fakeGitHub) RateLimit(context.Context) error {
 	return nil
 }
 
+// memStore is cache.db, with the viewer held in memory so a test sets
+// when it was read.
+func (g *fakeGitHub) Search(context.Context, string, string) (github.Page, error) {
+	return github.Page{}, errors.New("no search here")
+}
+
+func (g *fakeGitHub) PRStatuses(context.Context, []string) ([]model.PRStatus, error) {
+	return nil, errors.New("no pull requests here")
+}
+
 type memStore struct {
+	*store.Store
 	mu sync.Mutex
 	v  model.Viewer
 	at time.Time
@@ -61,13 +75,13 @@ func (m *memStore) PutViewer(v model.Viewer, at time.Time) error {
 
 type pub chan string
 
-func (p pub) Publish(kind string) { p <- kind }
+func (p pub) Publish(kind, _ string) { p <- kind }
 
 var octocat = model.Viewer{Login: "octocat", Name: "The Octocat"}
 
 func TestViewerIsReadOnceWhenMissing(t *testing.T) {
 	g := &fakeGitHub{viewer: octocat, gate: make(chan struct{})}
-	s := New(context.Background(), g, &memStore{}, make(pub, 1), sched.New(sched.Options{}), logging.Discard())
+	s := New(context.Background(), g, memStoreAt(t), make(pub, 1), sched.New(sched.Options{}), logging.Discard())
 	var wg sync.WaitGroup
 	got := make([]model.Viewer, 3)
 	for i := range got {
@@ -89,7 +103,7 @@ func TestViewerIsReadOnceWhenMissing(t *testing.T) {
 		t.Errorf("read GitHub %d times for three pages", g.reads.Load())
 	}
 	for _, v := range got {
-		if v != octocat {
+		if !v.Equal(octocat) {
 			t.Errorf("viewer %+v", v)
 		}
 	}
@@ -97,9 +111,9 @@ func TestViewerIsReadOnceWhenMissing(t *testing.T) {
 
 func TestViewerFromTheCache(t *testing.T) {
 	g := &fakeGitHub{viewer: octocat}
-	st := &memStore{v: octocat, at: time.Now(), ok: true}
+	st := &memStore{Store: openStore(t), v: octocat, at: time.Now(), ok: true}
 	s := New(context.Background(), g, st, make(pub, 1), sched.New(sched.Options{}), logging.Discard())
-	if v, err := s.Viewer(context.Background()); err != nil || v != octocat {
+	if v, err := s.Viewer(context.Background()); err != nil || !v.Equal(octocat) {
 		t.Fatalf("%+v, %v", v, err)
 	}
 	if g.reads.Load() != 0 {
@@ -110,11 +124,11 @@ func TestViewerFromTheCache(t *testing.T) {
 func TestOldViewerIsReadAgainInTheBackground(t *testing.T) {
 	renamed := model.Viewer{Login: "octocat", Name: "Mona"}
 	g := &fakeGitHub{viewer: renamed, priority: make(chan sched.Priority, 1)}
-	st := &memStore{v: octocat, at: time.Now().Add(-ViewerTTL), ok: true}
+	st := &memStore{Store: openStore(t), v: octocat, at: time.Now().Add(-ViewerTTL), ok: true}
 	p := make(pub, 1)
 	s := New(context.Background(), g, st, p, sched.New(sched.Options{}), logging.Discard())
 	v, err := s.Viewer(sched.WithPriority(context.Background(), sched.Visible))
-	if err != nil || v != octocat {
+	if err != nil || !v.Equal(octocat) {
 		t.Fatalf("the old viewer was not returned at once: %+v, %v", v, err)
 	}
 	if prio := <-g.priority; prio != sched.Background {
@@ -128,7 +142,7 @@ func TestOldViewerIsReadAgainInTheBackground(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("the pages were not told the viewer changed")
 	}
-	if v, _, _, _ := st.Viewer(); v != renamed {
+	if v, _, _, _ := st.Viewer(); !v.Equal(renamed) {
 		t.Errorf("kept %+v", v)
 	}
 }
@@ -136,7 +150,7 @@ func TestOldViewerIsReadAgainInTheBackground(t *testing.T) {
 func TestRateLimitIsReadOnlyWhileUnknown(t *testing.T) {
 	sc := sched.New(sched.Options{})
 	g := &fakeGitHub{sched: sc}
-	s := New(context.Background(), g, &memStore{}, make(pub, 1), sc, logging.Discard())
+	s := New(context.Background(), g, memStoreAt(t), make(pub, 1), sc, logging.Discard())
 	for range 2 {
 		st, err := s.RateLimit(context.Background())
 		if err != nil || st.GraphQL.Remaining != 4000 {

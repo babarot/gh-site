@@ -50,6 +50,11 @@ export interface Error {
 export interface Viewer {
   login: string;
   name: string;
+  /**
+   * Orgs are the organizations the user is a member of: the choices of
+   * scope besides me and all.
+   */
+  orgs: string[];
 }
 /**
  * APILimit is what is known of one of GitHub's APIs' limits.
@@ -91,9 +96,143 @@ export interface RateLimit {
 }
 /**
  * Event is one message of GET /api/events. Type says what changed:
- * "connected" first, then "viewer" or "ratelimit", which carries RateLimit.
+ * "connected" first, then "viewer"; "ratelimit", which carries RateLimit;
+ * or "list", which carries the query of the list that changed.
  */
 export interface Event {
   type: string;
   rateLimit?: RateLimit;
+  list?: string;
+}
+/**
+ * View is a list in the sidebar, defined by a GitHub search query.
+ */
+export interface View {
+  /**
+   * ID names the view in the page's URL.
+   */
+  id: string;
+  /**
+   * Section is pulls, issues or saved.
+   */
+  section: string;
+  name: string;
+  query: string;
+  /**
+   * Limit is the most items the list holds.
+   */
+  limit: number /* int */;
+}
+/**
+ * Views is GET /api/views: the lists in the sidebar, in order.
+ */
+export interface Views {
+  views: View[];
+}
+/**
+ * Label is a label on an item. Color is six hex digits, without #.
+ */
+export interface Label {
+  name: string;
+  color: string;
+}
+/**
+ * Item is an issue or pull request as a list shows it.
+ */
+export interface Item {
+  id: string;
+  /**
+   * Repo is owner/name.
+   */
+  repo: string;
+  number: number /* int */;
+  pr: boolean;
+  /**
+   * State is OPEN, CLOSED or MERGED.
+   */
+  state: string;
+  draft: boolean;
+  title: string;
+  author: string;
+  labels: Label[];
+  assignees: string[];
+  comments: number /* int */;
+  /**
+   * CreatedAt and UpdatedAt are in RFC 3339.
+   */
+  createdAt: string;
+  updatedAt: string;
+}
+/**
+ * Row is a row of a list.
+ */
+export interface Row {
+  item: Item;
+  /**
+   * Page is the page the row was read on, from 1.
+   */
+  page: number /* int */;
+  /**
+   * Stale is true when the row's page was read before the first page
+   * was last: reading that page again confirms it.
+   */
+  stale: boolean;
+}
+/**
+ * SearchResult is GET /api/search: a list, as gh-site holds it.
+ */
+export interface SearchResult {
+  /**
+   * Query is what was searched: the query narrowed to the scope. The
+   * list event names the list by it.
+   */
+  query: string;
+  /**
+   * Scoped is false when the scope was not applied, because the query
+   * names its own owner or repository.
+   */
+  scoped: boolean;
+  rows: Row[];
+  /**
+   * Total is how many items GitHub says match.
+   */
+  total: number /* int */;
+  /**
+   * More is true when the next page can be read.
+   */
+  more: boolean;
+  /**
+   * FetchedAt is when the first page was read, in RFC 3339; empty
+   * before it was.
+   */
+  fetchedAt?: string;
+  /**
+   * Refreshing is true while a page is read again in the background; a
+   * list event tells when it changed.
+   */
+  refreshing: boolean;
+}
+/**
+ * PRStatus is what changes on a pull request without it being updated.
+ */
+export interface PRStatus {
+  /**
+   * Checks is SUCCESS, FAILURE, PENDING, ERROR, EXPECTED or empty.
+   */
+  checks: string;
+  /**
+   * Review is APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or empty.
+   */
+  review: string;
+  /**
+   * Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
+   */
+  mergeable: string;
+  headOid: string;
+}
+/**
+ * Statuses is GET /api/statuses: pull request statuses by node ID.
+ */
+export interface Statuses {
+  statuses: { [key: string]: PRStatus};
 }

@@ -35,12 +35,15 @@ import (
 	"github.com/babarot/gh-site/internal/logging"
 	"github.com/babarot/gh-site/internal/model"
 	"github.com/babarot/gh-site/internal/sched"
+	"github.com/babarot/gh-site/internal/syncer"
 )
 
 // Backend is what the API answers from.
 type Backend interface {
 	Viewer(ctx context.Context) (model.Viewer, error)
 	RateLimit(ctx context.Context) (sched.Status, error)
+	List(ctx context.Context, q string, limit, page int) (syncer.List, error)
+	Statuses(ctx context.Context, ids []string) (map[string]model.PRStatus, error)
 }
 
 // AppName is what /api/health answers as App, to tell gh-site from another
@@ -75,6 +78,8 @@ type Server struct {
 	Log       *slog.Logger
 	// Backend answers the API that reads GitHub.
 	Backend Backend
+	// Views are the lists in the sidebar.
+	Views []View
 
 	hubOnce sync.Once
 	hubv    *hub
@@ -95,6 +100,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.stream)
 	mux.HandleFunc("GET /api/viewer", s.viewer)
 	mux.HandleFunc("GET /api/ratelimit", s.rateLimit)
+	mux.HandleFunc("GET /api/views", s.views)
+	mux.HandleFunc("GET /api/search", s.search)
+	mux.HandleFunc("GET /api/statuses", s.statuses)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(s.timed(mux))
 }
@@ -219,7 +227,7 @@ func (s *Server) viewer(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadGateway, Error{Error: err.Error()})
 		return
 	}
-	writeJSON(w, Viewer{Login: v.Login, Name: v.Name})
+	writeJSON(w, Viewer{Login: v.Login, Name: v.Name, Orgs: nonNil(v.Orgs)})
 }
 
 func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,98 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestMissingFileGivesTheDefaults(t *testing.T) {
+	c, err := Load(filepath.Join(t.TempDir(), "none.toml"))
+	if err != nil || c.Port != DefaultPort || len(c.Views) != len(Defaults()) || c.Views[0].ID != "review-requested" {
+		t.Errorf("Load = %+v, %v", c, err)
+	}
+}
+
+func TestViewsAreAddedAfterTheDefaults(t *testing.T) {
+	c, err := Load(write(t, `
+port = 7800
+
+[[views]]
+name = "Renovate · my repos"
+query = "is:open is:pr user:octocat author:renovate[bot]"
+
+[[views]]
+name = "Renovate: my repos"
+query = "is:open is:pr author:renovate[bot]"
+limit = 30
+
+[[views]]
+name = "レビュー"
+query = "is:open is:pr"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Port != 7800 {
+		t.Errorf("port %d", c.Port)
+	}
+	saved := c.Views[len(Defaults()):]
+	want := []View{
+		{ID: "renovate-my-repos", Section: SectionSaved, Name: "Renovate · my repos", Query: "is:open is:pr user:octocat author:renovate[bot]", Limit: DefaultLimit},
+		{ID: "renovate-my-repos-2", Section: SectionSaved, Name: "Renovate: my repos", Query: "is:open is:pr author:renovate[bot]", Limit: 30},
+		{ID: "view", Section: SectionSaved, Name: "レビュー", Query: "is:open is:pr", Limit: DefaultLimit},
+	}
+	if len(saved) != len(want) {
+		t.Fatalf("views %+v", saved)
+	}
+	for i := range want {
+		if saved[i] != want[i] {
+			t.Errorf("view %d = %+v, want %+v", i, saved[i], want[i])
+		}
+	}
+}
+
+func TestDefaultsCanBeTurnedOff(t *testing.T) {
+	c, err := Load(write(t, "default_views = false\n[[views]]\nname = \"Mine\"\nquery = \"is:open author:@me\"\n"))
+	if err != nil || len(c.Views) != 1 || c.Views[0].ID != "mine" {
+		t.Errorf("Load = %+v, %v", c.Views, err)
+	}
+}
+
+func TestMistakesSayWhere(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{"port = \"x\"\n", ":1:"},
+		{"\n\nprot = 1\n", ":3:1: unknown key prot"},
+		{"[[views]]\nquery = \"is:pr\"\n", "views[0]: no name"},
+		{"[[views]]\nname = \"A\"\n", "views[0] (A): no query"},
+		{"[[views]]\nname = \"A\"\nquery = \"is:pr\"\nlimit = 5000\n", "limit 5000"},
+		{"port = 70000\n", "port 70000"},
+	} {
+		_, err := Load(write(t, tc.body))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q", tc.body, err, tc.want)
+		}
+	}
+}
+
+func TestPath(t *testing.T) {
+	t.Setenv("GH_SITE_CONFIG", "")
+	t.Setenv("XDG_CONFIG_HOME", "/x/config")
+	if p := Path(); p != "/x/config/gh-site/config.toml" {
+		t.Errorf("Path() = %q", p)
+	}
+	t.Setenv("GH_SITE_CONFIG", "/y/c.toml")
+	if p := Path(); p != "/y/c.toml" {
+		t.Errorf("Path() = %q", p)
+	}
+}

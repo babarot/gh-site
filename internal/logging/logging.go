@@ -34,6 +34,10 @@ const (
 	// it spent.
 	KeyGHRequestID = "gh_request_id"
 	KeyCost        = "cost"
+	// KeyList names a list by a hash of its query, which the user typed and
+	// is not logged; KeyPage is a page of it, from 1.
+	KeyList = "list"
+	KeyPage = "page"
 )
 
 // Rotation defaults: the file is moved aside when it is over MaxSize at

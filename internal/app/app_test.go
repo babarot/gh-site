@@ -199,6 +199,7 @@ func TestRemovePIDKeepsAnotherProcesssFile(t *testing.T) {
 
 func TestStatusAndStopWhenNotRunning(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("GH_SITE_CONFIG", filepath.Join(t.TempDir(), "none.toml"))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +222,7 @@ func TestStatusAndStopWhenNotRunning(t *testing.T) {
 
 func TestBackgroundRefusesAPortAnotherProgramHas(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("GH_SITE_CONFIG", filepath.Join(t.TempDir(), "none.toml"))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -283,5 +285,38 @@ func TestCacheDirFollowsXDG(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "/x/cache")
 	if got := cacheDir(); got != "/x/cache/gh-site" {
 		t.Errorf("cacheDir() = %q", got)
+	}
+}
+
+func TestConfigFile(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	cfg := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("GH_SITE_CONFIG", cfg)
+	write := func(body string) {
+		if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the file's port is used without --port
+	write("port = " + itoa(portOf(t, l)) + "\n")
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"--no-open"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "port "+itoa(portOf(t, l))+" is used") {
+		t.Errorf("the file's port: %d %q", code, errOut.String())
+	}
+	// a mistake stops gh site, and says where it is
+	write("port = 1\nnope = 2\n")
+	errOut.Reset()
+	if code := Run([]string{"--no-open"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), cfg+":2:1: unknown key nope") {
+		t.Errorf("a mistake: %d %q", code, errOut.String())
+	}
+	// but not stop or status, which go on with --port or the default
+	out.Reset()
+	if code := Run([]string{"stop", "--port=" + itoa(portOf(t, l)+1)}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "not running") {
+		t.Errorf("stop with a broken file: %d %q", code, out.String())
 	}
 }

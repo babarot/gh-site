@@ -80,9 +80,14 @@ func (h *hub) send(e Event) {
 	}
 }
 
-// Publish tells the open pages that something of the kind changed.
-func (s *Server) Publish(kind string) {
-	s.events().send(Event{Type: kind})
+// Publish tells the open pages that something of the kind changed; key
+// says which, for a list its query.
+func (s *Server) Publish(kind, key string) {
+	e := Event{Type: kind}
+	if kind == "list" {
+		e.List = key
+	}
+	s.events().send(e)
 }
 
 // PublishRateLimit tells the open pages GitHub's limits, at most once every
