@@ -3186,3 +3186,24 @@ td.diff-empty {
 .tl-comment-head .avatar {
   margin-right: 2px;
 }
+
+.side-link {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fgColor-default);
+}
+
+.side-link .octicon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.side-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

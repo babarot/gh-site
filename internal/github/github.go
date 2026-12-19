@@ -152,6 +152,13 @@ func (c *Client) projectWritable() bool {
 	return !c.scopesSeen || slices.Contains(c.scopes, "project")
 }
 
+// notificationsWritable says whether the token may change subscriptions.
+func (c *Client) notificationsWritable() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.scopesSeen || slices.Contains(c.scopes, "notifications")
+}
+
 func restBase(host string) string {
 	if host == "github.com" || host == "" {
 		return "https://api.github.com/"

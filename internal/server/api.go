@@ -297,6 +297,21 @@ type OrderRequest struct {
 	Order []string `json:"order"`
 }
 
+// Following is whether the viewer gets an issue's or a pull request's
+// notifications and may change that, who took part in it (some of them, and
+// how many), and the pull requests that close the issue, or the issues the
+// pull request closes.
+type Following struct {
+	// Subscription is SUBSCRIBED, UNSUBSCRIBED or IGNORED.
+	Subscription string `json:"subscription"`
+	CanSubscribe bool   `json:"canSubscribe"`
+	// NoScope is true when the token may not change subscriptions.
+	NoScope          bool       `json:"noScope"`
+	Participants     []string   `json:"participants"`
+	ParticipantCount int        `json:"participantCount"`
+	Linked           []IssueRef `json:"linked"`
+}
+
 // IssueRef is an issue or pull request another one points to.
 type IssueRef struct {
 	// ID is GitHub's node ID, to name it in a write.
@@ -409,6 +424,8 @@ type ProjectItem struct {
 // shows it. When the number is a pull request's, only Item is set, with pr.
 type Issue struct {
 	Item Item `json:"item"`
+	// Following is who follows it and what it links to.
+	Following Following `json:"following"`
 	// StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
 	// when GitHub gives none.
 	StateReason string `json:"stateReason,omitempty"`
@@ -535,11 +552,13 @@ type Markdown struct {
 // Pull is GET /api/pull?repo=owner/name&number=: a pull request as its page
 // shows it. Its review threads and its diff are asked for apart.
 type Pull struct {
-	Item      Item   `json:"item"`
-	BodyHTML  string `json:"bodyHTML"`
-	Milestone string `json:"milestone,omitempty"`
-	BaseRef   string `json:"baseRef"`
-	HeadRef   string `json:"headRef"`
+	Item Item `json:"item"`
+	// Following is who follows it and what it links to.
+	Following Following `json:"following"`
+	BodyHTML  string    `json:"bodyHTML"`
+	Milestone string    `json:"milestone,omitempty"`
+	BaseRef   string    `json:"baseRef"`
+	HeadRef   string    `json:"headRef"`
 	// HeadRepo is the head's repository, empty when it was deleted.
 	HeadRepo string `json:"headRepo,omitempty"`
 	// HeadOID is the head commit when the pull request was read: the diff

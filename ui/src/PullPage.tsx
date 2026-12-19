@@ -21,6 +21,7 @@ import {
   XCircleFillIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { FollowSections } from "./Following";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -818,6 +819,7 @@ function PullSide({ p }: { p: Pull }) {
           <GitBranchIcon size={14} /> {p.headRef} → {p.baseRef}
         </p>
       </SideSection>
+      <FollowSections f={p.following} repo={it.repo} number={it.number} pr onSubscribe={(on) => void run({ op: "subscribe", undo: !on })} />
     </aside>
   );
 }

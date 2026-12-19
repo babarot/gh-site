@@ -35,6 +35,36 @@ const timelineTypes = `[ISSUE_COMMENT, LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_
 
 const refFields = `id number title state url repository { nameWithOwner }`
 
+// followFields are what Following holds of an issue or a pull request, but
+// what it links to.
+const followFields = `viewerSubscription viewerCanSubscribe participants(first: 20) { totalCount nodes { login } }`
+
+// followNode is what followFields read, with what an issue or a pull
+// request links to.
+type followNode struct {
+	ViewerSubscription string
+	ViewerCanSubscribe bool
+	Participants       struct {
+		TotalCount int
+		Nodes      []login
+	}
+	ClosedBy struct{ Nodes []refNode } `json:"closedByPullRequestsReferences"`
+	Closing  struct{ Nodes []refNode } `json:"closingIssuesReferences"`
+}
+
+func (n followNode) following() model.Following {
+	t := model.Following{Subscription: n.ViewerSubscription, CanSubscribe: n.ViewerCanSubscribe, ParticipantCount: n.Participants.TotalCount}
+	for _, p := range n.Participants.Nodes {
+		t.Participants = append(t.Participants, p.Login)
+	}
+	for _, r := range append(n.ClosedBy.Nodes, n.Closing.Nodes...) {
+		if ref := r.ref(); ref != nil {
+			t.Linked = append(t.Linked, *ref)
+		}
+	}
+	return t
+}
+
 // reactionFields are the reactions to an issue or comment, by content.
 const reactionFields = `reactionGroups { content viewerHasReacted reactors { totalCount } }`
 
@@ -96,6 +126,8 @@ func detailFragment(projects bool) string {
   subIssuesSummary { total completed }
   subIssues(first: 50) { nodes { ` + refFields + ` } }
   viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanSetMilestone viewerCanType viewerCanClose viewerCanReopen viewerCanReact
+  ` + followFields + `
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { __typename isDraft ` + refFields + ` } }
   ` + reactionFields + `
   ` + p + `
   timelineItems(last: $last, itemTypes: ` + timelineTypes + `) { ` + timelineFields + ` }
@@ -373,6 +405,7 @@ func (f fieldValueNode) value() (model.FieldValue, bool) {
 
 type issueNode struct {
 	itemNode
+	followNode
 	StateReason                                                             string
 	BodyHTML                                                                string
 	Milestone                                                               *struct{ Title string }
@@ -477,6 +510,8 @@ func (c *Client) issue(n *issueNode, projects bool) model.Issue {
 		}
 	}
 	is.Timeline = n.TimelineItems.timeline()
+	is.Following = n.following()
+	is.NoScope = !c.notificationsWritable()
 	is.Reactions = reactions(n.ReactionGroups)
 	is.Can = model.Can{Update: n.ViewerCanUpdate, Label: n.ViewerCanLabel, Assign: n.ViewerCanAssign, Milestone: n.ViewerCanSetMilestone,
 		Type: n.ViewerCanType, Close: n.ViewerCanClose, Reopen: n.ViewerCanReopen, React: n.ViewerCanReact}

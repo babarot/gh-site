@@ -22,6 +22,10 @@ import (
 // may only read them.
 var ErrNoProjectScope = errors.New("the token may not change Projects: run gh auth refresh -s project")
 
+// ErrNoNotificationsScope is returned for a change to a subscription when
+// the token may not make it.
+var ErrNoNotificationsScope = errors.New("the token may not change subscriptions: run gh auth refresh -s notifications")
+
 // mutation is a write being put together: the fields of one mutation, sent
 // at once and run by GitHub in order, and their variables.
 type mutation struct {
@@ -199,6 +203,9 @@ func (c *Client) Write(ctx context.Context, repo string, number int, w model.Wri
 			m.add(`updateProjectV2ItemFieldValue(input: {` + args + `, value: {singleSelectOptionId: ` + m.v("option", "String!", w.Option) + `}}) { projectV2Item { content { ... on Issue ` + detail + ` } } }`)
 		}
 		m.path = []string{"projectV2Item", "content"}
+	case model.OpSubscribe:
+		m.add(`updateSubscription(input: {subscribableId: ` + id + `, state: ` + subscription(w.Undo) + `}) { subscribable { ... on Issue ` + detail + ` } }`)
+		m.path = []string{"subscribable"}
 	case model.OpReact:
 		f := "addReaction"
 		if w.Undo {
@@ -215,6 +222,9 @@ func (c *Client) Write(ctx context.Context, repo string, number int, w model.Wri
 	if err != nil {
 		if (w.Op == model.OpAddProject || w.Op == model.OpSetField) && scopesShort(err) && !made(data, 0) {
 			return model.Issue{}, ErrNoProjectScope
+		}
+		if w.Op == model.OpSubscribe && scopesShort(err) {
+			return model.Issue{}, ErrNoNotificationsScope
 		}
 		err = fmt.Errorf("write %s to %s#%d: %w", w.Op, repo, number, err)
 		// A field with an answer was made: GitHub runs the fields in
@@ -655,4 +665,13 @@ func (c *Client) reviewerOptions(ctx context.Context, owner, name, q string) ([]
 		people = append(people, model.Option{ID: t.ID, Name: owner + "/" + t.Slug, Description: t.Name})
 	}
 	return people, nil
+}
+
+// subscription is the state updateSubscription sets: subscribed, or with
+// undo not.
+func subscription(undo bool) string {
+	if undo {
+		return "UNSUBSCRIBED"
+	}
+	return "SUBSCRIBED"
 }

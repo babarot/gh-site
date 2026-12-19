@@ -35,6 +35,8 @@ func (c *Client) WritePull(ctx context.Context, repo string, number int, w model
 		m.add(`updatePullRequest(input: {` + pr + `, milestoneId: ` + m.v("target", "ID", nullable(w.Target)) + `}) ` + done)
 	case model.OpComment:
 		m.add(`addComment(input: {subjectId: ` + id + `, body: ` + m.v("body", "String!", w.Body) + `}) ` + done)
+	case model.OpSubscribe:
+		m.add(`updateSubscription(input: {subscribableId: ` + id + `, state: ` + subscription(w.Undo) + `}) ` + done)
 	case model.OpEditComment:
 		m.add(`updateIssueComment(input: {id: ` + m.v("target", "ID!", w.Target) + `, body: ` + m.v("body", "String!", w.Body) + `}) ` + done)
 	case model.OpDeleteComment:
@@ -149,6 +151,9 @@ func (c *Client) WritePull(ctx context.Context, repo string, number int, w model
 	if len(m.fields) > 0 {
 		var data map[string]json.RawMessage
 		if err := c.mutate(ctx, m.document(false), m.vars, &data); err != nil {
+			if w.Op == model.OpSubscribe && scopesShort(err) {
+				return model.Pull{}, ErrNoNotificationsScope
+			}
 			err = fmt.Errorf("write %s to %s#%d: %w", w.Op, repo, number, err)
 			if !anyMade(data, len(m.fields)) {
 				return model.Pull{}, err

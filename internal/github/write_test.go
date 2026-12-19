@@ -55,6 +55,8 @@ func TestWriteAnswersWithTheIssue(t *testing.T) {
 			`{"m0":{"clientMutationId":null},"m1":{"issue":` + issueObj + `}}`, []string{"addComment", "closeIssue", "stateReason: $reason"}},
 		{"reaction to a comment", model.Write{Op: model.OpReact, Target: "IC_1", Content: "HEART"},
 			`{"m0":{"subject":{"issue":` + issueObj + `}}}`, []string{"addReaction"}},
+		{"unsubscribe", model.Write{Op: model.OpSubscribe, Undo: true},
+			`{"m0":{"subscribable":` + issueObj + `}}`, []string{"updateSubscription", "state: UNSUBSCRIBED"}},
 		{"comment edited", model.Write{Op: model.OpEditComment, Target: "IC_1", Body: "Fixed."},
 			`{"m0":{"issueComment":{"issue":` + issueObj + `}}}`, []string{"updateIssueComment"}},
 		{"parent", model.Write{Op: model.OpParent, Target: "I_3"},
@@ -165,6 +167,30 @@ func TestProjectsNeedTheProjectScope(t *testing.T) {
 	c.setScopes("repo, project")
 	if _, _ = c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpAddProject, ID: "I_1", Target: "PVT_1"}); g.count() != 2 {
 		t.Error("not let write with the scope")
+	}
+}
+
+func TestSubscribingNeedsTheNotificationsScope(t *testing.T) {
+	g := newGitHub(t, func(_ int, w http.ResponseWriter, _ *http.Request, body string) {
+		w.Header().Set("X-OAuth-Scopes", "repo, read:org")
+		if !strings.Contains(body, "mutation") {
+			_, _ = io.WriteString(w, issueJSON)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":{"m0":null},"errors":[{"type":"INSUFFICIENT_SCOPES","message":"needs notifications"}]}`)
+	})
+	c := newClient(t, g, sched.New(sched.Options{}), nil, nil)
+	is, err := c.Issue(context.Background(), "octo-org/tool", 12)
+	if err != nil || !is.NoScope {
+		t.Fatalf("no scope %v, %v", is.NoScope, err)
+	}
+	_, err = c.Write(context.Background(), "octo-org/tool", 12, model.Write{Op: model.OpSubscribe, ID: "I_1"})
+	if !errors.Is(err, ErrNoNotificationsScope) {
+		t.Errorf("%v", err)
+	}
+	_, err = c.WritePull(context.Background(), "octo-org/tool", 7, model.Write{Op: model.OpSubscribe, ID: "PR_1", Undo: true})
+	if !errors.Is(err, ErrNoNotificationsScope) {
+		t.Errorf("pull: %v", err)
 	}
 }
 

@@ -643,6 +643,29 @@ describe("an issue", () => {
     await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "deleteComment", target: "IC_1" }));
   });
 
+  it("tells what closes the issue, who took part, and subscribes to it", async () => {
+    const following = {
+      subscription: "SUBSCRIBED",
+      canSubscribe: true,
+      noScope: false,
+      participants: ["octocat", "dependabot[bot]"],
+      participantCount: 2,
+      linked: [{ id: "PR_9", repo: "octo-org/tool", number: 9, pr: true, title: "Fix the crash", state: "MERGED", draft: false }],
+    };
+    serve(...base, route("/api/issue", { ...issue(), following }), write(() => ({})));
+    const first = show("/github.com/octo-org/tool/issues/12");
+    const dev = (await screen.findByRole("heading", { name: "Development" })).closest("section") as HTMLElement;
+    expect(within(dev).getByRole("link", { name: /Fix the crash/ })).toBeTruthy();
+    expect(screen.getByText("2 participants")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unsubscribe" }));
+    await vi.waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ op: "subscribe", undo: true }));
+    first.unmount();
+    serve(...base, route("/api/issue", { ...issue(), following: { ...following, noScope: true } }));
+    show("/github.com/octo-org/tool/issues/12");
+    expect(await screen.findByText("gh auth refresh -s notifications")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unsubscribe" })).toBeNull();
+  });
+
   it("sets a Project's field, or says how to let the token", async () => {
     serve(
       ...base,

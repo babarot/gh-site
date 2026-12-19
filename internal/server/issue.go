@@ -38,6 +38,15 @@ func (s *Server) safe(raw string) string {
 	return sanitize.HTML(raw, sanitize.Options{Host: s.GitHubHost, Proxy: proxied})
 }
 
+func following(f model.Following) Following {
+	out := Following{Subscription: f.Subscription, CanSubscribe: f.CanSubscribe, NoScope: f.NoScope, Participants: nonNil(f.Participants),
+		ParticipantCount: f.ParticipantCount, Linked: []IssueRef{}}
+	for _, r := range f.Linked {
+		out.Linked = append(out.Linked, *ref(&r))
+	}
+	return out
+}
+
 func ref(r *model.Ref) *IssueRef {
 	if r == nil {
 		return nil
@@ -107,7 +116,7 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request) {
 // issueOf is an issue as the API answers with it.
 func (s *Server) issueOf(v syncer.IssueView) Issue {
 	is := v.Issue
-	out := Issue{Item: item(is.Item), SubIssues: []IssueRef{}, Projects: []ProjectItem{}, Timeline: Timeline{Events: []IssueEvent{}},
+	out := Issue{Item: item(is.Item), Following: following(is.Following), SubIssues: []IssueRef{}, Projects: []ProjectItem{}, Timeline: Timeline{Events: []IssueEvent{}},
 		Reactions: []Reaction{}, FetchedAt: v.FetchedAt.UTC().Format(time.RFC3339), Refreshing: v.Refreshing, Warning: v.Warning, Unmade: v.Unmade}
 	if is.PR {
 		return out

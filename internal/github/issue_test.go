@@ -17,6 +17,8 @@ const issueObj = `{"__typename":"Issue","id":"I_1","number":12,"title":"Crash on
 "repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},"bodyHTML":"<p>It crashes.</p>",
 "labels":{"nodes":[{"name":"bug","color":"d73a4a"}]},"assignees":{"nodes":[{"login":"hubot"}]},"comments":{"totalCount":1},
 "milestone":{"title":"v1.0"},"issueType":{"name":"Bug","color":"RED"},
+"viewerSubscription":"SUBSCRIBED","viewerCanSubscribe":true,"participants":{"totalCount":3,"nodes":[{"login":"octocat"},{"login":"hubot"}]},
+"closedByPullRequestsReferences":{"nodes":[{"__typename":"PullRequest","id":"PR_9","number":9,"title":"Fix the crash","state":"MERGED","repository":{"nameWithOwner":"octo-org/tool"}}]},
 "parent":{"number":3,"title":"Stability","state":"OPEN","repository":{"nameWithOwner":"octo-org/tool"}},
 "subIssuesSummary":{"total":3,"completed":1},
 "subIssues":{"nodes":[{"number":13,"title":"Log the crash","state":"CLOSED","repository":{"nameWithOwner":"octo-org/tool"}}]},
@@ -49,6 +51,10 @@ func TestIssue(t *testing.T) {
 	}
 	if is.Number != 12 || is.PR || is.StateReason != "COMPLETED" || is.Milestone != "v1.0" || is.Type != "Bug" || is.BodyHTML != "<p>It crashes.</p>" {
 		t.Errorf("issue %+v", is)
+	}
+	if f := is.Following; f.Subscription != "SUBSCRIBED" || !f.CanSubscribe || f.ParticipantCount != 3 || len(f.Participants) != 2 ||
+		len(f.Linked) != 1 || !f.Linked[0].PR || f.Linked[0].Number != 9 || f.Linked[0].State != "MERGED" {
+		t.Errorf("following %+v", f)
 	}
 	if is.Parent == nil || is.Parent.Number != 3 || len(is.SubIssues) != 1 || is.SubTotal != 3 || is.SubDone != 1 {
 		t.Errorf("parent %+v, subs %+v", is.Parent, is.SubIssues)

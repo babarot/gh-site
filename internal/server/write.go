@@ -20,7 +20,7 @@ var nodeID = regexp.MustCompile(`^[A-Za-z0-9_=-]{1,100}$`)
 var (
 	ops = []string{model.OpCreate, model.OpTitle, model.OpBody, model.OpComment, model.OpEditComment, model.OpDeleteComment,
 		model.OpLabels, model.OpAssignees, model.OpMilestone, model.OpType, model.OpClose, model.OpReopen, model.OpParent,
-		model.OpAddSub, model.OpRemoveSub, model.OpMoveSub, model.OpAddProject, model.OpSetField, model.OpReact}
+		model.OpAddSub, model.OpRemoveSub, model.OpMoveSub, model.OpAddProject, model.OpSetField, model.OpReact, model.OpSubscribe}
 	reasons  = []string{"", "COMPLETED", "NOT_PLANNED", "DUPLICATE"}
 	contents = []string{"THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"}
 )
@@ -82,7 +82,7 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request) {
 // not be asked.
 func writeStatus(err error) int {
 	switch {
-	case errors.Is(err, github.ErrNoProjectScope):
+	case errors.Is(err, github.ErrNoProjectScope), errors.Is(err, github.ErrNoNotificationsScope):
 		return http.StatusForbidden
 	case errors.Is(err, github.ErrNotFound):
 		return http.StatusNotFound

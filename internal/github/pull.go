@@ -70,6 +70,8 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!, $last: 
     pullRequest(number: $number) {
       viewerDidAuthor viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen viewerCanReact
       viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerLatestReview { state }
+      ` + followFields + `
+      closingIssuesReferences(first: 10) { nodes { __typename ` + refFields + ` } }
       autoMergeRequest { mergeMethod enabledBy { login } }
       isDraft ` + itemFields + `
       bodyHTML
@@ -115,6 +117,7 @@ func pullDocument() string { return strings.Replace(pullQuery, "TIMELINE", pullT
 
 type pullNode struct {
 	itemNode
+	followNode
 	BodyHTML                 string
 	Milestone                *struct{ Title string }
 	BaseRefName, HeadRefName string
@@ -226,6 +229,7 @@ func (c *Client) Pull(ctx context.Context, repo string, number int) (model.Pull,
 	n := resp.Repository.PullRequest
 	n.Typename = "PullRequest"
 	p := n.pull()
+	p.NoScope = !c.notificationsWritable()
 	r := resp.Repository.repoMergeNode
 	for _, m := range []struct {
 		ok   bool
@@ -303,6 +307,7 @@ func (n *pullNode) pull() model.Pull {
 		p.Reviewers = append(p.Reviewers, model.Reviewer{Login: l, Team: team, State: "REQUESTED"})
 	}
 	p.Timeline = n.TimelineItems.timeline()
+	p.Following = n.following()
 	p.Mine = n.ViewerDidAuthor
 	p.Can = model.PullCan{Update: n.ViewerCanUpdate, Label: n.ViewerCanLabel, Assign: n.ViewerCanAssign, Close: n.ViewerCanClose,
 		Reopen: n.ViewerCanReopen, React: n.ViewerCanReact, EnableAutoMerge: n.ViewerCanEnableAutoMerge,

@@ -31,6 +31,7 @@ import {
   UnlockIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { FollowSections } from "./Following";
 import { Avatar } from "./Avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -937,6 +938,7 @@ function Side({ is }: { is: Issue }) {
           )}
         </SideSection>
       )}
+      <FollowSections f={is.following} repo={it.repo} number={it.number} pr={false} onSubscribe={(on) => void run({ op: "subscribe", undo: !on })} />
     </aside>
   );
 }

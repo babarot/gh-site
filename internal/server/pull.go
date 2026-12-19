@@ -33,7 +33,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) pullOf(v syncer.PullView) Pull {
 	p := v.Pull
-	out := Pull{Item: item(p.Item), BodyHTML: s.safe(p.BodyHTML), Milestone: p.Milestone, BaseRef: p.BaseRef, HeadRef: p.HeadRef,
+	out := Pull{Item: item(p.Item), Following: following(p.Following), BodyHTML: s.safe(p.BodyHTML), Milestone: p.Milestone, BaseRef: p.BaseRef, HeadRef: p.HeadRef,
 		HeadRepo: p.HeadRepo, HeadOID: p.HeadOID, Merged: p.Merged, MergedBy: p.MergedBy, Mergeable: p.Mergeable,
 		MergeState: p.MergeState, ReviewDecision: p.ReviewDecision, Additions: p.Additions, Deletions: p.Deletions,
 		ChangedFiles: p.ChangedFiles, Commits: p.Commits, Checks: Checks{State: p.Checks.State, Total: p.Checks.Total, Runs: []Check{}},
@@ -164,7 +164,7 @@ var (
 	pullOps = []string{model.OpTitle, model.OpBody, model.OpComment, model.OpEditComment, model.OpDeleteComment, model.OpLabels,
 		model.OpAssignees, model.OpMilestone, model.OpClose, model.OpReopen, model.OpReact, model.OpReviewers, model.OpReady,
 		model.OpDraft, model.OpMerge, model.OpAutoMerge, model.OpNoAutoMerge, model.OpReview, model.OpThread, model.OpReply,
-		model.OpResolve, model.OpUnresolve, model.OpDiscard}
+		model.OpResolve, model.OpUnresolve, model.OpDiscard, model.OpSubscribe}
 	sides   = []string{"LEFT", "RIGHT"}
 	methods = []string{"", "MERGE", "SQUASH", "REBASE"}
 	events  = []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}

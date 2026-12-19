@@ -17,7 +17,9 @@ var pullJSON = `{"data":{"repository":{
   "viewerDefaultMergeMethod":"SQUASH","viewerPermission":"WRITE",
   "pullRequest":{
   "viewerDidAuthor":true,"viewerCanUpdate":true,"viewerCanReact":true,"viewerCanEnableAutoMerge":false,"viewerCanDisableAutoMerge":true,
-  "viewerLatestReview":{"state":"COMMENTED"},"autoMergeRequest":{"mergeMethod":"SQUASH","enabledBy":{"login":"octocat"}},
+  "viewerLatestReview":{"state":"COMMENTED"},"viewerSubscription":"UNSUBSCRIBED","viewerCanSubscribe":true,
+  "participants":{"totalCount":1,"nodes":[{"login":"octocat"}]},
+  "closingIssuesReferences":{"nodes":[{"__typename":"Issue","id":"I_3","number":3,"title":"Stability","state":"OPEN","repository":{"nameWithOwner":"octo-org/tool"}}]},"autoMergeRequest":{"mergeMethod":"SQUASH","enabledBy":{"login":"octocat"}},
   "id":"PR_1","number":7,"title":"Add a timeout","state":"MERGED","isDraft":false,"createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-02T00:00:00Z",
   "repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},"labels":{"nodes":[]},"assignees":{"nodes":[]},"comments":{"totalCount":1},
   "bodyHTML":"<p>Waits.</p>","milestone":null,"baseRefName":"main","baseRefOid":"` + baseB + `","headRefName":"timeout","headRefOid":"` + headA + `",
@@ -48,6 +50,9 @@ func TestPull(t *testing.T) {
 	p, err := c.Pull(context.Background(), "octo-org/tool", 7)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f := p.Following; f.Subscription != "UNSUBSCRIBED" || len(f.Linked) != 1 || f.Linked[0].PR || f.Linked[0].Number != 3 {
+		t.Errorf("following %+v", f)
 	}
 	// merged by a merge commit: its first parent is the base to compare
 	if p.DiffBase != baseP || p.HeadOID != headA || !p.Merged || p.MergedBy != "hubot" || p.HeadRepo != "octocat/tool" || !p.PR {

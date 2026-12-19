@@ -435,6 +435,26 @@ export interface OrderRequest {
   order: string[];
 }
 /**
+ * Following is whether the viewer gets an issue's or a pull request's
+ * notifications and may change that, who took part in it (some of them, and
+ * how many), and the pull requests that close the issue, or the issues the
+ * pull request closes.
+ */
+export interface Following {
+  /**
+   * Subscription is SUBSCRIBED, UNSUBSCRIBED or IGNORED.
+   */
+  subscription: string;
+  canSubscribe: boolean;
+  /**
+   * NoScope is true when the token may not change subscriptions.
+   */
+  noScope: boolean;
+  participants: string[];
+  participantCount: number /* int */;
+  linked: IssueRef[];
+}
+/**
  * IssueRef is an issue or pull request another one points to.
  */
 export interface IssueRef {
@@ -585,6 +605,10 @@ export interface ProjectItem {
  */
 export interface Issue {
   item: Item;
+  /**
+   * Following is who follows it and what it links to.
+   */
+  following: Following;
   /**
    * StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
    * when GitHub gives none.
@@ -739,6 +763,10 @@ export interface Markdown {
  */
 export interface Pull {
   item: Item;
+  /**
+   * Following is who follows it and what it links to.
+   */
+  following: Following;
   bodyHTML: string;
   milestone?: string;
   baseRef: string;

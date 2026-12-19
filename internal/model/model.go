@@ -145,8 +145,26 @@ type Ref struct {
 }
 
 // Issue is an issue as its page shows it.
+// Following is who follows an issue or a pull request and what it links to:
+// whether the viewer gets its notifications, who took part in it, and, for
+// an issue, the pull requests that close it, or for a pull request, the
+// issues it closes.
+type Following struct {
+	// Subscription is SUBSCRIBED, UNSUBSCRIBED or IGNORED.
+	Subscription string
+	CanSubscribe bool
+	// NoScope is true when the token may not change subscriptions.
+	NoScope bool
+	// Participants are some of those who took part; ParticipantCount
+	// counts them all.
+	Participants     []string
+	ParticipantCount int
+	Linked           []Ref
+}
+
 type Issue struct {
 	Item
+	Following
 	// StateReason is COMPLETED, NOT_PLANNED, DUPLICATE or REOPENED; empty
 	// when GitHub gives none.
 	StateReason string
@@ -255,6 +273,7 @@ type Event struct {
 // Pull is a pull request as its page shows it.
 type Pull struct {
 	Item
+	Following
 	BodyHTML  string
 	Milestone string
 	// BaseRef and HeadRef are the branches; HeadRepo is the head's
@@ -483,6 +502,7 @@ const (
 	OpAddProject    = "addProject"    // Target
 	OpSetField      = "setField"      // Target (the Project), Item, Field, Option
 	OpReact         = "react"         // Target, Content, Undo
+	OpSubscribe     = "subscribe"     // Undo to unsubscribe
 
 	// Only of a pull request.
 	OpReviewers   = "reviewers"   // Add, Remove: logins, or org/team for a team
