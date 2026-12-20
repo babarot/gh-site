@@ -39,6 +39,7 @@ import { CommentBox } from "../item/CommentBox";
 import { SideSection } from "../item/SideSection";
 import { EventRow } from "../item/Timeline";
 import { Title } from "../item/Title";
+import { PendingItem } from "../item/Pending";
 import { type Change, useWrites, WritesContext } from "../item/writes";
 import { pullKey } from "../queries";
 import { useSending } from "../useSending";
@@ -81,7 +82,7 @@ export function PullPage({ tab }: { tab: PullTab }) {
     refetchOnMount: "always",
   });
   if (!ok) return <Blank title="No such pull request">{number} is not a pull request number.</Blank>;
-  if (pull.isPending) return <p className="color-fg-muted p-3">Loading…</p>;
+  if (pull.isPending) return <PendingItem repo={repo} number={n} pr files={tab === "files"} />;
   if (pull.isError && !pull.data)
     return (
       <div className="flash flash-error" role="alert">

@@ -120,6 +120,25 @@ describe("a pull request", () => {
     expect((await screen.findAllByRole("heading", { name: /Add a timeout/ })).length).toBeGreaterThan(0);
   });
 
+  it("shows what the list knew of it at once, and bars where the rest will be, while it is read", async () => {
+    serve(...base, search);
+    // the pull request does not come
+    const served = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) =>
+      String(input).startsWith("/api/pull?") || String(input).startsWith("/api/threads?") ? new Promise<Response>(() => {}) : served(input, init),
+    );
+    const { container } = show("/views/review-requested");
+    fireEvent.click(await screen.findByText("Change 1"));
+    expect(await screen.findByRole("heading", { name: /Change 1/ })).toBeTruthy();
+    expect(screen.getByText("Open", { selector: ".state" })).toBeTruthy();
+    expect(screen.getByText("hubot", { selector: "b" })).toBeTruthy();
+    const pending = screen.getByRole("status", { name: "Reading octo-org/tool#1" });
+    expect(pending.getAttribute("aria-busy")).toBe("true");
+    // the bars wait a moment, so what comes at once shows none
+    expect(container.querySelector(".skel")).toBeNull();
+    await vi.waitFor(() => expect(pending.querySelector(".skel-box")).toBeTruthy());
+  });
+
   it("shows the conversation: reviews with their comments on lines, and whether it can be merged", async () => {
     serve(...base, route("/api/pull", pull()), threads);
     show("/github.com/octo-org/tool/pull/7");

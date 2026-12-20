@@ -5,6 +5,7 @@ import { api } from "./api";
 import { Avatar } from "./Avatar";
 import type { Commit, Pull } from "./gen/server";
 import { ago } from "./time";
+import * as Skel from "./Skeleton";
 
 // CommitList is a pull request's commits, by the day they were made, the
 // oldest first, as GitHub shows them.
@@ -15,7 +16,12 @@ export function CommitList({ p }: { p: Pull }) {
     queryFn: () => api.commits(it.repo, it.number, p.headOid),
     staleTime: 60_000,
   });
-  if (q.isPending) return <p className="color-fg-muted f6">Loading…</p>;
+  if (q.isPending)
+    return (
+      <Skel.Pending label="Reading the commits">
+        <Skel.Rows n={4} />
+      </Skel.Pending>
+    );
   if (q.isError) return <p className="color-fg-danger f6">Could not read the commits: {q.error.message}</p>;
   const { commits, total } = q.data;
   const days: [string, Commit[]][] = [];

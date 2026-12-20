@@ -5,10 +5,11 @@ import { api } from "./api";
 import { DiffView, diffKey } from "./Diff";
 import type { Item, Pull } from "./gen/server";
 import { issueKey, pullKey } from "./queries";
-import { ItemLink, itemPath, StateIcon } from "./ItemRow";
+import { ItemLink, itemPath, knownOf, StateIcon } from "./ItemRow";
 import { Link } from "react-router";
 import { Markdown } from "./Markdown";
 import { ago } from "./time";
+import * as Skel from "./Skeleton";
 
 // ItemPreview is what a list shows of the item chosen in it, to look over
 // before choosing it: for a pull request, how it stands, its description
@@ -52,11 +53,11 @@ export const ItemPreview = forwardRef<
             <button type="button" className={selected ? "btn btn-sm" : "btn btn-sm btn-primary"} onClick={onSelectNext}>
               {selected ? <XIcon size={14} /> : <CheckIcon size={14} />} {selected ? "Unselect" : "Select and next"}
             </button>
-            <Link className="btn btn-sm" to={itemPath(item)}>
+            <Link className="btn btn-sm" to={itemPath(item)} state={knownOf(item)}>
               Open
             </Link>
             {item.pr && (
-              <Link className="btn btn-sm" to={`${itemPath(item)}/files`}>
+              <Link className="btn btn-sm" to={`${itemPath(item)}/files`} state={knownOf(item)}>
                 <FileDiffIcon size={14} /> Files
               </Link>
             )}
@@ -91,7 +92,13 @@ function PullPreview({ item, onShown }: { item: Item; onShown?: (id: string, hea
     onShown?.(item.id, h);
   };
   if (pull.isError) return <Failed what="the pull request" err={pull.error} />;
-  if (!p || head === null) return <p className="color-fg-muted">Loading…</p>;
+  if (!p || head === null)
+    return (
+      <Skel.Pending label="Reading the pull request">
+        <Skel.Box lines={4} />
+        <Skel.Diff lines={10} />
+      </Skel.Pending>
+    );
   return (
     <>
       <Description html={p.bodyHTML} />
@@ -205,7 +212,12 @@ function PullState({ p }: { p: Pull }) {
 function IssuePreview({ item }: { item: Item }) {
   const issue = useQuery({ queryKey: issueKey(item.repo, item.number), queryFn: () => api.issue(item.repo, item.number), staleTime: 60_000 });
   if (issue.isError) return <Failed what="the issue" err={issue.error} />;
-  if (!issue.data) return <p className="color-fg-muted">Loading…</p>;
+  if (!issue.data)
+    return (
+      <Skel.Pending label="Reading the issue">
+        <Skel.Box lines={5} />
+      </Skel.Pending>
+    );
   return <Description html={issue.data.bodyHTML} />;
 }
 

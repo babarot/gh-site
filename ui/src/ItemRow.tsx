@@ -69,6 +69,16 @@ const reviews: Record<string, [string, string]> = {
 
 type Numbered = { repo: string; number: number; pr: boolean };
 
+// Known is what a link knows of the issue or pull request it opens: its
+// page shows it while it reads the rest. It goes in the link's state.
+export type Known = Numbered & { title?: string; state?: string; draft?: boolean; author?: string };
+
+// knownOf is what of item a link passes on.
+export function knownOf(item: Known): { known: Known } {
+  const { repo, number, pr, title, state, draft, author } = item;
+  return { known: { repo, number, pr, title, state, draft, author } };
+}
+
 export function githubURL(item: Numbered): string {
   return `https://github.com/${item.repo}/${item.pr ? "pull" : "issues"}/${item.number}`;
 }
@@ -79,9 +89,9 @@ export function itemPath(item: Numbered): string {
 }
 
 // ItemLink opens an issue or a pull request in gh-site.
-export function ItemLink({ item, className, children }: { item: Numbered; className?: string; children: React.ReactNode }) {
+export function ItemLink({ item, className, children }: { item: Known; className?: string; children: React.ReactNode }) {
   return (
-    <Link className={className} to={itemPath(item)}>
+    <Link className={className} to={itemPath(item)} state={knownOf(item)}>
       {children}
     </Link>
   );

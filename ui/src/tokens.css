@@ -65,6 +65,10 @@
   --gs-radius-prompt: var(--borderRadius-large);
   --gs-radius-pill: 999px;
 
+  /* the bars drawn in place of what is still being read */
+  --gs-skeleton-bg: var(--bgColor-neutral-muted);
+  --gs-skeleton-radius: var(--borderRadius-small);
+
   /* the mark at the left of a row: the one in focus, or one not seen */
   --gs-row-mark-width: 3px;
   --gs-row-focus-shadow: inset 2px 0 0 var(--borderColor-accent-emphasis);

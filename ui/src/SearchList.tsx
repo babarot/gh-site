@@ -8,7 +8,7 @@ import { api } from "./api";
 import { Blank } from "./Blank";
 import type { PRStatus, Pull, Row, SearchResult } from "./gen/server";
 import { useUnread } from "./unread";
-import { ItemRow, itemPath } from "./ItemRow";
+import { ItemRow, itemPath, knownOf } from "./ItemRow";
 import { NotSeen, OneByOne, type Step } from "./OneByOne";
 import { ItemPreview } from "./Preview";
 import { listKey, pullKey } from "./queries";
@@ -16,6 +16,7 @@ import { useMedia } from "./Narrow";
 import { scopeLabel } from "./scope";
 import { ago } from "./time";
 import { useStatuses } from "./useStatuses";
+import * as Skel from "./Skeleton";
 
 // defaultLimit is how many items a list shows when its view names no number.
 export const defaultLimit = 100;
@@ -190,7 +191,7 @@ export function SearchList(props: {
       else if (e.key === " ") selectNext();
       else if (e.key === "d") page(1);
       else if (e.key === "u") page(-1);
-      else if (e.key === "o") navigate(itemPath(focused.item));
+      else if (e.key === "o") navigate(itemPath(focused.item), { state: knownOf(focused.item) });
       else return;
       e.preventDefault();
     };
@@ -270,7 +271,11 @@ export function SearchList(props: {
   );
   const listing = (
     <>
-      {list.isPending && q !== "" && <p className="color-fg-muted p-3">Loading…</p>}
+      {list.isPending && q !== "" && (
+        <Skel.Pending label="Reading the list">
+          <Skel.Rows n={8} />
+        </Skel.Pending>
+      )}
       {list.isError && (
         <div className="flash flash-error" role="alert">
           Could not read the list: {list.error.message}

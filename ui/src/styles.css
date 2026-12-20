@@ -3645,3 +3645,125 @@ td.diff-empty {
     backdrop-filter: var(--gs-panel-filter);
   }
 }
+
+/* Placeholders: grey bars in the shape of what is still being read
+   (Skeleton.tsx). They pulse, unless motion is to be kept down. */
+.skel {
+  display: block;
+  height: 14px;
+  background: var(--gs-skeleton-bg);
+  border-radius: var(--gs-skeleton-radius);
+  animation: skel-pulse 1.6s ease-in-out infinite;
+}
+
+.skel-sm {
+  height: 10px;
+}
+
+.skel-title {
+  height: 24px;
+  margin: 6px 0;
+}
+
+.skel-inline {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+@keyframes skel-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel {
+    animation: none;
+  }
+}
+
+.skel-text,
+.skel-diff,
+.skel-side-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-rows,
+.skel-box {
+  overflow: hidden;
+  border: var(--borderWidth-thin) solid var(--gs-box-border);
+  border-radius: var(--gs-box-radius);
+}
+
+.skel-box {
+  margin-bottom: 16px;
+}
+
+.skel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.skel-row + .skel-row {
+  border-top: var(--borderWidth-thin) solid var(--gs-box-border);
+}
+
+.skel-box-head {
+  padding: 12px 16px;
+  background: var(--bgColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--gs-box-border);
+}
+
+.skel-box-body {
+  padding: 16px;
+}
+
+.skel-diff {
+  padding: 12px 16px;
+}
+
+.skel-events {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 0 20px 16px;
+}
+
+.skel-event {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.skel-dot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.skel-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* in a grid of cards, the grid spaces them */
+.cards > .skel-box {
+  margin-bottom: 0;
+}
+
+/* in a box of its own, the rows take its border */
+.skel-in-box .skel-rows {
+  border: 0;
+  border-radius: 0;
+}

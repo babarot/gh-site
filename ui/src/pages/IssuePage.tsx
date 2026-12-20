@@ -28,6 +28,7 @@ import { CommentBox } from "../item/CommentBox";
 import { SideSection } from "../item/SideSection";
 import { EventRow, RefLink } from "../item/Timeline";
 import { Title } from "../item/Title";
+import { PendingItem } from "../item/Pending";
 import { type Change, useWrites, WritesContext } from "../item/writes";
 import { issueKey } from "../queries";
 import { IssueFinder, Picker } from "../Picker";
@@ -55,7 +56,7 @@ export function IssuePage() {
     refetchInterval: refreshEvery,
   });
   if (!Number.isInteger(n) || n < 1) return <Blank title="No such issue">{number} is not an issue number.</Blank>;
-  if (issue.isPending) return <p className="color-fg-muted p-3">Loading…</p>;
+  if (issue.isPending) return <PendingItem repo={repo} number={n} pr={false} />;
   // a read again that failed leaves the issue as it was read
   if (issue.isError && !issue.data)
     return (

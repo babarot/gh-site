@@ -21,6 +21,7 @@ import { Blank } from "../Blank";
 import { repoPath } from "../paths";
 import { inScope, scopeLabel, useScope, withScope } from "../scope";
 import { ago } from "../time";
+import * as Skel from "../Skeleton";
 
 // refreshEvery is how often the cards ask the server again: as often as it
 // reads them from GitHub again.
@@ -83,7 +84,13 @@ export function Home({ login }: { login?: string }) {
           Could not change the favorites: {favs.error}
         </div>
       )}
-      {home.isPending && <p className="color-fg-muted">Loading…</p>}
+      {home.isPending && (
+        <Skel.Pending label="Reading your repositories" className="cards">
+          {[0, 1, 2, 3].map((i) => (
+            <Skel.Box key={i} lines={4} />
+          ))}
+        </Skel.Pending>
+      )}
       {home.data && home.data.cards.length === 0 && (
         <Blank title="No favorite repositories yet">
           Add the repositories you work on, and their newest issues and pull requests show here.{" "}

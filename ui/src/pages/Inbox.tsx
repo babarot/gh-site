@@ -4,10 +4,11 @@ import { Link, useSearchParams } from "react-router";
 import type { Notification } from "../gen/server";
 import { BulkDialog, LastJob } from "../Bulk";
 import { useInbox, useMarkInbox } from "../unread";
-import { itemPath, StateIcon } from "../ItemRow";
+import { itemPath, knownOf, StateIcon } from "../ItemRow";
 import { useNarrow } from "../Narrow";
 import { inScope, useScope } from "../scope";
 import { ago } from "../time";
+import * as Skel from "../Skeleton";
 
 const hideKey = "gh-site:inbox-hide-closed";
 
@@ -141,7 +142,11 @@ export function Inbox({ login }: { login?: string }) {
             <LastJob id={lastJob} onOpen={() => setDialog({ op: "", job: lastJob })} />
           </div>
         )}
-        {inbox.isPending && <div className="inbox-note color-fg-muted">Loading…</div>}
+        {inbox.isPending && (
+          <Skel.Pending label="Reading the inbox" className="skel-in-box">
+            <Skel.Rows n={8} />
+          </Skel.Pending>
+        )}
         {inbox.isError && <div className="inbox-note color-fg-danger">Could not read the inbox: {inbox.error.message}</div>}
         {inbox.data && !inbox.data.fetchedAt && <div className="inbox-note color-fg-muted">Reading notifications from GitHub…</div>}
         {inbox.data?.fetchedAt && shown.length === 0 && (
@@ -209,7 +214,7 @@ function Row(props: { n: Notification; selected: boolean; onSelect: (on: boolean
           {n.number ? ` #${n.number}` : ""}
         </div>
         {n.number ? (
-          <Link className="inbox-title" to={itemPath({ repo: n.repo, number: n.number, pr: n.kind === "PullRequest" })}>
+          <Link className="inbox-title" to={itemPath({ repo: n.repo, number: n.number, pr: n.kind === "PullRequest" })} state={knownOf({ repo: n.repo, number: n.number, pr: n.kind === "PullRequest", title: n.title, state: n.state })}>
             {title}
           </Link>
         ) : (

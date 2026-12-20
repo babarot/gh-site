@@ -21,6 +21,7 @@ import { useSending } from "./useSending";
 import { githubURL } from "./ItemRow";
 import { Markdown } from "./Markdown";
 import { ago } from "./time";
+import * as Skel from "./Skeleton";
 
 // largeFile is how many lines a file's diff has before it is folded until
 // asked for.
@@ -209,7 +210,12 @@ export function DiffView(props: {
           )}
           {props.review}
         </div>
-        {diff.isPending && <p className="color-fg-muted">Loading the diff…</p>}
+        {diff.isPending && (
+          <Skel.Pending label="Reading the diff">
+            <Skel.Diff lines={12} />
+            <Skel.Diff lines={6} />
+          </Skel.Pending>
+        )}
         {diff.isError && (
           <div className="flash flash-error" role="alert">
             Could not read the diff: {diff.error.message}
