@@ -1333,6 +1333,19 @@ td.diff-num.diff-chosen,
   margin-bottom: 12px;
 }
 
+/* the view's buttons stay together; what the diff is of gives way to them */
+.diff-views {
+  display: flex;
+  flex: none;
+}
+
+.diff-at {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .diff-bar .btn[aria-pressed="true"] {
   color: var(--fgColor-onEmphasis);
   background: var(--bgColor-accent-emphasis);
