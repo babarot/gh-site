@@ -47,7 +47,10 @@ func TestListPages(t *testing.T) {
 	if err != nil || len(changed) != 3 {
 		t.Fatalf("first page: %v, %v", changed, err)
 	}
-	if _, err := s.PutListPage("q", ListPage{Page: 2, After: "c1", Total: 5, FetchedAt: at}, 3, items(4, 2, 1)); err != nil {
+	// a bot's picture is kept with the item it wrote
+	page2 := items(4, 2, 1)
+	page2[1].Author, page2[1].AuthorAvatarURL = "hubot", "https://avatars.githubusercontent.com/in/1?s=80&v=4"
+	if _, err := s.PutListPage("q", ListPage{Page: 2, After: "c1", Total: 5, FetchedAt: at}, 3, page2); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := s.ListMembers("q")
@@ -56,6 +59,9 @@ func TestListPages(t *testing.T) {
 	}
 	if it := ms[0].Item; it.Labels[0].Color != "d73a4a" || len(it.Assignees) != 0 || !it.UpdatedAt.Equal(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("item %+v", it)
+	}
+	if it := ms[4].Item; it.Author != "hubot" || it.AuthorAvatarURL != "https://avatars.githubusercontent.com/in/1?s=80&v=4" || ms[0].Item.AuthorAvatarURL != "" {
+		t.Errorf("bot's picture %+v", it)
 	}
 
 	// The first page read again: I_2 changed and I_9 came in; I_3 left the

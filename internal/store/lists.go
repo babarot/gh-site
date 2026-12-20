@@ -65,13 +65,13 @@ func (s *Store) ListPages(list string) ([]ListPage, error) {
 	return out, rows.Err()
 }
 
-const itemColumns = `items.id, repo, number, pr, state, draft, title, author, labels, assignees, comments, created_at, updated_at`
+const itemColumns = `items.id, repo, number, pr, state, draft, title, author, author_avatar, labels, assignees, comments, created_at, updated_at`
 
 func scanItem(sc interface{ Scan(...any) error }, extra ...any) (model.Item, error) {
 	var it model.Item
 	var labels, assignees string
 	var created, updated int64
-	dest := append([]any{&it.ID, &it.Repo, &it.Number, &it.PR, &it.State, &it.Draft, &it.Title, &it.Author,
+	dest := append([]any{&it.ID, &it.Repo, &it.Number, &it.PR, &it.State, &it.Draft, &it.Title, &it.Author, &it.AuthorAvatarURL,
 		&labels, &assignees, &it.Comments, &created, &updated}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return model.Item{}, err
@@ -135,12 +135,12 @@ func (s *Store) PutListPage(list string, p ListPage, start int, items []model.It
 			continue
 		}
 		changed = append(changed, it.ID)
-		if _, err := tx.Exec(`INSERT INTO items (id, repo, number, pr, state, draft, title, author, labels, assignees, comments, created_at, updated_at, fetched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		if _, err := tx.Exec(`INSERT INTO items (id, repo, number, pr, state, draft, title, author, author_avatar, labels, assignees, comments, created_at, updated_at, fetched_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET repo = excluded.repo, number = excluded.number, pr = excluded.pr, state = excluded.state,
-			draft = excluded.draft, title = excluded.title, author = excluded.author, labels = excluded.labels, assignees = excluded.assignees,
+			draft = excluded.draft, title = excluded.title, author = excluded.author, author_avatar = excluded.author_avatar, labels = excluded.labels, assignees = excluded.assignees,
 			comments = excluded.comments, created_at = excluded.created_at, updated_at = excluded.updated_at, fetched_at = excluded.fetched_at`,
-			it.ID, it.Repo, it.Number, it.PR, it.State, it.Draft, it.Title, it.Author, jsonText(it.Labels), jsonText(it.Assignees),
+			it.ID, it.Repo, it.Number, it.PR, it.State, it.Draft, it.Title, it.Author, it.AuthorAvatarURL, jsonText(it.Labels), jsonText(it.Assignees),
 			it.Comments, it.CreatedAt.Unix(), it.UpdatedAt.Unix(), at); err != nil {
 			return nil, err
 		}

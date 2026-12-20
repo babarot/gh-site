@@ -67,7 +67,7 @@ export function SideFold(props: { labels: Label[]; assignees: string[]; reviewer
                   <PeopleIcon size={12} />
                 </span>
               ) : (
-                <Avatar key={r.name} login={r.name} size={20} />
+                <Avatar key={r.name} login={r.name} src={r.avatarUrl} size={20} />
               ),
             )}
           </span>

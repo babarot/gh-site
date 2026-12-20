@@ -255,6 +255,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                   id={it.id}
                   body
                   actor={it.author}
+                  avatarUrl={it.authorAvatarUrl}
                   at={it.createdAt}
                   html={p.bodyHTML}
                   canEdit={p.can.update}
@@ -453,6 +454,7 @@ function PullEvents({ p, threads }: { p: Pull; threads: Thread[] }) {
                 repo={it.repo}
                 id={e.id}
                 actor={e.actor}
+                avatarUrl={e.actorAvatarUrl}
                 at={e.at}
                 html={e.bodyHTML ?? ""}
                 association={e.association}
@@ -500,7 +502,7 @@ function Review({ e, threads }: { e: IssueEvent; threads: Thread[] }) {
           <Icon size={16} />
         </span>
         <div className="tl-event-text">
-          <Avatar login={e.actor} size={16} /> <b>{e.actor || "ghost"}</b> {words} <span className="color-fg-muted">{ago(e.at)}</span>
+          <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <b>{e.actor || "ghost"}</b> {words} <span className="color-fg-muted">{ago(e.at)}</span>
         </div>
       </div>
       {(e.bodyHTML || threads.length > 0) && (

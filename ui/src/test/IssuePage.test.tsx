@@ -42,6 +42,25 @@ describe("an issue", () => {
     refreshing: false,
   });
 
+  it("shows a bot by the picture GitHub gives for it, not by its login", async () => {
+    const pic = "https://avatars.githubusercontent.com/in/1?s=80&v=4";
+    const is = issue();
+    is.timeline.events = [
+      ev("IC_1", "IssueComment", { actor: "renovate", actorAvatarUrl: pic, bodyHTML: "<p>Updated.</p>" }),
+      ev("LE_1", "LabeledEvent", { actor: "renovate", actorAvatarUrl: pic, label: { name: "bug", color: "d73a4a" } }),
+      ev("CE_1", "ClosedEvent", { reason: "COMPLETED" }),
+    ];
+    serve(...base, route("/api/issue", is));
+    const { container } = show("/github.com/octo-org/tool/issues/12");
+    expect(await screen.findByText("Updated.")).toBeTruthy();
+    const srcs = [...container.querySelectorAll<HTMLImageElement>("img.avatar")].map((i) => new URL(i.src).searchParams.get("u"));
+    expect(srcs.filter((u) => u === pic)).toHaveLength(2);
+    // a user's is still found by the login
+    expect(srcs).toContain("https://github.com/hubot.png?size=32");
+    expect(srcs.some((u) => u?.startsWith("https://github.com/renovate.png"))).toBe(false);
+    expect(screen.getByText("Bot")).toBeTruthy();
+  });
+
   it("shows the body, the timeline and the side, and reads older events when asked", async () => {
     serve(...base, route("/api/issue", issue("Y3Vyc29y")), route("/api/timeline", { total: 60, events: [ev("IC_0", "IssueComment", { bodyHTML: "<p>First!</p>" })] }));
     show("/github.com/octo-org/tool/issues/12");

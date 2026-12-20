@@ -57,7 +57,7 @@ func ref(r *model.Ref) *IssueRef {
 func (s *Server) timelineOf(tl model.Timeline) Timeline {
 	out := Timeline{Events: []IssueEvent{}, Total: tl.Total, Before: tl.Before}
 	for _, e := range tl.Events {
-		ev := IssueEvent{ID: e.ID, Kind: e.Kind, Actor: e.Actor, At: e.At.UTC().Format(time.RFC3339), Edited: e.Edited,
+		ev := IssueEvent{ID: e.ID, Kind: e.Kind, Actor: e.Actor, ActorAvatarURL: e.ActorAvatarURL, At: e.At.UTC().Format(time.RFC3339), Edited: e.Edited,
 			Association: e.Association, Subject: e.Subject, From: e.From, To: e.To, Ref: ref(e.Ref), Commit: e.Commit,
 			CommitTitle: e.CommitTitle, WillClose: e.WillClose, Reason: e.Reason, Reactions: reactionsOf(e.Reactions),
 			CanEdit: e.CanEdit, CanDelete: e.CanDelete, State: e.State, Threads: e.Threads}

@@ -162,6 +162,7 @@ function IssueView({ is }: { is: Issue }) {
               id={it.id}
               body
               actor={it.author}
+              avatarUrl={it.authorAvatarUrl}
               at={it.createdAt}
               html={is.bodyHTML}
               canEdit={is.can.update}
@@ -241,6 +242,7 @@ function Events({ is }: { is: Issue }) {
             repo={it.repo}
             id={e.id}
             actor={e.actor}
+            avatarUrl={e.actorAvatarUrl}
             at={e.at}
             html={e.bodyHTML ?? ""}
             association={e.association}

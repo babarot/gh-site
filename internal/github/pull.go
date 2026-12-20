@@ -40,20 +40,20 @@ const pullTimelineTypes = `[ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COM
   CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, REVIEW_DISMISSED_EVENT,
   HEAD_REF_FORCE_PUSHED_EVENT, HEAD_REF_DELETED_EVENT, BASE_REF_CHANGED_EVENT, LOCKED_EVENT, UNLOCKED_EVENT]`
 
-const reviewerFields = `__typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug avatarUrl(size: 80) }`
+const reviewerFields = `__typename ... on User { login } ... on Bot { login avatarUrl(size: 80) } ... on Mannequin { login } ... on Team { slug avatarUrl(size: 80) }`
 
 const pullEventFields = `
-    ... on PullRequestReview { id createdAt author { login } bodyHTML lastEditedAt authorAssociation state viewerCanUpdate viewerCanDelete comments { totalCount } ` + reactionFields + ` }
+    ... on PullRequestReview { id createdAt author { login ... on Bot { avatarUrl(size: 80) } } bodyHTML lastEditedAt authorAssociation state viewerCanUpdate viewerCanDelete comments { totalCount } ` + reactionFields + ` }
     ... on PullRequestCommit { id commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } }
-    ... on MergedEvent { id createdAt actor { login } mergeRefName commit { abbreviatedOid messageHeadline } }
-    ... on ReadyForReviewEvent { id createdAt actor { login } }
-    ... on ConvertToDraftEvent { id createdAt actor { login } }
-    ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ` + reviewerFields + ` } }
-    ... on ReviewRequestRemovedEvent { id createdAt actor { login } requestedReviewer { ` + reviewerFields + ` } }
-    ... on ReviewDismissedEvent { id createdAt actor { login } review { author { login } } }
-    ... on HeadRefForcePushedEvent { id createdAt actor { login } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid } }
-    ... on HeadRefDeletedEvent { id createdAt actor { login } headRefName }
-    ... on BaseRefChangedEvent { id createdAt actor { login } previousRefName currentRefName }
+    ... on MergedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } mergeRefName commit { abbreviatedOid messageHeadline } }
+    ... on ReadyForReviewEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
+    ... on ConvertToDraftEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
+    ... on ReviewRequestedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } requestedReviewer { ` + reviewerFields + ` } }
+    ... on ReviewRequestRemovedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } requestedReviewer { ` + reviewerFields + ` } }
+    ... on ReviewDismissedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } review { author { login ... on Bot { avatarUrl(size: 80) } } } }
+    ... on HeadRefForcePushedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid } }
+    ... on HeadRefDeletedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } headRefName }
+    ... on BaseRefChangedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } previousRefName currentRefName }
   }`
 
 // pullTimelineFields are timelineFields with the events only a pull
@@ -72,18 +72,18 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!, $last: 
       viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerLatestReview { state }
       ` + followFields + `
       closingIssuesReferences(first: 10) { nodes { __typename ` + refFields + ` } }
-      autoMergeRequest { mergeMethod enabledBy { login } }
+      autoMergeRequest { mergeMethod enabledBy { login ... on Bot { avatarUrl(size: 80) } } }
       isDraft ` + itemFields + `
       bodyHTML
       milestone { title }
       baseRefName baseRefOid headRefName headRefOid headRepository { nameWithOwner }
-      merged mergedAt mergedBy { login }
+      merged mergedAt mergedBy { login ... on Bot { avatarUrl(size: 80) } }
       mergeCommit { oid parents(first: 2) { totalCount nodes { oid } } }
       mergeable mergeStateStatus reviewDecision
       additions deletions changedFiles commits { totalCount }
       ` + checkFields + `
       reviewRequests(first: 20) { nodes { requestedReviewer { ` + reviewerFields + ` } } }
-      latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+      latestOpinionatedReviews(first: 20) { nodes { state author { login ... on Bot { avatarUrl(size: 80) } } } }
       ` + reactionFields + `
       timelineItems(last: $last, itemTypes: ` + pullTimelineTypes + `) { ` + "TIMELINE" + ` }
     }
@@ -102,7 +102,7 @@ const threadsQuery = `query($owner: String!, $name: String!, $number: Int!, $aft
           id path diffSide startDiffSide line startLine originalLine isOutdated isResolved resolvedBy { login }
           viewerCanReply viewerCanResolve viewerCanUnresolve
           comments(first: $comments) { totalCount nodes {
-            id createdAt author { login } bodyHTML lastEditedAt authorAssociation diffHunk
+            id createdAt author { login ... on Bot { avatarUrl(size: 80) } } bodyHTML lastEditedAt authorAssociation diffHunk
             viewerCanUpdate viewerCanDelete pullRequestReview { id } ` + reactionFields + `
           } }
         }
@@ -190,8 +190,9 @@ type reviewerNode struct {
 	Typename string `json:"__typename"`
 	Login    string
 	Slug     string
-	// AvatarURL is a team's picture: GitHub draws one when the team has
-	// none, and it cannot be found by the slug as a user's is by the login
+	// AvatarURL is a team's picture, or a bot's: GitHub draws one when the
+	// team has none, and neither is found by its name as a user's is by
+	// the login
 	AvatarURL string `json:"avatarUrl"`
 }
 
@@ -294,7 +295,7 @@ func (n *pullNode) pull() model.Pull {
 	for _, r := range n.LatestOpinionatedReviews.Nodes {
 		if l := r.Author.name(); l != "" && !seen[l] {
 			seen[l] = true
-			p.Reviewers = append(p.Reviewers, model.Reviewer{Login: l, State: r.State})
+			p.Reviewers = append(p.Reviewers, model.Reviewer{Login: l, State: r.State, AvatarURL: r.Author.picture()})
 		}
 	}
 	for _, r := range n.ReviewRequests.Nodes {
@@ -307,10 +308,7 @@ func (n *pullNode) pull() model.Pull {
 			p.Reviewers[i].State = "REQUESTED"
 			continue
 		}
-		rv := model.Reviewer{Login: l, Team: team, State: "REQUESTED"}
-		if team {
-			rv.AvatarURL = r.RequestedReviewer.AvatarURL
-		}
+		rv := model.Reviewer{Login: l, Team: team, State: "REQUESTED", AvatarURL: r.RequestedReviewer.AvatarURL}
 		p.Reviewers = append(p.Reviewers, rv)
 	}
 	p.Timeline = n.TimelineItems.timeline()

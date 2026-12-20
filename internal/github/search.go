@@ -29,7 +29,7 @@ type Page struct {
 // itemFields are the fields of an issue or pull request a list shows: none
 // that GitHub works out per item, so a page of 30 costs 1 point.
 const itemFields = `id number title state url createdAt updatedAt
-	repository { nameWithOwner } author { login }
+	repository { nameWithOwner } author { login ... on Bot { avatarUrl(size: 80) } }
 	labels(first: 10) { nodes { name color } }
 	assignees(first: 5) { nodes { login } }
 	comments { totalCount }`
@@ -57,7 +57,7 @@ type itemNode struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	Repository struct{ NameWithOwner string }
-	Author     *struct{ Login string }
+	Author     *login
 	Labels     struct {
 		Nodes []struct{ Name, Color string }
 	}
@@ -73,9 +73,7 @@ func (n itemNode) item() model.Item {
 		State: n.State, Draft: n.IsDraft, Title: n.Title, Comments: n.Comments.TotalCount,
 		CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}
-	if n.Author != nil {
-		it.Author = n.Author.Login
-	}
+	it.Author, it.AuthorAvatarURL = n.Author.name(), n.Author.picture()
 	for _, l := range n.Labels.Nodes {
 		it.Labels = append(it.Labels, model.Label{Name: l.Name, Color: l.Color})
 	}

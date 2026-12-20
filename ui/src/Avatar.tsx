@@ -7,10 +7,10 @@ function avatarURL(login: string, size: number): string {
 
 // Avatar is a person's picture, read through the server's image proxy, as
 // the page may load images only from it. When GitHub has none, and for a
-// bot, whose picture is found only by its app's ID, it is the login's first
-// letter.
-// src is a picture GitHub gave a URL for, such as a team's, which its name
-// does not find.
+// bot whose picture GitHub did not give, it is the login's first letter: a
+// bot's picture is found only by its app's ID.
+// src is a picture GitHub gave a URL for, such as a team's or a bot's,
+// which its name does not find.
 export function Avatar({ login, size = 20, src }: { login?: string; size?: number; src?: string }) {
   const [failed, setFailed] = useState(false);
   const name = login || "ghost";

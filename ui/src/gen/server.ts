@@ -225,6 +225,11 @@ export interface Item {
   draft: boolean;
   title: string;
   author: string;
+  /**
+   * AuthorAvatarURL is the author's picture when the author is a bot,
+   * on GitHub's host for them; a person's is found by the login.
+   */
+  authorAvatarUrl?: string;
   labels: Label[];
   assignees: string[];
   comments: number /* int */;
@@ -481,6 +486,11 @@ export interface IssueEvent {
   id: string;
   kind: string;
   actor: string;
+  /**
+   * ActorAvatarURL is the actor's picture when the actor is a bot, on
+   * GitHub's host for them; a person's is found by the login.
+   */
+  actorAvatarUrl?: string;
   /**
    * At is in RFC 3339.
    */
@@ -940,8 +950,8 @@ export interface Reviewer {
   team?: boolean;
   state: string;
   /**
-   * AvatarURL is a team's picture, on GitHub's host for them; a person's
-   * is found by the login
+   * AvatarURL is a team's picture or a bot's, on GitHub's host for
+   * them; a person's is found by the login
    */
   avatarUrl?: string;
 }

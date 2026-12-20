@@ -115,7 +115,7 @@ function CompactRow({ it, status, unread }: { it: Item; status?: PRStatus; unrea
       </ItemLink>
       <div className="crow-meta">
         <span className="crow-who">
-          <Avatar login={it.author} size={16} />
+          <Avatar login={it.author} src={it.authorAvatarUrl} size={16} />
           <span className="crow-author">{it.author}</span>
         </span>
         {it.pr && open && status?.checks && (

@@ -164,7 +164,7 @@ export function EventRow({ e }: { e: IssueEvent }) {
         <Icon size={16} />
       </span>
       <div className="tl-event-text">
-        <Avatar login={e.actor} size={16} /> <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
+        <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
       </div>
     </div>
   );

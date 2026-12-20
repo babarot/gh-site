@@ -15,7 +15,7 @@ import (
 // The repositories and people here are made up.
 const searchBody = `{"data":{"search":{"issueCount":2,"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjMw"},"nodes":[
 {"__typename":"PullRequest","id":"PR_1","number":7,"title":"Add a timeout","state":"OPEN","isDraft":true,"url":"https://github.com/octo-org/tool/pull/7",
- "createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-02T00:00:00Z","repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"octocat"},
+ "createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-02T00:00:00Z","repository":{"nameWithOwner":"octo-org/tool"},"author":{"login":"hubot","avatarUrl":"https://avatars.githubusercontent.com/in/1?s=80&v=4"},
  "labels":{"nodes":[{"name":"bug","color":"d73a4a"}]},"assignees":{"nodes":[{"login":"hubot"}]},"comments":{"totalCount":3}},
 {"__typename":"Issue","id":"I_2","number":8,"title":"Crash on start","state":"CLOSED","url":"https://github.com/octo-org/tool/issues/8",
  "createdAt":"2030-01-01T00:00:00Z","updatedAt":"2030-01-01T12:00:00Z","repository":{"nameWithOwner":"octo-org/tool"},"author":null,
@@ -51,12 +51,13 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("page %+v", p)
 	}
 	pr, issue := p.Items[0], p.Items[1]
-	if !pr.PR || !pr.Draft || pr.Repo != "octo-org/tool" || pr.Number != 7 || pr.Author != "octocat" ||
+	if !pr.PR || !pr.Draft || pr.Repo != "octo-org/tool" || pr.Number != 7 || pr.Author != "hubot" ||
+		pr.AuthorAvatarURL != "https://avatars.githubusercontent.com/in/1?s=80&v=4" ||
 		len(pr.Labels) != 1 || pr.Labels[0].Color != "d73a4a" || pr.Assignees[0] != "hubot" || pr.Comments != 3 ||
 		!pr.UpdatedAt.Equal(time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("pull request %+v", pr)
 	}
-	if issue.PR || issue.State != "CLOSED" || issue.Author != "" {
+	if issue.PR || issue.State != "CLOSED" || issue.Author != "" || issue.AuthorAvatarURL != "" {
 		t.Errorf("issue %+v", issue)
 	}
 

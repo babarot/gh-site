@@ -72,30 +72,30 @@ const timelineFields = `totalCount
   pageInfo { hasPreviousPage startCursor }
   nodes {
     __typename
-    ... on IssueComment { id createdAt author { login } bodyHTML lastEditedAt authorAssociation viewerCanUpdate viewerCanDelete ` + reactionFields + ` }
-    ... on LabeledEvent { id createdAt actor { login } label { name color } }
-    ... on UnlabeledEvent { id createdAt actor { login } label { name color } }
-    ... on AssignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
-    ... on UnassignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
-    ... on ClosedEvent { id createdAt actor { login } stateReason closer { __typename ... on PullRequest { ` + refFields + ` } ... on Commit { abbreviatedOid messageHeadline } } }
-    ... on ReopenedEvent { id createdAt actor { login } }
-    ... on RenamedTitleEvent { id createdAt actor { login } previousTitle currentTitle }
-    ... on MilestonedEvent { id createdAt actor { login } milestoneTitle }
-    ... on DemilestonedEvent { id createdAt actor { login } milestoneTitle }
-    ... on CrossReferencedEvent { id createdAt actor { login } willCloseTarget source { __typename ... on Issue { ` + refFields + ` } ... on PullRequest { isDraft ` + refFields + ` } } }
-    ... on ReferencedEvent { id createdAt actor { login } commit { abbreviatedOid messageHeadline } }
-    ... on SubIssueAddedEvent { id createdAt actor { login } subIssue { ` + refFields + ` } }
-    ... on SubIssueRemovedEvent { id createdAt actor { login } subIssue { ` + refFields + ` } }
-    ... on ParentIssueAddedEvent { id createdAt actor { login } parent { ` + refFields + ` } }
-    ... on ParentIssueRemovedEvent { id createdAt actor { login } parent { ` + refFields + ` } }
-    ... on IssueTypeAddedEvent { id createdAt actor { login } issueType { name } }
-    ... on IssueTypeChangedEvent { id createdAt actor { login } issueType { name } prevIssueType { name } }
-    ... on IssueTypeRemovedEvent { id createdAt actor { login } issueType { name } }
-    ... on LockedEvent { id createdAt actor { login } lockReason }
-    ... on UnlockedEvent { id createdAt actor { login } }
-    ... on PinnedEvent { id createdAt actor { login } }
-    ... on MarkedAsDuplicateEvent { id createdAt actor { login } canonical { __typename ... on Issue { ` + refFields + ` } ... on PullRequest { ` + refFields + ` } } }
-    ... on TransferredEvent { id createdAt actor { login } fromRepository { nameWithOwner } }
+    ... on IssueComment { id createdAt author { login ... on Bot { avatarUrl(size: 80) } } bodyHTML lastEditedAt authorAssociation viewerCanUpdate viewerCanDelete ` + reactionFields + ` }
+    ... on LabeledEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } label { name color } }
+    ... on UnlabeledEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } label { name color } }
+    ... on AssignedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+    ... on UnassignedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+    ... on ClosedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } stateReason closer { __typename ... on PullRequest { ` + refFields + ` } ... on Commit { abbreviatedOid messageHeadline } } }
+    ... on ReopenedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
+    ... on RenamedTitleEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } previousTitle currentTitle }
+    ... on MilestonedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } milestoneTitle }
+    ... on DemilestonedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } milestoneTitle }
+    ... on CrossReferencedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } willCloseTarget source { __typename ... on Issue { ` + refFields + ` } ... on PullRequest { isDraft ` + refFields + ` } } }
+    ... on ReferencedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } commit { abbreviatedOid messageHeadline } }
+    ... on SubIssueAddedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } subIssue { ` + refFields + ` } }
+    ... on SubIssueRemovedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } subIssue { ` + refFields + ` } }
+    ... on ParentIssueAddedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } parent { ` + refFields + ` } }
+    ... on ParentIssueRemovedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } parent { ` + refFields + ` } }
+    ... on IssueTypeAddedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } issueType { name } }
+    ... on IssueTypeChangedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } issueType { name } prevIssueType { name } }
+    ... on IssueTypeRemovedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } issueType { name } }
+    ... on LockedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } lockReason }
+    ... on UnlockedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
+    ... on PinnedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
+    ... on MarkedAsDuplicateEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } canonical { __typename ... on Issue { ` + refFields + ` } ... on PullRequest { ` + refFields + ` } } }
+    ... on TransferredEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } fromRepository { nameWithOwner } }
   }`
 
 const fieldName = `field { ... on ProjectV2FieldCommon { id name } }`
@@ -177,13 +177,26 @@ func (r *refNode) ref() *model.Ref {
 	return &model.Ref{ID: r.ID, Repo: r.Repository.NameWithOwner, Number: r.Number, PR: r.Typename == "PullRequest", Title: r.Title, State: r.State, Draft: r.IsDraft}
 }
 
-type login struct{ Login string }
+// login is someone GitHub names: a user, or a bot with its picture,
+// which its login does not find as a user's does.
+type login struct {
+	Login     string
+	AvatarURL string `json:"avatarUrl"`
+}
 
 func (l *login) name() string {
 	if l == nil {
 		return ""
 	}
 	return l.Login
+}
+
+// picture is a bot's picture; empty for a user, found by the login.
+func (l *login) picture() string {
+	if l == nil {
+		return ""
+	}
+	return l.AvatarURL
 }
 
 type eventNode struct {
@@ -250,10 +263,10 @@ func reactions(gs []reactionGroup) []model.Reaction {
 }
 
 func (n eventNode) event() model.Event {
-	e := model.Event{ID: n.ID, Kind: n.Typename, At: n.CreatedAt, Actor: n.Actor.name()}
+	e := model.Event{ID: n.ID, Kind: n.Typename, At: n.CreatedAt, Actor: n.Actor.name(), ActorAvatarURL: n.Actor.picture()}
 	switch n.Typename {
 	case "IssueComment":
-		e.Actor, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
+		e.Actor, e.ActorAvatarURL, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.Author.picture(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
 		e.Reactions, e.CanEdit, e.CanDelete = reactions(n.ReactionGroups), n.ViewerCanUpdate, n.ViewerCanDelete
 	case "LabeledEvent", "UnlabeledEvent":
 		if n.Label != nil {
@@ -296,7 +309,7 @@ func (n eventNode) event() model.Event {
 	case "LockedEvent":
 		e.Subject = n.LockReason
 	case "PullRequestReview":
-		e.Actor, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
+		e.Actor, e.ActorAvatarURL, e.BodyHTML, e.Edited, e.Association = n.Author.name(), n.Author.picture(), n.BodyHTML, n.LastEditedAt != nil, n.AuthorAssociation
 		e.Reactions, e.CanEdit, e.CanDelete, e.State = reactions(n.ReactionGroups), n.ViewerCanUpdate, n.ViewerCanDelete, n.State
 		if n.Comments != nil {
 			e.Threads = n.Comments.TotalCount

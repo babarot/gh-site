@@ -149,7 +149,7 @@ func intParam(w http.ResponseWriter, r *http.Request, name string, def, lo, hi i
 
 func item(it model.Item) Item {
 	out := Item{ID: it.ID, Repo: it.Repo, Number: it.Number, PR: it.PR, State: it.State, Draft: it.Draft, Title: it.Title,
-		Author: it.Author, Labels: []Label{}, Assignees: nonNil(it.Assignees), Comments: it.Comments,
+		Author: it.Author, AuthorAvatarURL: it.AuthorAvatarURL, Labels: []Label{}, Assignees: nonNil(it.Assignees), Comments: it.Comments,
 		CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: it.UpdatedAt.UTC().Format(time.RFC3339)}
 	for _, l := range it.Labels {
 		out.Labels = append(out.Labels, Label{Name: l.Name, Color: l.Color})

@@ -151,13 +151,16 @@ type Item struct {
 	Number int    `json:"number"`
 	PR     bool   `json:"pr"`
 	// State is OPEN, CLOSED or MERGED.
-	State     string   `json:"state"`
-	Draft     bool     `json:"draft"`
-	Title     string   `json:"title"`
-	Author    string   `json:"author"`
-	Labels    []Label  `json:"labels"`
-	Assignees []string `json:"assignees"`
-	Comments  int      `json:"comments"`
+	State  string `json:"state"`
+	Draft  bool   `json:"draft"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	// AuthorAvatarURL is the author's picture when the author is a bot,
+	// on GitHub's host for them; a person's is found by the login.
+	AuthorAvatarURL string   `json:"authorAvatarUrl,omitempty"`
+	Labels          []Label  `json:"labels"`
+	Assignees       []string `json:"assignees"`
+	Comments        int      `json:"comments"`
 	// CreatedAt and UpdatedAt are in RFC 3339.
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
@@ -332,6 +335,9 @@ type IssueEvent struct {
 	ID    string `json:"id"`
 	Kind  string `json:"kind"`
 	Actor string `json:"actor"`
+	// ActorAvatarURL is the actor's picture when the actor is a bot, on
+	// GitHub's host for them; a person's is found by the login.
+	ActorAvatarURL string `json:"actorAvatarUrl,omitempty"`
 	// At is in RFC 3339.
 	At string `json:"at"`
 	// BodyHTML is a comment's body, made safe to show.
@@ -693,8 +699,8 @@ type Reviewer struct {
 	Login string `json:"login"`
 	Team  bool   `json:"team,omitempty"`
 	State string `json:"state"`
-	// AvatarURL is a team's picture, on GitHub's host for them; a person's
-	// is found by the login
+	// AvatarURL is a team's picture or a bot's, on GitHub's host for
+	// them; a person's is found by the login
 	AvatarURL string `json:"avatarUrl,omitempty"`
 }
 

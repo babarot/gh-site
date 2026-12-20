@@ -31,11 +31,11 @@ var pullJSON = `{"data":{"repository":{
     {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/x","isRequired":true,"checkSuite":{"workflowRun":{"workflow":{"name":"CI"}}}},
     {"__typename":"StatusContext","context":"ci/legacy","state":"SUCCESS","targetUrl":"https://example.com","description":"ok","isRequired":false}]}},
   "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"core","avatarUrl":"https://avatars.githubusercontent.com/t/1?s=80&v=4"}},{"requestedReviewer":{"__typename":"User","login":"monalisa"}}]},
-  "latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"hubot"}},{"state":"CHANGES_REQUESTED","author":{"login":"monalisa"}}]},
+  "latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"hubot","avatarUrl":"https://avatars.githubusercontent.com/in/1?s=80&v=4"}},{"state":"CHANGES_REQUESTED","author":{"login":"monalisa"}}]},
   "reactionGroups":[],
   "timelineItems":{"totalCount":3,"pageInfo":{"hasPreviousPage":false,"startCursor":"c"},"nodes":[
     {"__typename":"PullRequestCommit","id":"PRC_1","commit":{"abbreviatedOid":"abc1234","messageHeadline":"Wait less","committedDate":"2030-01-01T01:00:00Z","author":{"name":"Octo Cat","user":{"login":"octocat"}}}},
-    {"__typename":"PullRequestReview","id":"R_1","createdAt":"2030-01-01T02:00:00Z","author":{"login":"hubot"},"bodyHTML":"","state":"APPROVED","comments":{"totalCount":2},"reactionGroups":[]},
+    {"__typename":"PullRequestReview","id":"R_1","createdAt":"2030-01-01T02:00:00Z","author":{"login":"hubot","avatarUrl":"https://avatars.githubusercontent.com/in/1?s=80&v=4"},"bodyHTML":"","state":"APPROVED","comments":{"totalCount":2},"reactionGroups":[]},
     {"__typename":"HeadRefForcePushedEvent","id":"F_1","createdAt":"2030-01-01T03:00:00Z","actor":{"login":"octocat"},"beforeCommit":{"abbreviatedOid":"1111111"},"afterCommit":{"abbreviatedOid":"2222222"}}]}
 }},"rateLimit":{"cost":1}}}`
 
@@ -63,14 +63,18 @@ func TestPull(t *testing.T) {
 		t.Errorf("checks %+v", p.Checks)
 	}
 	// monalisa was asked again after reviewing
-	// a team's picture comes with it: its slug would name a user
-	want := "[{hubot false APPROVED } {monalisa false REQUESTED } {core true REQUESTED https://avatars.githubusercontent.com/t/1?s=80&v=4}]"
+	// a team's picture comes with it: its slug would name a user; and a
+	// bot's, which its login does not find
+	want := "[{hubot false APPROVED https://avatars.githubusercontent.com/in/1?s=80&v=4} {monalisa false REQUESTED } {core true REQUESTED https://avatars.githubusercontent.com/t/1?s=80&v=4}]"
 	if got := fmt.Sprint(p.Reviewers); got != want {
 		t.Errorf("reviewers %s", got)
 	}
 	ev := p.Timeline.Events
 	if len(ev) != 3 || ev[0].Actor != "octocat" || ev[0].Commit != "abc1234" || ev[1].State != "APPROVED" || ev[1].Threads != 2 || ev[2].From != "1111111" || ev[2].To != "2222222" {
 		t.Errorf("events %+v", ev)
+	}
+	if ev[1].ActorAvatarURL != "https://avatars.githubusercontent.com/in/1?s=80&v=4" || ev[2].ActorAvatarURL != "" {
+		t.Errorf("pictures of the events' actors %q %q", ev[1].ActorAvatarURL, ev[2].ActorAvatarURL)
 	}
 	if fmt.Sprint(p.MergeMethods) != "[MERGE SQUASH]" || p.DefaultMethod != "SQUASH" || !p.AutoMergeAllowed || !p.Mine ||
 		p.ViewerReview != "COMMENTED" || p.AutoMerge == nil || p.AutoMerge.By != "octocat" {
@@ -79,7 +83,7 @@ func TestPull(t *testing.T) {
 	if c := p.Can; !c.Merge || !c.Update || !c.React || c.Close || c.EnableAutoMerge || !c.DisableAutoMerge {
 		t.Errorf("can %+v", c)
 	}
-	if b := g.bodies[0]; !strings.Contains(b, "rateLimit") || strings.Contains(b, "TIMELINE") {
+	if b := g.bodies[0]; !strings.Contains(b, "rateLimit") || strings.Contains(b, "TIMELINE") || !strings.Contains(b, "... on Bot { avatarUrl") {
 		t.Errorf("query %s", b)
 	}
 }

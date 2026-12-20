@@ -19,6 +19,8 @@ export function Comment(props: {
   id: string;
   body?: boolean;
   actor: string;
+  // avatarUrl is the actor's picture when the actor is a bot
+  avatarUrl?: string;
   at: string;
   html: string;
   association?: string;
@@ -32,7 +34,7 @@ export function Comment(props: {
   reactions?: Reaction[];
   canReact?: boolean;
 }) {
-  const { repo, id, body, actor, at, html, association, author, quoteTo, edited, canEdit, canDelete, reactions = [], canReact } = props;
+  const { repo, id, body, actor, avatarUrl, at, html, association, author, quoteTo, edited, canEdit, canDelete, reactions = [], canReact } = props;
   const { run } = useWrites();
   const draftKey = `edit:${id}`;
   const [editing, setEditing] = useState(() => readDraft(draftKey) !== null);
@@ -66,9 +68,9 @@ export function Comment(props: {
   return (
     <div className="tl-comment" id={body ? undefined : id}>
       <div className="tl-comment-head">
-        <Avatar login={actor} />
+        <Avatar login={actor} src={avatarUrl} />
         <b>{actor || "ghost"}</b>
-        {actor.endsWith("[bot]") && <span className="lbl">Bot</span>}
+        {(actor.endsWith("[bot]") || !!avatarUrl) && <span className="lbl">Bot</span>}
         <span className="color-fg-muted">commented {ago(at)}</span>
         {edited && <span className="color-fg-muted">· edited</span>}
         <span className="flex-auto" />

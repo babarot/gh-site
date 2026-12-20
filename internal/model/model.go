@@ -40,17 +40,20 @@ type Item struct {
 	// ID is GitHub's node ID.
 	ID string
 	// Repo is owner/name.
-	Repo      string
-	Number    int
-	PR        bool
-	State     string
-	Draft     bool
-	Title     string
-	Author    string
-	Labels    []Label
-	Assignees []string
-	Comments  int
-	CreatedAt time.Time
+	Repo   string
+	Number int
+	PR     bool
+	State  string
+	Draft  bool
+	Title  string
+	Author string
+	// AuthorAvatarURL is the author's picture when the author is a bot,
+	// which its login does not find; empty for a user.
+	AuthorAvatarURL string
+	Labels          []Label
+	Assignees       []string
+	Comments        int
+	CreatedAt       time.Time
 	// UpdatedAt is GitHub's, which moves with most changes but not with
 	// checks, reactions or resolved threads.
 	UpdatedAt time.Time
@@ -239,7 +242,10 @@ type Event struct {
 	ID    string
 	Kind  string
 	Actor string
-	At    time.Time
+	// ActorAvatarURL is the actor's picture when the actor is a bot, which
+	// its login does not find; empty for a user.
+	ActorAvatarURL string
+	At             time.Time
 	// BodyHTML is a comment's body as GitHub drew it, not yet made safe.
 	BodyHTML string
 	Edited   bool
@@ -351,7 +357,8 @@ type Reviewer struct {
 	Login string
 	Team  bool
 	State string
-	// AvatarURL is a team's picture; a person's is found by the login
+	// AvatarURL is a team's picture, or a bot's; a person's is found by
+	// the login
 	AvatarURL string
 }
 
