@@ -237,11 +237,32 @@ async function readAhead(qc: QueryClient, item: Item): Promise<void> {
   }
 }
 
+const foldKey = "gh-site:preview-description-folded";
+
+function readFolded(): boolean {
+  try {
+    return localStorage.getItem(foldKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
 // Description is the item's body, folded away when the diff is what to
-// look at.
+// look at. Folded or not, it stays so for the next item and the next visit.
 function Description({ html }: { html: string }) {
+  const [open, setOpen] = useState(() => !readFolded());
+  const toggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    const now = e.currentTarget.open;
+    if (now === open) return;
+    setOpen(now);
+    try {
+      localStorage.setItem(foldKey, now ? "0" : "1");
+    } catch {
+      // kept for this page only
+    }
+  };
   return (
-    <details className="preview-sec" open>
+    <details className="preview-sec" open={open} onToggle={toggle}>
       <summary>Description</summary>
       <div className="preview-body">{html ? <Markdown html={html} /> : <p className="color-fg-muted mb-0">No description provided.</p>}</div>
     </details>

@@ -55,6 +55,22 @@ describe("choosing with each one's diff", () => {
     statuses: { PR_1: { checks: "PENDING", review: "REVIEW_REQUIRED", mergeable: "MERGEABLE", headOid: A }, PR_2: { checks: "SUCCESS", review: "APPROVED", mergeable: "MERGEABLE", headOid: A } },
   });
 
+  it("keeps the description folded when going on to the next", async () => {
+    media.add("(pointer: fine) and (min-width: 1012px)");
+    serve(...base, search, statuses, pulls, diff);
+    show("/views/review-requested");
+    const first = await screen.findByLabelText("Preview of octo-org/tool#1");
+    await within(first).findByText("Why change 1.");
+    const fold = (p: HTMLElement) => p.querySelector<HTMLDetailsElement>("details.preview-sec")!;
+    expect(fold(first).open).toBe(true);
+    fold(first).open = false;
+    fireEvent(fold(first), new Event("toggle"));
+    fireEvent.keyDown(document.body, { key: "j" });
+    const second = await screen.findByLabelText("Preview of octo-org/tool#2");
+    await within(second).findByText("Why change 2.");
+    expect(fold(second).open).toBe(false);
+  });
+
   it("shows the focused pull request beside the list, moved and chosen with the keys", async () => {
     media.add("(pointer: fine) and (min-width: 1012px)");
     serve(...base, search, statuses, pulls, diff);
