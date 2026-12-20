@@ -1360,7 +1360,13 @@ td.diff-num.diff-chosen,
   font-size: var(--gs-text-sm);
 }
 
-@media (min-width: 1012px) {
+/* the tree beside the diff, when the diff is wide enough to keep room for
+   its lines: a pull request's files, not the preview beside a list */
+.diff {
+  container: diff / inline-size;
+}
+
+@container diff (min-width: 760px) {
   .diff-tree {
     display: block;
   }
