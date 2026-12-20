@@ -2695,6 +2695,13 @@ td.diff-empty {
   border-radius: var(--gs-box-radius);
 }
 
+/* on a window too narrow for both, the list gives up width to the preview */
+@media (max-width: 1279.98px) {
+  .split-list {
+    width: 300px;
+  }
+}
+
 .split-list > .bulk-bar {
   top: 0;
   gap: 8px;
