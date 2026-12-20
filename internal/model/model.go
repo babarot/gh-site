@@ -261,8 +261,10 @@ type Event struct {
 	// Ref is the issue or pull request that referred to this one, closed
 	// it, or was added as its parent or sub-issue.
 	Ref *Ref
-	// Commit is a referring or closing commit's short ID and headline.
+	// Commit is a referring or closing commit's short ID and headline, and
+	// CommitURL its page on GitHub, which may be in another repository.
 	Commit, CommitTitle string
+	CommitURL           string
 	// WillClose is set when the referring pull request closes this one.
 	WillClose bool
 	// Reason is a close's reason.

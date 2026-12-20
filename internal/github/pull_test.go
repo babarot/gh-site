@@ -34,7 +34,7 @@ var pullJSON = `{"data":{"repository":{
   "latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"hubot","avatarUrl":"https://avatars.githubusercontent.com/in/1?s=80&v=4"}},{"state":"CHANGES_REQUESTED","author":{"login":"monalisa"}}]},
   "reactionGroups":[],
   "timelineItems":{"totalCount":3,"pageInfo":{"hasPreviousPage":false,"startCursor":"c"},"nodes":[
-    {"__typename":"PullRequestCommit","id":"PRC_1","commit":{"abbreviatedOid":"abc1234","messageHeadline":"Wait less","committedDate":"2030-01-01T01:00:00Z","author":{"name":"Octo Cat","user":{"login":"octocat"}}}},
+    {"__typename":"PullRequestCommit","id":"PRC_1","commit":{"abbreviatedOid":"abc1234","messageHeadline":"Wait less","url":"https://github.com/octo-org/tool/commit/abc1234","committedDate":"2030-01-01T01:00:00Z","author":{"name":"Octo Cat","user":{"login":"octocat"}}}},
     {"__typename":"PullRequestReview","id":"R_1","createdAt":"2030-01-01T02:00:00Z","author":{"login":"hubot","avatarUrl":"https://avatars.githubusercontent.com/in/1?s=80&v=4"},"bodyHTML":"","state":"APPROVED","comments":{"totalCount":2},"reactionGroups":[]},
     {"__typename":"HeadRefForcePushedEvent","id":"F_1","createdAt":"2030-01-01T03:00:00Z","actor":{"login":"octocat"},"beforeCommit":{"abbreviatedOid":"1111111"},"afterCommit":{"abbreviatedOid":"2222222"}}]}
 }},"rateLimit":{"cost":1}}}`
@@ -72,6 +72,9 @@ func TestPull(t *testing.T) {
 	ev := p.Timeline.Events
 	if len(ev) != 3 || ev[0].Actor != "octocat" || ev[0].Commit != "abc1234" || ev[1].State != "APPROVED" || ev[1].Threads != 2 || ev[2].From != "1111111" || ev[2].To != "2222222" {
 		t.Errorf("events %+v", ev)
+	}
+	if ev[0].CommitURL != "https://github.com/octo-org/tool/commit/abc1234" {
+		t.Errorf("commit's page %q", ev[0].CommitURL)
 	}
 	if ev[1].ActorAvatarURL != "https://avatars.githubusercontent.com/in/1?s=80&v=4" || ev[2].ActorAvatarURL != "" {
 		t.Errorf("pictures of the events' actors %q %q", ev[1].ActorAvatarURL, ev[2].ActorAvatarURL)

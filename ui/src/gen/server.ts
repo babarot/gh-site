@@ -519,10 +519,12 @@ export interface IssueEvent {
   ref?: IssueRef;
   /**
    * Commit is a referring or closing commit's short ID, CommitTitle its
-   * headline.
+   * headline, and CommitURL its page on GitHub, which may be in another
+   * repository.
    */
   commit?: string;
   commitTitle?: string;
+  commitUrl?: string;
   willClose?: boolean;
   /**
    * Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.

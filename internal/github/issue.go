@@ -77,13 +77,13 @@ const timelineFields = `totalCount
     ... on UnlabeledEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } label { name color } }
     ... on AssignedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
     ... on UnassignedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
-    ... on ClosedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } stateReason closer { __typename ... on PullRequest { ` + refFields + ` } ... on Commit { abbreviatedOid messageHeadline } } }
+    ... on ClosedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } stateReason closer { __typename ... on PullRequest { ` + refFields + ` } ... on Commit { abbreviatedOid messageHeadline url } } }
     ... on ReopenedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
     ... on RenamedTitleEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } previousTitle currentTitle }
     ... on MilestonedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } milestoneTitle }
     ... on DemilestonedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } milestoneTitle }
     ... on CrossReferencedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } willCloseTarget source { __typename ... on Issue { ` + refFields + ` } ... on PullRequest { isDraft ` + refFields + ` } } }
-    ... on ReferencedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } commit { abbreviatedOid messageHeadline } }
+    ... on ReferencedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } commit { abbreviatedOid messageHeadline url } }
     ... on SubIssueAddedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } subIssue { ` + refFields + ` } }
     ... on SubIssueRemovedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } subIssue { ` + refFields + ` } }
     ... on ParentIssueAddedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } parent { ` + refFields + ` } }
@@ -214,6 +214,7 @@ type eventNode struct {
 		refNode
 		AbbreviatedOid  string
 		MessageHeadline string
+		URL             string
 	}
 	PreviousTitle, CurrentTitle string
 	MilestoneTitle              string
@@ -221,6 +222,7 @@ type eventNode struct {
 	Source                      *refNode
 	Commit                      *struct {
 		AbbreviatedOid, MessageHeadline string
+		URL                             string
 		CommittedDate                   time.Time
 		Author                          *struct {
 			Name string
@@ -278,7 +280,7 @@ func (n eventNode) event() model.Event {
 		e.Reason = n.StateReason
 		if c := n.Closer; c != nil {
 			if c.Typename == "Commit" {
-				e.Commit, e.CommitTitle = c.AbbreviatedOid, c.MessageHeadline
+				e.Commit, e.CommitTitle, e.CommitURL = c.AbbreviatedOid, c.MessageHeadline, c.URL
 			} else {
 				e.Ref = c.ref()
 			}
@@ -291,7 +293,7 @@ func (n eventNode) event() model.Event {
 		e.Ref, e.WillClose = n.Source.ref(), n.WillCloseTarget
 	case "ReferencedEvent":
 		if n.Commit != nil {
-			e.Commit, e.CommitTitle = n.Commit.AbbreviatedOid, n.Commit.MessageHeadline
+			e.Commit, e.CommitTitle, e.CommitURL = n.Commit.AbbreviatedOid, n.Commit.MessageHeadline, n.Commit.URL
 		}
 	case "SubIssueAddedEvent", "SubIssueRemovedEvent":
 		e.Ref = n.SubIssue.ref()
@@ -316,7 +318,7 @@ func (n eventNode) event() model.Event {
 		}
 	case "PullRequestCommit":
 		if c := n.Commit; c != nil {
-			e.Commit, e.CommitTitle, e.At = c.AbbreviatedOid, c.MessageHeadline, c.CommittedDate
+			e.Commit, e.CommitTitle, e.CommitURL, e.At = c.AbbreviatedOid, c.MessageHeadline, c.URL, c.CommittedDate
 			if c.Author != nil {
 				e.Actor = c.Author.User.name()
 				if e.Actor == "" {
@@ -327,7 +329,7 @@ func (n eventNode) event() model.Event {
 	case "MergedEvent":
 		e.Subject = n.MergeRefName
 		if n.Commit != nil {
-			e.Commit = n.Commit.AbbreviatedOid
+			e.Commit, e.CommitURL = n.Commit.AbbreviatedOid, n.Commit.URL
 		}
 	case "ReviewRequestedEvent", "ReviewRequestRemovedEvent":
 		e.Subject, _ = n.RequestedReviewer.name()

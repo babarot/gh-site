@@ -22,6 +22,7 @@ import { githubURL } from "./ItemRow";
 import { Markdown } from "./Markdown";
 import { ago } from "./time";
 import * as Skel from "./Skeleton";
+import { commitURL, Sha } from "./GitHub";
 
 // largeFile is how many lines a file's diff has before it is folded until
 // asked for.
@@ -188,7 +189,7 @@ export function DiffView(props: {
           <span className="f6 flex-auto diff-at">
             {files && (
               <>
-                {files.length} {files.length === 1 ? "file" : "files"} at <code>{head.slice(0, 7)}</code>
+                {files.length} {files.length === 1 ? "file" : "files"} at <Sha href={commitURL(it.repo, head)} oid={head} />
               </>
             )}
           </span>

@@ -11,6 +11,7 @@ import { Popover } from "../Popover";
 import { ago } from "../time";
 import { useSending } from "../useSending";
 import { useWrites } from "./writes";
+import { Person } from "../GitHub";
 
 // Comment is the issue's body, or a comment: edited in place, deleted with
 // a second click, and reacted to.
@@ -69,7 +70,7 @@ export function Comment(props: {
     <div className="tl-comment" id={body ? undefined : id}>
       <div className="tl-comment-head">
         <Avatar login={actor} src={avatarUrl} />
-        <b>{actor || "ghost"}</b>
+        <Person login={actor} bot={!!avatarUrl} />
         {(actor.endsWith("[bot]") || !!avatarUrl) && <span className="lbl">Bot</span>}
         <span className="color-fg-muted">commented {ago(at)}</span>
         {edited && <span className="color-fg-muted">· edited</span>}

@@ -50,6 +50,7 @@ import { Markdown } from "../Markdown";
 import { Picker } from "../Picker";
 import { Popover } from "../Popover";
 import { ago } from "../time";
+import { BranchLink, branchURL, commitURL, Out, Person, Sha, teamURL } from "../GitHub";
 
 // refreshEvery is how often an open pull request is read again: its checks
 // and mergeability change without its updatedAt.
@@ -99,8 +100,11 @@ function stateOf(p: Pull): [string, string, React.ReactNode] {
   return ["Open", "state-open", <GitPullRequestIcon key="i" />];
 }
 
-function Branch({ name }: { name: string }) {
-  return <code className="branch">{name}</code>;
+// Branch is a branch the pull request names: linked to its files, unless
+// it may be gone (a closed pull request's head is often deleted).
+function Branch({ repo, name, label, gone }: { repo: string; name: string; label?: string; gone?: boolean }) {
+  if (gone) return <code className="branch">{label ?? name}</code>;
+  return <BranchLink repo={repo} name={name} label={label} />;
 }
 
 // moved is what the page says of a review or merge not sent, because the
@@ -170,6 +174,7 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
   const open = it.state === "OPEN";
   const base = `/github.com/${it.repo}/pull/${it.number}`;
   const head = p.headRepo && p.headRepo !== it.repo ? `${p.headRepo.split("/")[0]}:${p.headRef}` : p.headRef;
+  const headRepo = p.headRepo || it.repo;
   const commits = `${p.commits} ${p.commits === 1 ? "commit" : "commits"}`;
   const copy = () => {
     void navigator.clipboard?.writeText(location.origin + location.pathname).then(() => {
@@ -193,14 +198,15 @@ function PullView({ p, threads, threadsError, tab }: { p: Pull; threads?: Thread
                 {icon} {label}
               </span>
               <span className="color-fg-muted f6">
-                <b className="color-fg-default">{p.merged ? p.mergedBy || it.author : it.author}</b>{" "}
+                <Person login={p.merged ? p.mergedBy || it.author : it.author} />{" "}
                 {p.merged ? (
                   <>
-                    merged {commits} into <Branch name={p.baseRef} /> from <Branch name={head} /> {ago(p.mergedAt ?? it.updatedAt)}
+                    merged {commits} into <Branch repo={it.repo} name={p.baseRef} /> from <Branch repo={headRepo} name={p.headRef} label={head} gone /> {ago(p.mergedAt ?? it.updatedAt)}
                   </>
                 ) : (
                   <>
-                    wants to merge {commits} into <Branch name={p.baseRef} /> from <Branch name={head} />
+                    wants to merge {commits} into <Branch repo={it.repo} name={p.baseRef} /> from{" "}
+                    <Branch repo={headRepo} name={p.headRef} label={head} gone={it.state !== "OPEN"} />
                   </>
                 )}
                 {p.refreshing && " · refreshing…"}
@@ -475,12 +481,13 @@ function PullEvents({ p, threads }: { p: Pull; threads: Thread[] }) {
                   <GitCommitIcon size={16} />
                 </span>
                 <div className="tl-event-text">
-                  <b>{e.actor || "ghost"}</b> <span className="Link--primary">{e.commitTitle}</span> <code className="color-fg-muted">{e.commit}</code>
+                  <Person login={e.actor} /> <span className="Link--primary">{e.commitTitle}</span>{" "}
+                  <Sha href={e.commitUrl || commitURL(it.repo, e.commit ?? "")} oid={e.commit ?? ""} />
                 </div>
               </div>
             );
         }
-        return <EventRow key={e.id} e={e} />;
+        return <EventRow key={e.id} e={e} repo={it.repo} />;
       })}
     </div>
   );
@@ -503,7 +510,7 @@ function Review({ e, threads }: { e: IssueEvent; threads: Thread[] }) {
           <Icon size={16} />
         </span>
         <div className="tl-event-text">
-          <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <b>{e.actor || "ghost"}</b> {words} <span className="color-fg-muted">{ago(e.at)}</span>
+          <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <Person login={e.actor} bot={!!e.actorAvatarUrl} /> {words} <span className="color-fg-muted">{ago(e.at)}</span>
         </div>
       </div>
       {(e.bodyHTML || threads.length > 0) && (
@@ -552,7 +559,7 @@ function ChecksList({ p }: { p: Pull }) {
   return (
     <div className="checks">
       <p className="f6 color-fg-muted">
-        {summary(p)} · on <code>{p.headOid.slice(0, 7)}</code>
+        {summary(p)} · on <Sha href={commitURL(p.item.repo, p.headOid)} oid={p.headOid} />
       </p>
       <ul className="checks-list">
         {runs.map((c, i) => {
@@ -599,7 +606,14 @@ function MergeBox({ p, base }: { p: Pull; base: string }) {
   if (p.merged)
     return (
       <div className="merge-box merge-box-merged">
-        <GitMergeIcon /> Merged{p.mergedBy && <> by <b>{p.mergedBy}</b></>} {p.mergedAt && ago(p.mergedAt)}
+        <GitMergeIcon /> Merged
+        {p.mergedBy && (
+          <>
+            {" "}
+            by <Person login={p.mergedBy} className="link-inherit" />
+          </>
+        )}{" "}
+        {p.mergedAt && ago(p.mergedAt)}
       </div>
     );
   if (p.item.state === "CLOSED")
@@ -812,7 +826,15 @@ function PullSide({ p }: { p: Pull }) {
           p.reviewers.map((r) => (
             <div key={`${r.team}-${r.login}`} className="d-flex side-person">
               {(!r.team || r.avatarUrl) && <Avatar login={r.login} src={r.avatarUrl} />}
-              <span className="flex-auto">{r.team ? `@${it.repo.split("/")[0]}/${r.login}` : r.login}</span>
+              <span className="flex-auto">
+                {r.team ? (
+                  <Out href={teamURL(it.repo.split("/")[0], r.login)} className="gh-person is-plain">
+                    @{it.repo.split("/")[0]}/{r.login}
+                  </Out>
+                ) : (
+                  <Person login={r.login} bot={!!r.avatarUrl} className="gh-person is-plain" />
+                )}
+              </span>
               {reviewerIcons[r.state]}
             </div>
           ))
@@ -834,7 +856,7 @@ function PullSide({ p }: { p: Pull }) {
         ) : (
           it.assignees.map((a) => (
             <div key={a} className="side-person">
-              <Avatar login={a} /> {a}
+              <Avatar login={a} /> <Person login={a} className="gh-person is-plain" />
             </div>
           ))
         )}
@@ -877,7 +899,18 @@ function PullSide({ p }: { p: Pull }) {
       </SideSection>
       <SideSection title="Branches">
         <p className="f6 m-0">
-          <GitBranchIcon size={14} /> {p.headRef} → {p.baseRef}
+          <GitBranchIcon size={14} />{" "}
+          {it.state === "OPEN" ? (
+            <Out href={branchURL(p.headRepo || it.repo, p.headRef)} className="gh-person is-plain">
+              {p.headRef}
+            </Out>
+          ) : (
+            p.headRef
+          )}{" "}
+          →{" "}
+          <Out href={branchURL(it.repo, p.baseRef)} className="gh-person is-plain">
+            {p.baseRef}
+          </Out>
         </p>
       </SideSection>
       <FollowSections f={p.following} repo={it.repo} number={it.number} pr onSubscribe={(on) => void run({ op: "subscribe", undo: !on })} />

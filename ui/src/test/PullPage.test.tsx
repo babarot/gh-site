@@ -139,6 +139,18 @@ describe("a pull request", () => {
     await vi.waitFor(() => expect(pending.querySelector(".skel-box")).toBeTruthy());
   });
 
+  it("links its branches and people to GitHub", async () => {
+    serve(...base, route("/api/pull", pull()), threads);
+    show("/github.com/octo-org/tool/pull/7");
+    await screen.findByText("Waits no more.");
+    const href = (name: string) => screen.getAllByRole("link", { name }).map((a) => a.getAttribute("href"));
+    expect(href("main")).toContain("https://github.com/octo-org/tool/tree/main");
+    expect(href("timeout")).toContain("https://github.com/octo-org/tool/tree/timeout");
+    // a team's page is its organization's
+    expect(href("@octo-org/core")).toEqual(["https://github.com/orgs/octo-org/teams/core"]);
+    expect(href("octocat")).toContain("https://github.com/octocat");
+  });
+
   it("shows the conversation: reviews with their comments on lines, and whether it can be merged", async () => {
     serve(...base, route("/api/pull", pull()), threads);
     show("/github.com/octo-org/tool/pull/7");

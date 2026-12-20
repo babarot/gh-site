@@ -21,7 +21,9 @@ import {
   UnlockIcon,
   XIcon,
 } from "@primer/octicons-react";
+import { Link } from "react-router";
 import { Avatar } from "../Avatar";
+import { BranchLink, commitURL, Person, Sha } from "../GitHub";
 import type { IssueEvent, IssueRef } from "../gen/server";
 import { ItemLink, LabelChip, StateIcon } from "../ItemRow";
 import { ago } from "../time";
@@ -40,9 +42,11 @@ export function RefLink({ r }: { r: IssueRef }) {
 
 const reasons: Record<string, string> = { COMPLETED: "as completed", NOT_PLANNED: "as not planned", DUPLICATE: "as a duplicate" };
 
-// what says what an event did, after who did it; Icon is drawn beside it.
-function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
+// what says what an event of repo's did, after who did it; Icon is drawn
+// beside it.
+function what(e: IssueEvent, repo: string): [typeof TagIcon, React.ReactNode] | null {
   const ref = e.ref ? <RefLink r={e.ref} /> : null;
+  const sha = (oid: string, url?: string) => <Sha href={url || commitURL(repo, oid)} oid={oid} />;
   switch (e.kind) {
     case "LabeledEvent":
     case "UnlabeledEvent":
@@ -53,9 +57,9 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
         </>,
       ];
     case "AssignedEvent":
-      return [PersonIcon, e.subject === e.actor ? "self-assigned this" : <>assigned <b>{e.subject}</b></>];
+      return [PersonIcon, e.subject === e.actor ? "self-assigned this" : <>assigned <Person login={e.subject ?? ""} /></>];
     case "UnassignedEvent":
-      return [PersonIcon, e.subject === e.actor ? "removed their assignment" : <>unassigned <b>{e.subject}</b></>];
+      return [PersonIcon, e.subject === e.actor ? "removed their assignment" : <>unassigned <Person login={e.subject ?? ""} /></>];
     case "ClosedEvent":
       return [
         e.reason === "NOT_PLANNED" || e.reason === "DUPLICATE" ? SkipIcon : IssueClosedIcon,
@@ -65,7 +69,7 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
           {e.commit && (
             <>
               {" "}
-              in <code>{e.commit}</code>
+              in {sha(e.commit, e.commitUrl)}
             </>
           )}
         </>,
@@ -89,7 +93,7 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
       return [
         GitCommitIcon,
         <>
-          added a commit that references this issue <code>{e.commit}</code> <span className="color-fg-muted">{e.commitTitle}</span>
+          added a commit that references this issue {sha(e.commit ?? "", e.commitUrl)} <span className="color-fg-muted">{e.commitTitle}</span>
         </>,
       ];
     case "SubIssueAddedEvent":
@@ -115,12 +119,20 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
     case "MarkedAsDuplicateEvent":
       return [SkipIcon, <>marked this as a duplicate of {ref}</>];
     case "TransferredEvent":
-      return [RepoPushIcon, <>transferred this issue from <b>{e.subject}</b></>];
+      return [
+        RepoPushIcon,
+        <>
+          transferred this issue from{" "}
+          <Link to={`/github.com/${e.subject}/issues`} className="gh-person">
+            {e.subject}
+          </Link>
+        </>,
+      ];
     case "MergedEvent":
       return [
         GitMergeIcon,
         <>
-          merged commit <code>{e.commit}</code> into <code className="branch">{e.subject}</code>
+          merged commit {sha(e.commit ?? "", e.commitUrl)} into <BranchLink repo={repo} name={e.subject ?? ""} />
         </>,
       ];
     case "ReadyForReviewEvent":
@@ -132,12 +144,18 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
     case "ReviewRequestRemovedEvent":
       return [EyeIcon, e.subject ? <>removed the request for review from <b>{e.subject}</b></> : "removed a request for review"];
     case "ReviewDismissedEvent":
-      return [XIcon, <>dismissed <b>{e.subject}</b>'s review</>];
+      return [
+        XIcon,
+        <>
+          dismissed <Person login={e.subject ?? ""} />
+          's review
+        </>,
+      ];
     case "HeadRefForcePushedEvent":
       return [
         RepoPushIcon,
         <>
-          force-pushed the branch from <code>{e.from}</code> to <code>{e.to}</code>
+          force-pushed the branch from {sha(e.from ?? "")} to {sha(e.to ?? "")}
         </>,
       ];
     case "HeadRefDeletedEvent":
@@ -146,16 +164,16 @@ function what(e: IssueEvent): [typeof TagIcon, React.ReactNode] | null {
       return [
         GitBranchIcon,
         <>
-          changed the base branch from <code className="branch">{e.from}</code> to <code className="branch">{e.to}</code>
+          changed the base branch from <BranchLink repo={repo} name={e.from ?? ""} /> to <BranchLink repo={repo} name={e.to ?? ""} />
         </>,
       ];
   }
   return null;
 }
 
-// EventRow is an event of the timeline other than a comment.
-export function EventRow({ e }: { e: IssueEvent }) {
-  const w = what(e);
+// EventRow is an event of repo's timeline other than a comment.
+export function EventRow({ e, repo }: { e: IssueEvent; repo: string }) {
+  const w = what(e, repo);
   if (!w) return null;
   const [Icon, text] = w;
   return (
@@ -164,7 +182,7 @@ export function EventRow({ e }: { e: IssueEvent }) {
         <Icon size={16} />
       </span>
       <div className="tl-event-text">
-        <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <b>{e.actor || "ghost"}</b> {text} <span className="color-fg-muted">{ago(e.at)}</span>
+        <Avatar login={e.actor} src={e.actorAvatarUrl} size={16} /> <Person login={e.actor} bot={!!e.actorAvatarUrl} /> {text} <span className="color-fg-muted">{ago(e.at)}</span>
       </div>
     </div>
   );

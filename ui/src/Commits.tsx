@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import type { Commit, Pull } from "./gen/server";
 import { ago } from "./time";
 import * as Skel from "./Skeleton";
+import { Person } from "./GitHub";
 
 // CommitList is a pull request's commits, by the day they were made, the
 // oldest first, as GitHub shows them.
@@ -66,7 +67,7 @@ function CommitRow({ c }: { c: Commit }) {
       <div className="commit-main">
         <span className="commit-title">{c.headline}</span>
         <span className="commit-meta f6 color-fg-muted">
-          <Avatar login={c.author} size={16} /> <b>{c.author}</b> committed {ago(c.at)}
+          <Avatar login={c.author} size={16} /> <Person login={c.author} /> committed {ago(c.at)}
         </span>
       </div>
       <CommitChecks state={c.checks} />

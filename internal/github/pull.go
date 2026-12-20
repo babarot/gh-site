@@ -44,8 +44,8 @@ const reviewerFields = `__typename ... on User { login } ... on Bot { login avat
 
 const pullEventFields = `
     ... on PullRequestReview { id createdAt author { login ... on Bot { avatarUrl(size: 80) } } bodyHTML lastEditedAt authorAssociation state viewerCanUpdate viewerCanDelete comments { totalCount } ` + reactionFields + ` }
-    ... on PullRequestCommit { id commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } }
-    ... on MergedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } mergeRefName commit { abbreviatedOid messageHeadline } }
+    ... on PullRequestCommit { id commit { abbreviatedOid messageHeadline url committedDate author { name user { login } } } }
+    ... on MergedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } mergeRefName commit { abbreviatedOid messageHeadline url } }
     ... on ReadyForReviewEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
     ... on ConvertToDraftEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } }
     ... on ReviewRequestedEvent { id createdAt actor { login ... on Bot { avatarUrl(size: 80) } } requestedReviewer { ` + reviewerFields + ` } }

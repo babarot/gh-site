@@ -42,6 +42,29 @@ describe("an issue", () => {
     refreshing: false,
   });
 
+  it("links to GitHub what gh-site has no page for: people, bots and commits", async () => {
+    const is = issue();
+    is.timeline.events = [
+      ev("LE_1", "LabeledEvent", { actor: "renovate", actorAvatarUrl: "https://avatars.githubusercontent.com/in/1?s=80&v=4", label: { name: "bug", color: "d73a4a" } }),
+      ev("RE_1", "ReferencedEvent", { commit: "abc1234", commitTitle: "Fix it", commitUrl: "https://github.com/octo-org/other/commit/abc1234" }),
+      ev("AE_1", "AssignedEvent", { subject: "monalisa" }),
+      ev("TE_1", "TransferredEvent", { subject: "octo-org/old" }),
+    ];
+    serve(...base, route("/api/issue", is));
+    show("/github.com/octo-org/tool/issues/12");
+    await screen.findByText("Fix it");
+    const href = (name: string) => screen.getAllByRole("link", { name }).map((a) => a.getAttribute("href"));
+    expect(href("octocat")).toContain("https://github.com/octocat");
+    // a bot's page is its app's
+    expect(href("renovate")).toEqual(["https://github.com/apps/renovate"]);
+    expect(href("monalisa")).toEqual(["https://github.com/monalisa"]);
+    // a commit's page is where GitHub says, which may be another repository
+    expect(href("abc1234")).toEqual(["https://github.com/octo-org/other/commit/abc1234"]);
+    expect(screen.getByRole("link", { name: "abc1234" }).getAttribute("target")).toBe("_blank");
+    // a repository gh-site has a page for opens in gh-site
+    expect(href("octo-org/old")).toEqual(["/github.com/octo-org/old/issues"]);
+  });
+
   it("shows a bot by the picture GitHub gives for it, not by its login", async () => {
     const pic = "https://avatars.githubusercontent.com/in/1?s=80&v=4";
     const is = issue();

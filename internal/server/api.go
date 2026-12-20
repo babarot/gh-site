@@ -355,9 +355,11 @@ type IssueEvent struct {
 	To   string    `json:"to,omitempty"`
 	Ref  *IssueRef `json:"ref,omitempty"`
 	// Commit is a referring or closing commit's short ID, CommitTitle its
-	// headline.
+	// headline, and CommitURL its page on GitHub, which may be in another
+	// repository.
 	Commit      string `json:"commit,omitempty"`
 	CommitTitle string `json:"commitTitle,omitempty"`
+	CommitURL   string `json:"commitUrl,omitempty"`
 	WillClose   bool   `json:"willClose,omitempty"`
 	// Reason is a close's reason: COMPLETED, NOT_PLANNED or DUPLICATE.
 	Reason string `json:"reason,omitempty"`

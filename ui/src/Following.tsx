@@ -3,6 +3,7 @@ import { Avatar } from "./Avatar";
 import type { Following } from "./gen/server";
 import { ItemLink, StateIcon } from "./ItemRow";
 import { useInbox } from "./unread";
+import { Out, userURL } from "./GitHub";
 
 // reasons say why GitHub sends the viewer an item's notifications, from
 // the reason of its thread in the inbox.
@@ -79,9 +80,9 @@ export function FollowSections(props: {
           </h3>
           <div className="side-people">
             {f.participants.map((p) => (
-              <span key={p} title={p}>
+              <Out key={p} href={userURL(p)} title={p}>
                 <Avatar login={p} size={24} />
-              </span>
+              </Out>
             ))}
           </div>
         </section>

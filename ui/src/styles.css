@@ -3767,3 +3767,30 @@ td.diff-empty {
   border: 0;
   border-radius: 0;
 }
+
+/* a name linked in a line drawn in a color of its own: it keeps that color */
+.link-inherit {
+  font-weight: var(--base-text-weight-semibold);
+  color: inherit;
+}
+
+/* names and commits linked to GitHub (GitHub.tsx): drawn as the text
+   around them, a link only to the pointer */
+.gh-person {
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-default);
+}
+
+.gh-person.is-plain {
+  font-weight: inherit;
+}
+
+.gh-sha {
+  color: var(--fgColor-muted);
+}
+
+.gh-person:hover,
+.gh-sha:hover {
+  color: var(--fgColor-accent);
+  text-decoration: underline;
+}

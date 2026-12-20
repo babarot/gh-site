@@ -33,6 +33,7 @@ import { type Change, useWrites, WritesContext } from "../item/writes";
 import { issueKey } from "../queries";
 import { IssueFinder, Picker } from "../Picker";
 import { ago } from "../time";
+import { Person } from "../GitHub";
 
 // refreshEvery is how often an issue on screen asks the server again: as
 // often as the server reads it from GitHub again.
@@ -126,7 +127,7 @@ function IssueView({ is }: { is: Issue }) {
               {icon} {label}
             </span>
             <span className="color-fg-muted f6">
-              <b className="color-fg-default">{it.author}</b> opened {ago(it.createdAt)} · {it.comments}{" "}
+              <Person login={it.author} bot={!!it.authorAvatarUrl} /> opened {ago(it.createdAt)} · {it.comments}{" "}
               {it.comments === 1 ? "comment" : "comments"}
               {is.refreshing && " · refreshing…"}
               {busy > 0 && " · saving…"}
@@ -254,7 +255,7 @@ function Events({ is }: { is: Issue }) {
             canReact={is.can.react} author={it.author} quoteTo={`comment:${it.repo}#${it.number}`}
           />
         ) : (
-          <EventRow key={e.id} e={e} />
+          <EventRow key={e.id} e={e} repo={it.repo} />
         ),
       )}
     </div>
@@ -305,7 +306,7 @@ function Side({ is }: { is: Issue }) {
         {it.assignees.length ? (
           it.assignees.map((a) => (
             <div key={a} className="side-person">
-              <Avatar login={a} /> {a}
+              <Avatar login={a} /> <Person login={a} className="gh-person is-plain" />
             </div>
           ))
         ) : (
